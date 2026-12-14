@@ -10,9 +10,15 @@
 /* 铺在主题色上的图标/文字颜色；Lab L* 与阈值由 applyThemeChromeCssVars 更新 */
 :root {
   --app-browser-top-inset: 0px;
+  --app-browser-right-inset: 0px;
   --app-browser-bottom-inset: 0px;
+  --app-browser-left-inset: 0px;
   --app-safe-top: env(safe-area-inset-top, 0px);
+  --app-safe-right: env(safe-area-inset-right, 0px);
   --app-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --app-safe-left: env(safe-area-inset-left, 0px);
+  --app-viewport-background-color: var(--theme-color);
+  --app-viewport-background-image: none;
   --theme-chrome-fg: #ffffff;
   --theme-chrome-lab-l: 0;
   /* 与 useAppState / App 中主题默认值一致，首屏未跑 JS 前作回退 */
@@ -52,7 +58,54 @@
  * 背景继续铺满；只有交互控件读取这两个合并后的安全距离。 */
 html[data-display-mode='browser'] {
   --app-safe-top: max(env(safe-area-inset-top, 0px), var(--app-browser-top-inset, 0px));
+  --app-safe-right: max(env(safe-area-inset-right, 0px), var(--app-browser-right-inset, 0px));
   --app-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--app-browser-bottom-inset, 0px));
+  --app-safe-left: max(env(safe-area-inset-left, 0px), var(--app-browser-left-inset, 0px));
+}
+
+/* PWA 的 Home Indicator 区域由根页面底材兜底。进入工作区后跟随当前画布，
+ * 不再继续显示主页主题色；Board / Table 同时延续点阵背景。 */
+html[data-app-surface='map'] {
+  --app-viewport-background-color: #dddddd;
+}
+
+html[data-app-surface='map-blank'] {
+  --app-viewport-background-color: #ffffff;
+}
+
+html[data-app-surface='board'],
+html[data-app-surface='table'] {
+  --app-viewport-background-color: rgb(249 250 251);
+  --app-viewport-background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--theme-color) 32%, transparent) 1px,
+    transparent 1.25px
+  );
+}
+
+html[data-app-surface='home'] {
+  --app-viewport-background-color: var(--theme-color);
+}
+
+/* 背景层始终覆盖完整视口；安全区只用于后续的交互控件定位。固定 inset
+ * 避免 iOS standalone 中 100dvh / visualViewport 高度口径不一致时露出根背景。 */
+.app-root {
+  position: fixed !important;
+  inset: 0;
+  width: auto !important;
+  height: auto !important;
+  max-height: none !important;
+  background-color: var(--app-viewport-background-color) !important;
+  background-image: var(--app-viewport-background-image) !important;
+  background-position: 0 0;
+  background-size: 20px 20px;
+}
+
+#map-view-container,
+#board-view-container,
+.workspace-canvas--table {
+  min-width: 100%;
+  min-height: 100%;
 }
 
 /* 注册可插值变量，让窄屏抽屉在不覆盖其固定定位变换的前提下，从退出位平滑进出。 */
@@ -64,12 +117,12 @@ html[data-display-mode='browser'] {
 
 /** 相对工作区左缘：侧栏右缘 + 原 left-2 / sm:left-4 */
 .ui-workspace-left {
-  left: calc(var(--workspace-ui-left-inset, 0px) + 0.5rem);
+  left: calc(var(--workspace-ui-left-inset, 0px) + var(--app-safe-left, 0px) + 0.5rem);
   transition: left var(--workspace-ui-inset-transition);
 }
 @media (min-width: 640px) {
   .ui-workspace-left {
-    left: calc(var(--workspace-ui-left-inset, 0px) + 1rem);
+    left: calc(var(--workspace-ui-left-inset, 0px) + var(--app-safe-left, 0px) + 1rem);
   }
 }
 
@@ -85,7 +138,7 @@ html[data-display-mode='browser'] {
 
 .ui-board-compact-edit-control {
   top: max(0.5rem, calc(var(--app-safe-top, 0px) + 0.5rem));
-  right: 0.5rem;
+  right: calc(var(--app-safe-right, 0px) + 0.5rem);
 }
 
 /* 窄屏地图的扇形新建菜单在支持 hover 的设备上，沿用工具栏按钮原有的文字展开反馈。 */
@@ -105,12 +158,12 @@ html[data-display-mode='browser'] {
  * 不再与单个按钮左/右齐平。右侧在编辑属性栏打开时由 --workspace-ui-right-edge 抬高。
  */
 .ui-chrome-menu-page-left {
-  left: calc(var(--workspace-ui-left-inset, 0px) + 0.5rem);
+  left: calc(var(--workspace-ui-left-inset, 0px) + var(--app-safe-left, 0px) + 0.5rem);
   transition: left var(--workspace-ui-inset-transition);
 }
 @media (min-width: 640px) {
   .ui-chrome-menu-page-left {
-    left: calc(var(--workspace-ui-left-inset, 0px) + 1rem);
+    left: calc(var(--workspace-ui-left-inset, 0px) + var(--app-safe-left, 0px) + 1rem);
   }
 }
 
@@ -123,14 +176,65 @@ html[data-display-mode='browser'] {
   }
 }
 .ui-chrome-menu-page-right {
-  right: var(--workspace-ui-right-edge, 0.5rem);
+  right: calc(var(--app-safe-right, 0px) + var(--workspace-ui-right-edge, 0.5rem));
   transition: right var(--workspace-ui-inset-transition);
+}
+
+.ui-workspace-safe-right {
+  right: calc(var(--app-safe-right, 0px) + 0.5rem) !important;
+}
+
+.ui-workspace-panel-below-toolbar {
+  top: max(3.75rem, calc(var(--app-safe-top, 0px) + 3.75rem)) !important;
+  max-height: calc(
+    100dvh - max(3.75rem, calc(var(--app-safe-top, 0px) + 3.75rem)) -
+    max(1rem, var(--app-safe-bottom, 0px))
+  ) !important;
+}
+
+.ui-workspace-safe-bottom-6 {
+  bottom: max(1.5rem, calc(var(--app-safe-bottom, 0px) + 0.75rem)) !important;
+}
+
+.ui-workspace-safe-bottom-20 {
+  bottom: calc(5rem + var(--app-safe-bottom, 0px)) !important;
+}
+
+.ui-workspace-view-switcher {
+  bottom: max(1rem, calc(var(--app-safe-bottom, 0px) + 0.5rem)) !important;
+}
+
+[data-unplaced-notes-sidebar] {
+  bottom: max(1rem, calc(var(--app-safe-bottom, 0px) + 1rem)) !important;
+}
+
+.ui-safe-dialog-padding {
+  padding-top: calc(var(--app-safe-top, 0px) + 1rem) !important;
+  padding-right: calc(var(--app-safe-right, 0px) + 1rem) !important;
+  padding-bottom: calc(var(--app-safe-bottom, 0px) + 1rem) !important;
+  padding-left: calc(var(--app-safe-left, 0px) + 1rem) !important;
+}
+
+@media (min-width: 640px) {
+  .ui-workspace-panel-below-toolbar {
+    top: max(4.75rem, calc(var(--app-safe-top, 0px) + 4.75rem)) !important;
+    max-height: calc(
+      100dvh - max(4.75rem, calc(var(--app-safe-top, 0px) + 4.75rem)) -
+      max(1rem, var(--app-safe-bottom, 0px))
+    ) !important;
+  }
+}
+@media (min-width: 640px) {
+  .ui-workspace-safe-right {
+    right: calc(var(--app-safe-right, 0px) + 1rem) !important;
+  }
 }
 
 /** 相对工作区水平居中（侧栏右缘～视口右缘） */
 .ui-workspace-center-x {
   left: calc(
-    var(--workspace-ui-left-inset, 0px) + (100vw - var(--workspace-ui-left-inset, 0px)) / 2
+    var(--workspace-ui-left-inset, 0px) + var(--app-safe-left, 0px) +
+    (100vw - var(--workspace-ui-left-inset, 0px) - var(--app-safe-left, 0px) - var(--app-safe-right, 0px)) / 2
   );
   transition: left var(--workspace-ui-inset-transition);
 }
@@ -201,7 +305,7 @@ html[data-display-mode='browser'] {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  padding: max(1rem, var(--app-safe-top, 0px)) max(1rem, env(safe-area-inset-right, 0px)) max(1rem, var(--app-safe-bottom, 0px)) max(1rem, env(safe-area-inset-left, 0px));
+  padding: calc(var(--app-safe-top, 0px) + 1rem) calc(var(--app-safe-right, 0px) + 1rem) calc(var(--app-safe-bottom, 0px) + 1rem) calc(var(--app-safe-left, 0px) + 1rem);
   pointer-events: none;
 }
 
@@ -431,7 +535,7 @@ html[data-display-mode='browser'] {
   /* 真正 fixed 的是动画外壳而非内部面板；在这里覆盖它的工作区居中定位。 */
   .ui-workspace-view-switcher.ui-workspace-center-x {
     left: auto;
-    right: max(0.5rem, env(safe-area-inset-right, 0px));
+    right: max(0.5rem, var(--app-safe-right, 0px));
     bottom: max(1rem, calc(var(--app-safe-bottom, 0px) + 0.5rem));
     /* Tailwind 的 -translate-x-1/2 使用独立的 translate 属性，
      * 仅重置 transform 不会取消这段半宽度左移。 */
@@ -519,13 +623,16 @@ html, body, #root {
   width: 100%;
   overflow: hidden;
   overscroll-behavior: none;
-  /* 移动端底部空隙 / overscroll 露出主题色，而非灰底 */
-  background-color: var(--theme-color);
+  /* 系统安全区使用当前页面 / 工作区的底材，不固定为主题色。 */
+  background-color: var(--app-viewport-background-color);
+  background-image: var(--app-viewport-background-image);
+  background-position: 0 0;
+  background-size: 20px 20px;
 }
 
 body {
   @apply text-gray-800 antialiased;
-  background-color: var(--theme-color);
+  background-color: var(--app-viewport-background-color);
   /* 避免移动端地址栏显隐时整页被拖出可视区 */
   position: relative;
   touch-action: manipulation;
@@ -540,13 +647,21 @@ body {
   top: max(1.5rem, calc(var(--app-safe-top, 0px) + 1.5rem)) !important;
 }
 
+.ui-home-safe-left {
+  left: calc(var(--app-safe-left, 0px) + 1rem) !important;
+}
+
+.ui-home-safe-right {
+  right: calc(var(--app-safe-right, 0px) + 1rem) !important;
+}
+
 @media (min-width: 640px) {
   .ui-workspace-safe-top {
-    top: 1rem !important;
+    top: max(1rem, calc(var(--app-safe-top, 0px) + 1rem)) !important;
   }
 
   .ui-home-safe-top {
-    top: 1rem !important;
+    top: max(1rem, calc(var(--app-safe-top, 0px) + 1rem)) !important;
   }
 }
 
@@ -560,6 +675,18 @@ body {
   padding-top: calc(10rem + var(--app-safe-top, 0px)) !important;
 }
 
+/* 主页由根容器统一滚动；Hero 与新建入口停留在原始纵向位置。 */
+.ui-home-sticky-hero {
+  position: sticky;
+  top: calc(10rem + var(--app-safe-top, 0px));
+  z-index: 4;
+}
+
+.ui-home-sticky-create {
+  position: sticky;
+  top: calc(12rem + var(--app-safe-top, 0px) + var(--home-hero-height, 0px));
+}
+
 .ui-sidebar-list-safe-top {
   padding-top: calc(7rem + var(--app-safe-top, 0px)) !important;
 }
@@ -570,19 +697,27 @@ body {
 
 @media (min-width: 640px) {
   .ui-home-layout-top {
-    padding-top: 6rem !important;
+    padding-top: calc(6rem + var(--app-safe-top, 0px)) !important;
   }
 
   .ui-home-landing-top {
-    padding-top: 10rem !important;
+    padding-top: calc(10rem + var(--app-safe-top, 0px)) !important;
+  }
+
+  .ui-home-sticky-hero {
+    top: calc(10rem + var(--app-safe-top, 0px));
+  }
+
+  .ui-home-sticky-create {
+    top: calc(12rem + var(--app-safe-top, 0px) + var(--home-hero-height, 0px));
   }
 
   .ui-sidebar-list-safe-top {
-    padding-top: 7rem !important;
+    padding-top: calc(7rem + var(--app-safe-top, 0px)) !important;
   }
 
   .ui-map-long-press-safe-top {
-    top: 6rem !important;
+    top: calc(6rem + var(--app-safe-top, 0px)) !important;
   }
 }
 
@@ -1486,7 +1621,7 @@ body {
 
   /* 图谱布局 / 表格子视图底栏：靠左，给右下纵向页签留空，避免 wrap 叠上去。 */
   .ui-workspace-center-x.ui-workspace-secondary-bottom-bar {
-    left: max(0.5rem, env(safe-area-inset-left, 0px));
+    left: calc(var(--app-safe-left, 0px) + 0.5rem);
     right: auto;
     translate: none;
   }
@@ -1860,22 +1995,6 @@ body {
   opacity: 0;
 }
 
-/* 缩放结束聚类重算时勿对 marker transform 做 CSS 过渡：
- * Leaflet 用 transform 定位，过渡会与落点取整/重投影打架，移动端 pinch 后尤其明显。 */
-.leaflet-container.map-cluster-settling .leaflet-marker-pane .leaflet-marker-icon {
-  transition: none;
-}
-
-@keyframes mapp-cluster-label-reveal {
-  0%, 55% { opacity: 0; }
-  100% { opacity: 1; }
-}
-
-/* 聚合成员先沿路径到达新位置，标签随后显现；避免文字抢先跳到终点。 */
-.leaflet-container.map-cluster-settling .leaflet-marker-pane .custom-text-label {
-  animation: mapp-cluster-label-reveal 300ms ease-out both;
-}
-
 /* `smoothMapZoom` publishes a transform on every animation frame. Leaflet's
  * normal 250ms zoom transition is designed for one discrete zoom, so leaving
  * it on here makes each mobile pinch frame chase the previous one. */
@@ -1948,7 +2067,7 @@ body {
 }
 
 .custom-text-label--selected-centered > div {
-  transform: translate(-50%, calc(100% + 8px));
+  transform: translateX(-50%);
 }
 
 .custom-text-label--interactive > div {

@@ -58,15 +58,16 @@ interface NoteMarkerProps {
   selected?: boolean;
   /** 浏览态的已选图钉：长按后切入编辑并由同一次手势继续拖动。 */
   longPressDragEnabled?: boolean;
+  /** 聚类切换的原位淡化，不修改 Leaflet 的地图定位。 */
+  clusterFadeIn?: boolean;
+  clusterFadeOut?: boolean;
+  /** 旧新聚类位置一致时，使用内部视觉容器脉冲提示变化。 */
+  clusterPulse?: boolean;
+  /** 位置变化时，仅移动内部视觉，不改写 Leaflet 外层的定位。 */
+  clusterMotion?: { x: number; y: number };
   onLongPressDragStart?: () => void;
   onLongPressDrag?: (latLng: L.LatLng, pointer: { clientX: number; clientY: number }) => void;
   onLongPressDragEnd?: (latLng: L.LatLng, pointer: { clientX: number; clientY: number }) => void;
-  /** 聚合重排路径：marker 已位于终点，用独立 translate 从旧像素位置飞向终点。 */
-  clusterPathFrom?: [number, number];
-  /** 聚合路径中的成员幽灵，到达终点时淡出，由真实聚合/点位接管。 */
-  clusterPathGhost?: boolean;
-  /** 新布局目标在路径后段显现，避免先瞬移到终点再播放成员路径。 */
-  clusterPathReveal?: boolean;
 }
 
 export const NoteMarker = React.memo<NoteMarkerProps>(function NoteMarker({
@@ -89,12 +90,13 @@ export const NoteMarker = React.memo<NoteMarkerProps>(function NoteMarker({
   interactive = true,
   selected = false,
   longPressDragEnabled = false,
+  clusterFadeIn = false,
+  clusterFadeOut = false,
+  clusterPulse = false,
+  clusterMotion,
   onLongPressDragStart,
   onLongPressDrag,
   onLongPressDragEnd,
-  clusterPathFrom,
-  clusterPathGhost = false,
-  clusterPathReveal = false
 }) {
   const map = useMap();
   const markerRef = useRef<L.Marker | null>(null);
@@ -168,52 +170,30 @@ export const NoteMarker = React.memo<NoteMarkerProps>(function NoteMarker({
 
   useEffect(() => {
     const element = markerRef.current?.getElement();
-    if (!element || (!clusterPathFrom && !clusterPathReveal)) return;
+    if (!element || (!clusterFadeIn && !clusterFadeOut && !clusterPulse && !clusterMotion)) return;
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
 
-    const duration = 300;
-    let animation: Animation | null = null;
-    if (clusterPathFrom) {
-      const target = map.latLngToLayerPoint(position);
-      let sourceLng = clusterPathFrom[1];
-      while (sourceLng - position[1] > 180) sourceLng -= 360;
-      while (sourceLng - position[1] < -180) sourceLng += 360;
-      const source = map.latLngToLayerPoint([clusterPathFrom[0], sourceLng]);
-      const dx = source.x - target.x;
-      const dy = source.y - target.y;
-      animation = element.animate(
-        clusterPathGhost
-          ? [
-              { translate: `${dx}px ${dy}px`, opacity: 0.92, offset: 0 },
-              { translate: `${dx * 0.18}px ${dy * 0.18}px`, opacity: 0.82, offset: 0.72 },
-              { translate: '0px 0px', opacity: 0, offset: 1 }
-            ]
-          : [
-              { translate: `${dx}px ${dy}px`, opacity: 0.88 },
-              { translate: '0px 0px', opacity: 1 }
-            ],
-        { duration, easing: 'cubic-bezier(0.2, 0.72, 0.24, 1)', fill: 'both' }
-      );
-    } else if (clusterPathReveal) {
-      animation = element.animate(
-        [
-          { opacity: 0, offset: 0 },
-          { opacity: 0, offset: 0.58 },
-          { opacity: 1, offset: 1 }
-        ],
-        { duration, easing: 'ease-out', fill: 'both' }
-      );
+    const animations: Animation[] = [];
+    if (clusterFadeIn || clusterFadeOut) {
+      animations.push(element.animate(
+        clusterFadeIn ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0.95 }, { opacity: 0 }],
+        { duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+      ));
     }
-    return () => animation?.cancel();
-  }, [
-    clusterPathFrom?.[0],
-    clusterPathFrom?.[1],
-    clusterPathGhost,
-    clusterPathReveal,
-    map,
-    position[0],
-    position[1]
-  ]);
+    const visual = element.querySelector<HTMLElement>('.mapp-map-pin-motion') ?? element;
+    if (clusterPulse) {
+      animations.push(visual.animate(
+        [{ scale: '1' }, { scale: '1.1', offset: 0.48 }, { scale: '1' }],
+        { duration: 210, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+      ));
+    } else if (clusterMotion) {
+      animations.push(visual.animate(
+        [{ translate: `${clusterMotion.x}px ${clusterMotion.y}px` }, { translate: '0px 0px' }],
+        { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+      ));
+    }
+    return () => animations.forEach((animation) => animation.cancel());
+  }, [clusterFadeIn, clusterFadeOut, clusterMotion?.x, clusterMotion?.y, clusterPulse, icon]);
 
   useEffect(() => {
     const marker = markerRef.current;

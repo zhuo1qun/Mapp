@@ -453,7 +453,7 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
         if (isCanvasWindow) return surface;
         const layer = (
           <div
-            className={`note-editor-transient-layer media-detail-window-layer fixed top-0 ui-workspace-overlay flex h-[100dvh] items-center justify-center bg-transparent p-0 sm:p-4${
+            className={`note-editor-transient-layer media-detail-window-layer fixed inset-y-0 ui-workspace-overlay flex items-center justify-center bg-transparent p-0 sm:p-4${
               compactDrawer.expanded ? ' media-detail-window-layer--expanded' : ''
             }`}
           >

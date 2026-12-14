@@ -1,6 +1,6 @@
 import type { Map as LeafletMap } from 'leaflet';
 import { MAP_MAX_ZOOM, MAP_STYLE_OPTIONS } from '../../constants';
-import type { Connection, Note, Project } from '../../types';
+import type { Note, Project } from '../../types';
 import { parseNoteContent } from '../../utils';
 import { noteHasActiveFirstMediaCrop } from '../persistence/mediaDisplay';
 
@@ -40,7 +40,6 @@ export interface MapTabExportPayload {
   clusterThreshold: number;
   showTextLabels: boolean;
   notes: MapTabExportNote[];
-  connections: Pick<Connection, 'id' | 'fromNoteId' | 'toNoteId'>[];
   borderGeoJSON: unknown | null;
   exportedAt: number;
 }
@@ -142,11 +141,6 @@ export async function buildMapTabExportPayload(
     clusterThreshold: opts.clusterThreshold,
     showTextLabels: opts.showTextLabels,
     notes,
-    connections: (project.connections || []).map((x) => ({
-      id: x.id,
-      fromNoteId: x.fromNoteId,
-      toNoteId: x.toNoteId
-    })),
     borderGeoJSON: opts.borderGeoJSON ?? null,
     exportedAt: Date.now()
   };

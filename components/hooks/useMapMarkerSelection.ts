@@ -1,12 +1,11 @@
 import { useCallback, useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import L, { type Map as LeafletMap } from 'leaflet';
-import type { Connection, Note } from '../../types';
+import type { Note } from '../../types';
+import { clusterFocusViewportPadding, resolveClusterFocusZoom } from '../../utils/map/clusterFocusZoom';
 
 type Options = {
   mapInstance: LeafletMap | null;
   isUIVisible: boolean;
-  showTextLabels: boolean;
-  connections: Connection[];
   selectedNoteId: string | null;
   selectedNoteIds: Set<string>;
   preSelectedNotes: Note[] | null;
@@ -18,7 +17,6 @@ type Options = {
   setSelectedNoteId: Dispatch<SetStateAction<string | null>>;
   setSelectedNoteIds: Dispatch<SetStateAction<Set<string>>>;
   setPreSelectedNotes: Dispatch<SetStateAction<Note[] | null>>;
-  setConnectionHighlightNoteIds: Dispatch<SetStateAction<string[] | null>>;
 };
 
 function stopMarkerEvent(event?: L.LeafletMouseEvent) {
@@ -26,26 +24,10 @@ function stopMarkerEvent(event?: L.LeafletMouseEvent) {
   event?.originalEvent?.stopImmediatePropagation();
 }
 
-function connectedNoteIds(noteIds: Iterable<string>, connections: Connection[]) {
-  const relatedIds = new Set<string>();
-  for (const id of noteIds) {
-    relatedIds.add(id);
-    connections.forEach((connection) => {
-      if (connection.fromNoteId === id || connection.toNoteId === id) {
-        relatedIds.add(connection.fromNoteId);
-        relatedIds.add(connection.toNoteId);
-      }
-    });
-  }
-  return Array.from(relatedIds);
-}
-
 /** Keeps marker click and cluster expansion rules out of the map rendering shell. */
 export function useMapMarkerSelection({
   mapInstance,
   isUIVisible,
-  showTextLabels,
-  connections,
   selectedNoteId,
   selectedNoteIds,
   preSelectedNotes,
@@ -56,8 +38,7 @@ export function useMapMarkerSelection({
   sortNotes,
   setSelectedNoteId,
   setSelectedNoteIds,
-  setPreSelectedNotes,
-  setConnectionHighlightNoteIds
+  setPreSelectedNotes
 }: Options) {
   useEffect(() => {
     if (!mapInstance) return;
@@ -84,13 +65,11 @@ export function useMapMarkerSelection({
         setPreSelectedNotes(null);
         if (selectedNoteId === note.id) {
           setSelectedNoteId(null);
-          setConnectionHighlightNoteIds(null);
           return;
         }
 
         closePanelsForPreview();
         setSelectedNoteId(null);
-        setConnectionHighlightNoteIds(showTextLabels ? null : connectedNoteIds([note.id], connections));
         selectionTimerRef.current = setTimeout(() => {
           setSelectedNoteId(note.id);
           selectionTimerRef.current = null;
@@ -127,14 +106,10 @@ export function useMapMarkerSelection({
             ? note.id
             : Array.from(nextSelectedIds)[0]
       );
-      setConnectionHighlightNoteIds(
-        showTextLabels ? null : connectedNoteIds(nextSelectedIds, connections)
-      );
     },
     [
       clearSelectionTimer,
       closePanelsForPreview,
-      connections,
       ignoreNextMarkerClickRef,
       isMarkerDraggingRef,
       isUIVisible,
@@ -142,11 +117,9 @@ export function useMapMarkerSelection({
       selectedNoteId,
       selectedNoteIds,
       selectionTimerRef,
-      setConnectionHighlightNoteIds,
       setPreSelectedNotes,
       setSelectedNoteId,
-      setSelectedNoteIds,
-      showTextLabels
+      setSelectedNoteIds
     ]
   );
 
@@ -162,13 +135,11 @@ export function useMapMarkerSelection({
           const bounds = L.latLngBounds(
             clusterNotes.map((note) => [note.coords.lat, note.coords.lng] as L.LatLngTuple)
           );
+          const padding = clusterFocusViewportPadding(mapInstance.getSize());
           const boundsZoom = bounds.isValid()
-            ? mapInstance.getBoundsZoom(bounds, false, L.point(72, 72))
+            ? mapInstance.getBoundsZoom(bounds, false, L.point(padding.x, padding.y))
             : currentZoom + 2;
-          const targetZoom = Math.min(
-            maxZoom,
-            Math.max(currentZoom + 1, Number.isFinite(boundsZoom) ? boundsZoom : currentZoom + 2)
-          );
+          const targetZoom = resolveClusterFocusZoom({ currentZoom, maxZoom, boundsZoom });
           const center = bounds.isValid()
             ? bounds.getCenter()
             : L.latLng(clusterNotes[0]!.coords.lat, clusterNotes[0]!.coords.lng);

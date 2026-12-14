@@ -141,16 +141,6 @@ export function useMapClustering({
     let updateTimeoutId: ReturnType<typeof setTimeout> | null = null;
     let rafId: number | null = null;
 
-    let settleRemoveTimer: ReturnType<typeof setTimeout> | null = null;
-
-    const clearClusterSettleClass = () => {
-      if (settleRemoveTimer != null) {
-        clearTimeout(settleRemoveTimer);
-        settleRemoveTimer = null;
-      }
-      mapInstanceRef.current?.getContainer()?.classList.remove('map-cluster-settling');
-    };
-
     const updateClusters = () => {
       if (isZoomingRef.current) return;
 
@@ -211,7 +201,6 @@ export function useMapClustering({
 
     const handleZoomStart = () => {
       isZoomingRef.current = true;
-      clearClusterSettleClass();
       if (updateTimeoutId) {
         clearTimeout(updateTimeoutId);
         updateTimeoutId = null;
@@ -224,7 +213,6 @@ export function useMapClustering({
 
     const handleZoomEnd = () => {
       isZoomingRef.current = false;
-      clearClusterSettleClass();
       if (updateTimeoutId) {
         clearTimeout(updateTimeoutId);
         updateTimeoutId = null;
@@ -242,13 +230,7 @@ export function useMapClustering({
           ? 320
           : 180;
       updateTimeoutId = setTimeout(() => {
-        const el = mapInstanceRef.current?.getContainer();
-        el?.classList.add('map-cluster-settling');
         updateClusters();
-        settleRemoveTimer = setTimeout(() => {
-          mapInstanceRef.current?.getContainer()?.classList.remove('map-cluster-settling');
-          settleRemoveTimer = null;
-        }, 340);
       }, settleMs);
     };
 
@@ -266,7 +248,6 @@ export function useMapClustering({
       clearTimeout(timeoutId);
       if (updateTimeoutId) clearTimeout(updateTimeoutId);
       if (rafId !== null) cancelAnimationFrame(rafId);
-      clearClusterSettleClass();
       mapInstance.off('zoomstart', handleZoomStart);
       mapInstance.off('zoomend', handleZoomEnd);
       mapInstance.off('moveend', handleMoveEnd);

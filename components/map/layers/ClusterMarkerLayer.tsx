@@ -9,21 +9,24 @@ import {
   primaryWrapOffsetForCenter
 } from '../../../utils/map/lngWorldWrap';
 import { selectClusterRepresentative } from '../../../utils/map/clusterRepresentative';
+import { mapPinZIndexOffset } from '../../../utils/map/mapElementZOrder';
 
 export interface ClusterResult {
   notes: Note[];
   position: [number, number];
 }
 
-type ClusterPathTransition = {
+/** 聚类变化只做原位淡入淡出，不计算点位之间的移动路径。 */
+type ClusterFadeTransition = {
   token: number;
-  paths: Array<{
+  departures: Array<{
     note: Note;
-    from: [number, number];
-    to: [number, number];
-    targetGroupKey: string;
+    position: [number, number];
+    clusterCount?: number;
   }>;
-  targetGroupKeys: ReadonlySet<string>;
+  fadeInGroupKeys: ReadonlySet<string>;
+  pulseGroupKeys: ReadonlySet<string>;
+  motionByGroupKey: ReadonlyMap<string, { x: number; y: number }>;
 };
 
 function visualGroupKey(cluster: ClusterResult): string {
@@ -31,17 +34,31 @@ function visualGroupKey(cluster: ClusterResult): string {
 }
 
 function visualLayout(clusters: ClusterResult[]) {
-  const layout = new Map<
-    string,
-    { note: Note; position: [number, number]; groupKey: string }
-  >();
+  const layout = new Map<string, string>();
   clusters.forEach((cluster) => {
     const groupKey = visualGroupKey(cluster);
-    cluster.notes.forEach((note) => {
-      layout.set(note.id, { note, position: cluster.position, groupKey });
-    });
+    cluster.notes.forEach((note) => layout.set(note.id, groupKey));
   });
   return layout;
+}
+
+function sameClusterPosition(a: [number, number], b: [number, number]) {
+  return Math.abs(a[0] - b[0]) < 1e-10 && Math.abs(a[1] - b[1]) < 1e-10;
+}
+
+function motionOffsetForCluster(
+  map: LeafletMap,
+  from: [number, number],
+  to: [number, number]
+): { x: number; y: number } | null {
+  let sourceLng = from[1];
+  while (sourceLng - to[1] > 180) sourceLng -= 360;
+  while (sourceLng - to[1] < -180) sourceLng += 360;
+  const source = map.latLngToContainerPoint([from[0], sourceLng]);
+  const target = map.latLngToContainerPoint(to);
+  const offset = { x: source.x - target.x, y: source.y - target.y };
+  // 聚类本来只覆盖临近点；异常大位移不用动画，避免视图切换时穿过整张地图。
+  return Math.hypot(offset.x, offset.y) <= 240 ? offset : null;
 }
 
 interface ClusterMarkerLayerProps {
@@ -116,71 +133,87 @@ function ClusterMarkerLayerInner({
    * reconcile markers in that loop: Leaflet already transforms them visually. */
   const isGestureZoomingRef = useRef(false);
   const previousClustersRef = useRef<ClusterResult[] | null>(null);
-  const clusterPathTimerRef = useRef<number | null>(null);
-  const clusterPathTokenRef = useRef(0);
-  const [clusterPathTransition, setClusterPathTransition] = useState<ClusterPathTransition | null>(null);
+  const noteStackRankRef = useRef(noteStackRank);
+  const showMediaRef = useRef(showMedia);
+  const clusterFadeTimerRef = useRef<number | null>(null);
+  const clusterFadeTokenRef = useRef(0);
+  const [clusterFadeTransition, setClusterFadeTransition] = useState<ClusterFadeTransition | null>(null);
+  noteStackRankRef.current = noteStackRank;
+  showMediaRef.current = showMedia;
 
   useLayoutEffect(() => {
     const previous = previousClustersRef.current;
     previousClustersRef.current = clusteredMarkers;
-    if (clusterPathTimerRef.current != null) {
-      window.clearTimeout(clusterPathTimerRef.current);
-      clusterPathTimerRef.current = null;
+    if (clusterFadeTimerRef.current != null) {
+      window.clearTimeout(clusterFadeTimerRef.current);
+      clusterFadeTimerRef.current = null;
     }
-    if (
-      !previous ||
-      !map.getContainer().classList.contains('map-cluster-settling') ||
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    ) {
-      setClusterPathTransition(null);
+    if (!previous || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setClusterFadeTransition(null);
       return;
     }
 
     const before = visualLayout(previous);
     const after = visualLayout(clusteredMarkers);
-    const paths: ClusterPathTransition['paths'] = [];
-    const targetGroupKeys = new Set<string>();
-    after.forEach((target, noteId) => {
-      const source = before.get(noteId);
-      if (!source || source.groupKey === target.groupKey) return;
-      paths.push({
-        note: target.note,
-        from: source.position,
-        to: target.position,
-        targetGroupKey: target.groupKey
-      });
-      targetGroupKeys.add(target.groupKey);
+    const changedTargets = clusteredMarkers.filter((cluster) =>
+      cluster.notes.some((note) => before.get(note.id) !== visualGroupKey(cluster))
+    );
+    const changedSources = previous.filter((cluster) => {
+      const sourceGroupKey = visualGroupKey(cluster);
+      return cluster.notes.some((note) => after.get(note.id) !== sourceGroupKey);
     });
-    if (paths.length === 0) {
-      setClusterPathTransition(null);
+    const fadeInGroupKeys = new Set<string>();
+    const pulseGroupKeys = new Set<string>();
+    const motionByGroupKey = new Map<string, { x: number; y: number }>();
+    changedTargets.forEach((target) => {
+      const groupKey = visualGroupKey(target);
+      const source = changedSources.find((candidate) =>
+        candidate.notes.some((note) => target.notes.some((targetNote) => targetNote.id === note.id))
+      );
+      if (source && sameClusterPosition(source.position, target.position)) {
+        pulseGroupKeys.add(groupKey);
+      } else {
+        fadeInGroupKeys.add(groupKey);
+        if (source) {
+          const offset = motionOffsetForCluster(map, source.position, target.position);
+          if (offset) motionByGroupKey.set(groupKey, offset);
+        }
+      }
+    });
+    const departures = changedSources.flatMap((cluster) => {
+      if (changedTargets.some((target) => sameClusterPosition(target.position, cluster.position))) {
+        return [];
+      }
+      return [{
+        note: selectClusterRepresentative(cluster.notes, noteStackRankRef.current, showMediaRef.current),
+        position: cluster.position,
+        clusterCount: cluster.notes.length > 1 ? cluster.notes.length : undefined
+      }];
+    });
+    if (fadeInGroupKeys.size === 0 && pulseGroupKeys.size === 0 && departures.length === 0) {
+      setClusterFadeTransition(null);
       return;
     }
 
-    const maxAnimatedMembers = 96;
-    const animatedPaths =
-      paths.length <= maxAnimatedMembers
-        ? paths
-        : paths.filter((_, index) => index % Math.ceil(paths.length / maxAnimatedMembers) === 0);
-    const transition: ClusterPathTransition = {
-      token: ++clusterPathTokenRef.current,
-      paths: animatedPaths,
-      targetGroupKeys
+    const transition: ClusterFadeTransition = {
+      token: ++clusterFadeTokenRef.current,
+      departures,
+      fadeInGroupKeys,
+      pulseGroupKeys,
+      motionByGroupKey
     };
-    setClusterPathTransition(transition);
-    clusterPathTimerRef.current = window.setTimeout(() => {
-      setClusterPathTransition((current) =>
-        current?.token === transition.token ? null : current
-      );
-      clusterPathTimerRef.current = null;
-    }, 340);
+    setClusterFadeTransition(transition);
+    clusterFadeTimerRef.current = window.setTimeout(() => {
+      setClusterFadeTransition((current) => current?.token === transition.token ? null : current);
+      clusterFadeTimerRef.current = null;
+    }, 220);
     return () => {
-      if (clusterPathTimerRef.current != null) {
-        window.clearTimeout(clusterPathTimerRef.current);
-        clusterPathTimerRef.current = null;
+      if (clusterFadeTimerRef.current != null) {
+        window.clearTimeout(clusterFadeTimerRef.current);
+        clusterFadeTimerRef.current = null;
       }
     };
   }, [clusteredMarkers, map]);
-
   useMapEvents({
     zoomstart: () => {
       isGestureZoomingRef.current = true;
@@ -247,7 +280,11 @@ function ClusterMarkerLayerInner({
   const east = b.getEast();
   const cLng = map.getCenter().lng;
 
-  const zBoost = (note: Note) => (note.isFavorite ? 200 : 0) + (noteStackRank?.get(note.id) ?? 0) * 2;
+  const zBoost = (note: Note, selected = false) => mapPinZIndexOffset({
+    stackRank: noteStackRank?.get(note.id),
+    favorite: note.isFavorite,
+    selected
+  });
 
   // 编辑态下，已单独渲染的 pin 没有「误拖整组」的风险，允许直接拖动。
   // 真正的 cluster 不会走到这个分支；点击聚合只负责导航，拆开后的独立 pin 才可拖动。
@@ -291,8 +328,10 @@ function ClusterMarkerLayerInner({
                 showMedia={showMedia}
                 themeColor={themeColor}
                 selected={pinSelected(note)}
-                clusterPathReveal={clusterPathTransition?.targetGroupKeys.has(groupKey)}
-                zIndexOffset={zBoost(note)}
+                clusterFadeIn={clusterFadeTransition?.fadeInGroupKeys.has(groupKey)}
+                clusterPulse={clusterFadeTransition?.pulseGroupKeys.has(groupKey)}
+                clusterMotion={clusterFadeTransition?.motionByGroupKey.get(groupKey)}
+                zIndexOffset={zBoost(note, pinSelected(note))}
                 onClick={(e) => {
                   e.originalEvent?.stopPropagation();
                   e.originalEvent?.stopImmediatePropagation();
@@ -340,8 +379,10 @@ function ClusterMarkerLayerInner({
                 imageSize={imageSize}
                 showMedia={showMedia}
                 themeColor={themeColor}
-                selected={cluster.notes.some(pinSelected)}
-                clusterPathReveal={clusterPathTransition?.targetGroupKeys.has(groupKey)}
+                selected={false}
+                clusterFadeIn={clusterFadeTransition?.fadeInGroupKeys.has(groupKey)}
+                clusterPulse={clusterFadeTransition?.pulseGroupKeys.has(groupKey)}
+                clusterMotion={clusterFadeTransition?.motionByGroupKey.get(groupKey)}
                 zIndexOffset={clusterZ}
                 onClick={(e) => {
                   e.originalEvent?.stopPropagation();
@@ -353,22 +394,22 @@ function ClusterMarkerLayerInner({
             ));
           }
         })}
-        {clusterPathTransition?.paths.map((path) => (
+        {clusterFadeTransition?.departures.map((departure, index) => (
           <NoteMarker
-            key={`cluster-path-${clusterPathTransition.token}-${path.note.id}`}
-            note={path.note}
-            position={path.to}
-            showTextLabels={false}
+            key={`cluster-fade-departure-${clusterFadeTransition.token}-${index}`}
+            note={departure.note}
+            position={departure.position}
+            clusterCount={departure.clusterCount}
+            showTextLabels={showTextLabels}
             pinSize={pinSize}
             imageSize={imageSize}
             showMedia={showMedia}
             themeColor={themeColor}
-            zIndexOffset={10000 + zBoost(path.note)}
+            zIndexOffset={19000 + zBoost(departure.note)}
             interactive={false}
             selected={false}
             onClick={() => {}}
-            clusterPathFrom={path.from}
-            clusterPathGhost
+            clusterFadeOut
           />
         ))}
       </>
@@ -394,7 +435,7 @@ function ClusterMarkerLayerInner({
             showMedia={showMedia}
             themeColor={themeColor}
             selected={pinSelected(note)}
-            zIndexOffset={zBoost(note)}
+            zIndexOffset={zBoost(note, pinSelected(note))}
             onClick={(e) => {
               e.originalEvent?.stopPropagation();
               e.originalEvent?.stopImmediatePropagation();

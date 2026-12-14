@@ -1,18 +1,9 @@
-import type { Connection, Note } from '../../types';
-import { connectionDirection } from '../connections/connectionData';
+import type { Note } from '../../types';
 import { parseNoteContent } from '../../utils';
 
 export function noteRowTitle(note: Note | undefined): string {
   if (!note) return '（便签已删除）';
   return parseNoteContent(note.text || '').title || '无标题';
-}
-
-export function edgeDirectionHint(connection: Connection): string {
-  const direction = connectionDirection(connection);
-  if (direction === 'forward') return '→';
-  if (direction === 'backward') return '←';
-  if (direction === 'both') return '↔';
-  return '—';
 }
 
 export function sanitizeTableExportFilenamePart(value: string): string {

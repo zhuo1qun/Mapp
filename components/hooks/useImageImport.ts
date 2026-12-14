@@ -4,6 +4,7 @@ import { saveImage } from '../../utils/persistence/storage';
 import { blobToDataUrl } from '../../utils/persistence/imageAssetStore';
 import { convertHeicImageIfNeeded, readImageGpsMetadata } from '../../utils/media/imageFileProcessing';
 import { fingerprintImageBlob, fingerprintStoredImage } from '../../utils/media/imageImportContent';
+import { groupImagesByLocation } from '../../utils/media/imageLocationGrouping';
 import { isNoteMapPlaced, unplacedMapCoordinates } from '../../utils/note/notePlacement';
 
 export interface ImportPreview {
@@ -293,8 +294,23 @@ export const useImageImport = (props: UseImageImportProps) => {
       // Use the current project after IO, not the stale snapshot captured before reading files.
       const currentProject = latest.current.project;
       const existingIds = new Set(currentProject.notes.map((note) => note.id));
-      const newNotes = valid.map((preview) => stagedNotes.current.get(preview)!)
+      const importedNotes = valid.map((preview) => stagedNotes.current.get(preview)!)
         .filter((note) => !existingIds.has(note.id));
+      const placedNotes = importedNotes.filter(isNoteMapPlaced);
+      const unplacedNotes = importedNotes.filter((note) => !isNoteMapPlaced(note));
+      const positionedGroups = groupImagesByLocation(placedNotes, (note) => note.coords);
+      const positionedNotes = positionedGroups.map(({ anchor, items }) => {
+        const [first] = items;
+        return {
+          ...first,
+          coords: anchor,
+          images: items.flatMap((note) => note.images),
+          imageRefs: items.flatMap((note) => note.imageRefs ?? []),
+          media: items.flatMap((note) => note.media ?? [])
+        };
+      });
+      // 有 EXIF 的照片按约 20m × 20m 分组为一个媒体点位；无坐标的每张仍进入暂存框。
+      const newNotes = [...positionedNotes, ...unplacedNotes];
       await latest.current.onUpdateProject({ ...currentProject, notes: [...currentProject.notes, ...newNotes] });
       if (!isCurrent()) return;
       previews.filter((preview) => !preview.error).forEach((preview) => {

@@ -1,9 +1,9 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Project } from '../types';
-import { Plus, MoreHorizontal, Trash2, Map as MapIcon, Download, LayoutGrid, X, Home, Cloud, Edit2, Check, Upload, Palette, Sparkles, ZoomIn, Copy, RefreshCw, PackageCheck } from 'lucide-react';
+import { Plus, MoreHorizontal, Trash2, Map as MapIcon, Download, LayoutGrid, X, Home, Cloud, Edit2, Check, Upload, Palette, Sparkles, ZoomIn, PackageCheck } from 'lucide-react';
 import { generateId, formatDate } from '../utils';
-import { loadProject, saveProject, loadAllProjects } from '../utils/persistence/storage';
+import { estimateProjectStorageUsage, loadProject, saveProject, loadAllProjects } from '../utils/persistence/storage';
 import { getLastSyncTime, type SyncStatus } from '../utils/persistence/sync';
 import { isSupabaseEnabled } from '../utils/supabaseEnv';
 import {
@@ -27,8 +27,7 @@ import {
   PROJECT_OPEN_SLIDE_DURATION_S,
   PROJECT_OPEN_SLIDE_EASE,
   PROJECT_RETURN_HOME_LIST_MOVE_DURATION_S,
-  PROJECT_RETURN_HOME_LIST_MOVE_EASE,
-  PROJECT_SIDEBAR_DRAWER_WIDTH_PX
+  PROJECT_RETURN_HOME_LIST_MOVE_EASE
 } from '../constants';
 import { ThemeColorPicker } from './ThemeColorPicker';
 import { AppearanceSettingsBlock } from './AppearanceSettingsBlock';
@@ -39,9 +38,7 @@ import {
 } from '../utils/map/mapChromeStyle';
 import { useChromeAppearance } from './ui/chromeAppearanceContext';
 import { MotionDiv } from './ui/MotionDiv';
-import { ChromeMenuItem } from './ui/ChromeMenuItem';
 import { ChromeDialogSurface } from './ui/ChromeDialogSurface';
-import { ChromeMenuShell } from './ui/ChromeMenuShell';
 import { ProjectMoreMenu } from './projects/ProjectMoreMenu';
 import { useDataImport } from './hooks/useDataImport';
 import { useCsvImport } from './hooks/useCsvImport';
@@ -68,6 +65,13 @@ import {
 const PM_PROJECT_MORE_MENU_Z = 9901;
 const LEGACY_BUILTIN_EXAMPLE_NAME = '上海';
 const BUILTIN_EXAMPLE_SOURCE_ID = 'starter-board';
+
+function formatStorageBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '少于 1 KB';
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+  return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`;
+}
 
 function computeProjectMoreMenuFixedStyle(
   row: DOMRectReadOnly,
@@ -258,8 +262,33 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
   const [newProjectNameShake, setNewProjectNameShake] = useState(false);
   const newProjectNameInputRef = useRef<HTMLInputElement>(null);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [projectStorageLabels, setProjectStorageLabels] = useState<Record<string, string>>({});
   /** 项目列表共用一张悬停选中底板，在条目之间连续移动。 */
   const [hoveredProjectId, setHoveredProjectId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    let active = true;
+    const projectId = openMenuId;
+    setProjectStorageLabels((current) => ({ ...current, [projectId]: '计算中…' }));
+    void estimateProjectStorageUsage(openMenuId)
+      .then((usage) => {
+        if (active) {
+          setProjectStorageLabels((current) => ({
+            ...current,
+            [projectId]: formatStorageBytes(usage.totalBytes)
+          }));
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setProjectStorageLabels((current) => ({ ...current, [projectId]: '暂时无法计算' }));
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [openMenuId]);
   const rosterListRef = useRef<HTMLDivElement>(null);
   const projectRowRefs = useRef(new Map<string, HTMLDivElement>());
   const [rosterSelectionRect, setRosterSelectionRect] = useState<{
@@ -630,10 +659,6 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
           ...frame,
           id: generateId()
         })),
-        connections: fullProject.connections?.map(conn => ({
-          ...conn,
-          id: generateId()
-        })),
         themeColor: fullProject.themeColor,
         backgroundOpacity: fullProject.backgroundOpacity
       };
@@ -655,8 +680,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
       console.log('Exporting project:', {
         name: exportData.project.name,
         notes: exportData.project.notes.length,
-        frames: exportData.project.frames.length,
-        connections: exportData.project.connections.length
+        frames: exportData.project.frames.length
       });
 
       const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
@@ -715,8 +739,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
           totalNotes: noteCounts.total,
           standard: noteCounts.standard,
           image: noteCounts.image,
-          frames: (newProject.frames || []).length,
-          connections: (newProject.connections || []).length
+          frames: (newProject.frames || []).length
         });
 
         // Save project using new storage system (this will handle image separation)
@@ -738,15 +761,14 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
           alert(`Successfully merged ${importedNoteCount} new note(s).`);
         }
       } else {
-        // Create as new project - regenerate IDs 并保持 frame / 连线与便签 ID 一致
+        // Create as new project - regenerate note / frame IDs
         const regeneratedContent = regenerateImportedProjectContent(newProject);
         const { noteCounts } = regeneratedContent;
         
         const projectToCreate = {
           ...newProject,
           notes: regeneratedContent.notes,
-          frames: regeneratedContent.frames,
-          connections: regeneratedContent.connections
+          frames: regeneratedContent.frames
         };
         
         // Save project using new storage system (this will handle image separation)
@@ -773,23 +795,18 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
         const savedProject = await loadProject(projectToCreate.id, false);
         if (savedProject) {
           console.log('Project reloaded successfully, adding to list');
-          // Ensure frames and connections are included in reloaded project
-          const projectWithFramesAndConnections = {
+          // Ensure frames are included in reloaded project
+          const projectWithFrames = {
             ...savedProject,
-            frames: savedProject.frames || projectToCreate.frames || [],
-            connections: savedProject.connections || projectToCreate.connections || []
+            frames: savedProject.frames || projectToCreate.frames || []
           };
-          console.log('Project with frames and connections:', {
-            frames: projectWithFramesAndConnections.frames.length,
-            connections: projectWithFramesAndConnections.connections.length
-          });
+          console.log('Project with frames:', { frames: projectWithFrames.frames.length });
           // Add to projects list with separated images
-          onCreateProject(projectWithFramesAndConnections);
+          onCreateProject(projectWithFrames);
           
           const itemCounts = [];
           if (regeneratedContent.notes.length > 0) itemCounts.push(`${regeneratedContent.notes.length} note(s)`);
           if (regeneratedContent.frames.length > 0) itemCounts.push(`${regeneratedContent.frames.length} frame(s)`);
-          if (regeneratedContent.connections.length > 0) itemCounts.push(`${regeneratedContent.connections.length} connection(s)`);
           
           const message = itemCounts.length > 0 
             ? `Successfully created new project "${newProject.name}" with ${itemCounts.join(', ')}.`
@@ -1039,13 +1056,13 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
         : 'ui-home-layout-top h-full w-full min-h-0 flex flex-col items-center justify-start pb-0 p-4 relative'
       : isSidebar
         ? 'h-full w-full flex flex-col border-r overflow-hidden'
-        : 'ui-home-landing-top w-full h-[100dvh] min-h-0 overflow-y-auto theme-surface-scrollbar flex flex-col items-center justify-start pb-0 p-4 relative';
+        : 'ui-home-landing-top w-full h-[100dvh] min-h-0 overflow-y-auto overscroll-contain theme-surface-scrollbar flex flex-col items-center justify-start pb-0 p-4 relative';
 
   const titleClass =
     'text-[clamp(4rem,21vw,6rem)] md:text-8xl font-thin text-theme-chrome-fg tracking-tighter mb-4 text-center drop-shadow-sm leading-[0.9] flex flex-col';
 
   useLayoutEffect(() => {
-    if (!openMenuId || homeLikeList) {
+    if (!openMenuId) {
       setProjectMoreAnchor(null);
       return;
     }
@@ -1068,7 +1085,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
       window.removeEventListener('resize', update);
       window.removeEventListener('scroll', update, true);
     };
-  }, [openMenuId, homeLikeList]);
+  }, [openMenuId]);
 
   /** 点菜单外空白关闭「更多」（无蒙层）；保留菜单内与任意「更多」按钮上的点击 */
   useEffect(() => {
@@ -1123,7 +1140,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                 <button
                   type="button"
                   onClick={() => void requestAppInstall()}
-                  className={`${themeChromeInteractiveClass} ${MAP_CHROME_SURFACE_BORDER_CLASS} ui-home-safe-top absolute right-4 z-[2010] flex h-10 w-10 items-center justify-center rounded-xl shadow-lg pointer-events-auto`}
+                  className={`${themeChromeInteractiveClass} ${MAP_CHROME_SURFACE_BORDER_CLASS} ui-home-safe-top ui-home-safe-right absolute right-4 z-[2010] flex h-10 w-10 items-center justify-center rounded-xl shadow-lg pointer-events-auto`}
                   style={mapChromeSurface}
                   title="安装 Mapp"
                   aria-label="安装 Mapp"
@@ -1133,7 +1150,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
               ) : null}
               <div
                 ref={homeActionsRef}
-                className="ui-home-safe-top absolute left-4 z-[2010] flex items-center gap-2 pointer-events-auto"
+                className="ui-home-safe-top ui-home-safe-left absolute left-4 z-[2010] flex items-center gap-2 pointer-events-auto"
                 onMouseLeave={() => setHoveredHomeActionId(null)}
               >
                 {renderSharedActionWindow(homeActionSelectionRect)}
@@ -1250,7 +1267,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
         <>
           <div
             ref={sidebarLeftActionsRef}
-            className="project-sidebar-actions project-sidebar-actions--left ui-home-safe-top absolute left-4 z-[2010] flex flex-nowrap items-center gap-2"
+            className="project-sidebar-actions project-sidebar-actions--left ui-home-safe-top ui-home-safe-left absolute left-4 z-[2010] flex flex-nowrap items-center gap-2"
             onMouseLeave={() => setHoveredSidebarLeftActionId(null)}
           >
             {renderSharedActionWindow(sidebarLeftSelectionRect)}
@@ -1331,7 +1348,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
           </div>
           <div
             ref={sidebarRightActionsRef}
-            className="project-sidebar-actions project-sidebar-actions--right ui-home-safe-top absolute right-4 z-[2000] flex flex-nowrap items-center gap-2"
+            className="project-sidebar-actions project-sidebar-actions--right ui-home-safe-top ui-home-safe-right absolute right-4 z-[2000] flex flex-nowrap items-center gap-2"
             onMouseLeave={() => setHoveredSidebarRightActionId(null)}
           >
             {renderSharedActionWindow(sidebarRightSelectionRect)}
@@ -1368,7 +1385,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
       {/* 顶部 Hero/CTA：先收缩高度到 0 再卸载，避免进入项目时布局瞬变 */}
       {renderHomeHeroShell ? (
         <MotionDiv
-          className="w-full shrink-0"
+          className={`w-full shrink-0 ${!isSidebar && !compactProjectList ? 'ui-home-sticky-hero' : ''}`}
           initial={false}
           animate={{
             maxHeight: collapseHomeHeroShell ? 0 : homeHeroMeasuredMaxH,
@@ -1488,7 +1505,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
             ? `flex-1 overflow-y-auto overscroll-contain ${
                 transitionListOnly ? 'scrollbar-hide' : 'theme-surface-scrollbar'
               } w-full px-4 pb-4 ${listCompactTopToolbarPadding ? 'pt-28' : 'mt-8'}`
-              : 'min-h-0 flex-1 w-full max-w-md mt-8 overflow-y-auto overscroll-contain theme-surface-scrollbar bg-transparent p-4 pb-8'
+              : 'w-full max-w-md mt-8 shrink-0 overflow-visible bg-transparent p-4 pb-8'
         }
         style={{
           pointerEvents: easterEggMode ? 'none' : 'auto',
@@ -1578,7 +1595,8 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                 if (element) projectRowRefs.current.set('__home-create-project__', element);
                 else projectRowRefs.current.delete('__home-create-project__');
               }}
-              className={`${themeChromeInteractiveClass} project-list-row group relative isolate -mt-px first:mt-0 flex items-center justify-between overflow-hidden rounded-2xl border border-solid p-4`}
+              className={`${themeChromeInteractiveClass} project-list-row group ${!isSidebar && !compactProjectList ? 'ui-home-sticky-create' : 'relative'} z-[3] isolate -mt-px first:mt-0 flex items-center justify-between overflow-hidden rounded-2xl border border-solid p-4`}
+              style={{ '--home-hero-height': `${homeHeroMeasuredMaxH}px` } as React.CSSProperties}
               onMouseEnter={() => setHoveredProjectId('__home-create-project__')}
               onMouseLeave={() => setHoveredProjectId(null)}
             >
@@ -1690,7 +1708,10 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                     </div>
                     <div className="project-list-meta mt-1 flex items-center gap-1 text-xs">
                       <MapIcon size={12} />
-                      {formatDate(p.createdAt)}
+                      <span>{formatDate(p.createdAt)}</span>
+                      {projectStorageLabels[p.id] ? (
+                        <span className="ml-1">· {projectStorageLabels[p.id]}</span>
+                      ) : null}
                     </div>
                   </>
                 )}
@@ -1868,7 +1889,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
       </ChromeWindow>
 
       {pendingBuiltinExampleUpdate && (
-        <div className="fixed inset-0 z-[3100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="update-example-title">
+        <div className="fixed inset-0 z-[3100] flex items-center justify-center bg-black/50 p-4 ui-safe-dialog-padding" role="dialog" aria-modal="true" aria-labelledby="update-example-title">
           <ChromeDialogSurface
             appearance={chromeAppearance}
             className="max-w-md p-6 animate-in zoom-in-95"
@@ -1905,7 +1926,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
 
       {/* Import error：带出错位置；允许选中复制 */}
       {importErrorMessage && (
-        <div className="fixed inset-0 z-[3100] bg-black/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[3100] bg-black/50 flex items-center justify-center p-4 ui-safe-dialog-padding">
           <ChromeDialogSurface
             className="import-error-selectable max-w-lg border-red-200/80 bg-white p-6"
             role="alertdialog"
@@ -1947,99 +1968,10 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
           if (!pm) return null;
           const vw = window.innerWidth;
           const vh = window.innerHeight;
+          if (!projectMoreAnchor) return null;
+          const canDelete = !builtinExampleIds.has(pm.id);
           return createPortal(
-            <>
-              {homeLikeList ? (
-                <div
-                  data-pm-more-menu
-                  className={`map-chrome-content-${chromeAppearance} fixed bottom-6 left-1/2 max-h-[min(70dvh,70vh)] w-[calc(100%-2rem)] -translate-x-1/2 overflow-y-auto overscroll-contain rounded-3xl shadow-2xl border border-gray-100/80 py-2 animate-in slide-in-from-bottom-4 theme-surface-scrollbar`}
-                  style={{
-                    ...mapChromeSurface,
-                    maxWidth: PROJECT_SIDEBAR_DRAWER_WIDTH_PX,
-                    zIndex: PM_PROJECT_MORE_MENU_Z
-                  }}
-                  onClick={(e) => e.stopPropagation()}
-                  role="dialog"
-                  aria-label="Project actions"
-                >
-                  <div className="px-4 pt-2 pb-1">
-                    <div className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-1.5">
-                      Project
-                    </div>
-                    <div className="text-sm font-bold text-gray-800 truncate">{pm.name}</div>
-                  </div>
-                  <ChromeMenuItem
-                    icon={<Edit2 size={16} />}
-                    hoverBackground={mapChromeHoverBg}
-                    onClick={() => {
-                      handleRename(pm.id);
-                      setOpenMenuId(null);
-                    }}
-                  >
-                    Rename
-                  </ChromeMenuItem>
-                  <ChromeMenuItem
-                    icon={<Copy size={16} />}
-                    hoverBackground={mapChromeHoverBg}
-                    onClick={() => {
-                      handleDuplicateProject(pm);
-                      setOpenMenuId(null);
-                    }}
-                  >
-                    Duplicate Project
-                  </ChromeMenuItem>
-                  {canUpdateBuiltinExample(pm) ? (
-                    <ChromeMenuItem
-                      icon={<RefreshCw size={16} />}
-                      hoverBackground={mapChromeHoverBg}
-                      onClick={() => {
-                        setPendingBuiltinExampleUpdate(pm);
-                        setOpenMenuId(null);
-                      }}
-                    >
-                      更新示例
-                    </ChromeMenuItem>
-                  ) : null}
-                  <ChromeMenuItem
-                    icon={<Upload size={16} />}
-                    hoverBackground={mapChromeHoverBg}
-                    onClick={() => {
-                      handleOpenPointImport(pm);
-                      setOpenMenuId(null);
-                    }}
-                  >
-                    导入点位（JSON / CSV）
-                  </ChromeMenuItem>
-                  <ChromeMenuItem
-                    icon={<Download size={16} />}
-                    hoverBackground={mapChromeHoverBg}
-                    onClick={() => {
-                      handleExportFullProject(pm);
-                      setOpenMenuId(null);
-                    }}
-                  >
-                    Export Full Project (JSON)
-                  </ChromeMenuItem>
-                  {!builtinExampleIds.has(pm.id) ? (
-                    <ChromeMenuItem
-                      icon={<Trash2 size={16} />}
-                      destructive
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onDeleteProject(pm.id);
-                        setOpenMenuId(null);
-                      }}
-                    >
-                      Delete Project
-                    </ChromeMenuItem>
-                  ) : null}
-                </div>
-              ) : projectMoreAnchor ? (
-                (() => {
-                  const isBuiltinExample = builtinExampleIds.has(pm.id);
-                  const canDelete = !isBuiltinExample;
-                  return (
-                <ProjectMoreMenu
+            <ProjectMoreMenu
                   project={pm}
                   onRename={handleRename}
                   onDuplicate={handleDuplicateProject}
@@ -2052,19 +1984,15 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                   fixedPlacementStyle={computeProjectMoreMenuFixedStyle(
                     projectMoreAnchor.row,
                     projectMoreAnchor.button,
-                    compactProjectList,
+                    true,
                     vw,
                     vh
                   )}
-                  motionOriginClass={compactProjectList ? 'origin-top' : 'origin-top-right'}
+                  motionClassName="animate-in fade-in zoom-in-95 origin-top"
                   hoverBackground={mapChromeHoverBg}
                   canDelete={canDelete}
                   canUpdateBuiltinExample={canUpdateBuiltinExample(pm)}
-                />
-                  );
-                })()
-              ) : null}
-            </>,
+            />,
             document.body
           );
         })()}

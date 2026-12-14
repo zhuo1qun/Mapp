@@ -4,7 +4,7 @@ import { get, set } from 'idb-keyval';
  * 将本地编辑记录为可重放的实体变更，而不是把完整 Project 当成同步单元。
  * 它暂时只在 IndexedDB 中积累；云端接入后由同步 worker 读取并确认这些记录。
  */
-export type LocalChangeEntity = 'project' | 'note' | 'frame' | 'connection';
+export type LocalChangeEntity = 'project' | 'note' | 'frame';
 export type LocalChangeOperation = 'upsert' | 'delete';
 
 export interface LocalChange {
@@ -31,7 +31,8 @@ function createChangeId(): string {
 }
 
 export async function loadLocalChangeOutbox(): Promise<LocalChange[]> {
-  return (await get<LocalChange[]>(OUTBOX_KEY)) || [];
+  const stored = ((await get<Array<LocalChange | (Omit<LocalChange, 'entity'> & { entity: string })>>(OUTBOX_KEY)) || []);
+  return stored.filter((change): change is LocalChange => change.entity !== 'connection');
 }
 
 /** 同一实体在未同步前只保留最后一次状态；删除始终保留 tombstone，防止旧版本在远端复活。 */

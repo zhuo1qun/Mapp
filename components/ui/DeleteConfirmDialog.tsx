@@ -42,7 +42,7 @@ export const DeleteConfirmDialog: React.FC<DeleteConfirmDialogProps> = ({
       {(phase) => (
         <div
           data-chrome-window-nested=""
-          className={`fixed inset-0 z-[var(--z-blocking-dialog)] flex items-center justify-center p-4 chrome-dialog-backdrop-${phase}`}
+          className={`fixed inset-0 z-[var(--z-blocking-dialog)] flex items-center justify-center p-4 ui-safe-dialog-padding chrome-dialog-backdrop-${phase}`}
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-confirm-dialog-title"

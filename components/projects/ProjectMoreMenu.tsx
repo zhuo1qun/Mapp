@@ -15,7 +15,7 @@ type Props = {
   onClose: () => void;
   surfaceStyle: React.CSSProperties;
   fixedPlacementStyle: React.CSSProperties;
-  motionOriginClass: 'origin-top' | 'origin-top-right';
+  motionClassName?: string;
   hoverBackground: string;
   canDelete?: boolean;
   canUpdateBuiltinExample?: boolean;
@@ -33,7 +33,7 @@ export function ProjectMoreMenu({
   onClose,
   surfaceStyle,
   fixedPlacementStyle,
-  motionOriginClass,
+  motionClassName = 'animate-in fade-in zoom-in-95 origin-top-right',
   hoverBackground,
   canDelete = true,
   canUpdateBuiltinExample = false
@@ -41,10 +41,11 @@ export function ProjectMoreMenu({
   return (
     <ChromeMenuShell
       data-pm-more-menu
-      className={`overflow-y-auto theme-surface-scrollbar animate-in fade-in zoom-in-95 ${motionOriginClass}`}
+      className={`overflow-y-auto overscroll-contain theme-surface-scrollbar ${motionClassName}`}
       style={{ ...surfaceStyle, ...fixedPlacementStyle }}
       onClick={(event) => event.stopPropagation()}
       role="menu"
+      aria-label={`${project.name} 项目操作`}
     >
       <ChromeMenuItem icon={<Edit2 size={16} />} hoverBackground={hoverBackground} onClick={() => { onRename(project.id); onClose(); }}>
         Rename

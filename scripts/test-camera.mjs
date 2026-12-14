@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import fs from 'node:fs/promises';
 import Module from 'node:module';
 import path from 'node:path';
 
@@ -12,6 +13,14 @@ const result = await build({
   plugins: [{
     name: 'camera-test-window',
     setup(build) {
+      build.onResolve({ filter: /\?raw$/ }, (args) => ({
+        path: path.resolve(args.resolveDir, args.path.slice(0, -'?raw'.length)),
+        namespace: 'raw-file'
+      }));
+      build.onLoad({ filter: /.*/, namespace: 'raw-file' }, async (args) => ({
+        contents: `export default ${JSON.stringify(await fs.readFile(args.path, 'utf8'))};`,
+        loader: 'js'
+      }));
       // Test the actual hooks, media store and viewfinder. Only replace the
       // portal/animation shell; its children deliberately mount one effect late.
       build.onResolve({ filter: /\/ChromeWindow$/ }, () => ({ path: 'window', namespace: 'test-shell' }));

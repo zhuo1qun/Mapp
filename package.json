@@ -11,6 +11,8 @@
     "test:note-placement": "node scripts/test-note-placement.mjs",
     "test:clipboard-location": "node scripts/test-clipboard-location.mjs",
     "test:cluster-representative": "node scripts/test-cluster-representative.mjs",
+    "test:map-element-z-order": "node scripts/test-map-element-z-order.mjs",
+    "test:viewport-insets": "node scripts/test-viewport-insets.mjs",
     "test:full-project-import": "node scripts/test-full-project-import.mjs",
     "test:table-export": "node scripts/test-table-export.mjs",
     "test:board-viewport": "node scripts/test-board-viewport.mjs",

@@ -207,7 +207,6 @@ const project = {
     createdAt: now,
     notes,
     frames: [],
-    connections: [],
     themeColor: '#67D6F3',
     backgroundOpacity: 1,
     standardSizeScale: 0.85

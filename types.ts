@@ -193,7 +193,7 @@ export interface Note extends SyncEntityMetadata {
   isFavorite?: boolean; // 收藏标记
   /**
    * 图谱节点自身的视觉权重；未设置时按 1。
-   * 建议范围 0.1～10，越大节点越醒目；与 Connection.weight 相互独立。
+   * 建议范围 0.1～10，越大节点越醒目。
    */
   weight?: number;
   color?: string; // Background color
@@ -271,29 +271,6 @@ export interface PlaygroundEntry {
   expiresAt: number;
 }
 
-export interface Connection extends SyncEntityMetadata {
-  id: string;
-  fromNoteId: string;
-  toNoteId: string;
-  fromSide: 'top' | 'right' | 'bottom' | 'left';
-  toSide: 'top' | 'right' | 'bottom' | 'left';
-  arrow?: 'none' | 'forward' | 'reverse'; // 箭头方向：无、正向、反向
-  /**
-   * 连线标签：挂在整条 Connection 上（与 `id`、两端便签同属一条记录），不是独立于端点的另一条数据。
-   * 规范化交换端点时仍保留在同一 `id` 下；若要显式标明标签贴近哪一端可填 `labelAnchorNoteId`。
-   */
-  label?: string;
-  /** 若设置则须等于 `fromNoteId` 或 `toNoteId`；供展示定位与打开项目时的校验 */
-  labelAnchorNoteId?: string;
-  fromArrow?: 'arrow' | 'none'; // 起点端样式
-  toArrow?: 'arrow' | 'none';   // 终点端样式
-  /**
-   * 连线权重（力导边弹性等）；未设置的旧数据按 1 处理。
-   * 建议范围 0.1～10，越大表示关联越强。
-   */
-  weight?: number;
-}
-
 export interface Frame extends SyncEntityMetadata {
   id: string;
   title: string;
@@ -337,7 +314,6 @@ export interface Project extends SyncEntityMetadata {
   backgroundImage?: string; // Deprecated, no longer used
   createdAt: number;
   notes: Note[];
-  connections?: Connection[]; // Connections between notes in board view
   frames?: Frame[]; // Frames for grouping notes in board view
   standardSizeScale?: number; // Global scale factor for standard note sizes (default 1)
   version?: number; // Version number for incremental sync
@@ -365,10 +341,6 @@ export interface Project extends SyncEntityMetadata {
   graphNodeSize?: number;
   /** 图谱节点下方标题字号（px，4～16） */
   graphLabelFontPx?: number;
-  /** 图谱连线粗细上限（设置项 0.1～2，映射为线宽 px 上限）；实际粗细由 Connection.weight 决定并夹在此上限内 */
-  graphEdgeWeight?: number;
-  /** 图谱边标签字号（px，3～16）；未设置时由样式默认值决定，不再与连线粗细联动 */
-  graphEdgeLabelFontPx?: number;
   /**
    * 时间线布局：纵轴（Y）按聚类依据分层的聚拢强度，0～1。
    * 0 为均匀随机；越大则同层越靠齐、纵向散布越小。
@@ -382,12 +354,6 @@ export interface Project extends SyncEntityMetadata {
    */
   graphCoseTimeXBias?: number;
   /**
-   * 力导布局全局边弹性（fCoSE `edgeElasticity` 基数）。
-   * 越大边越「软」；单条连线再按 `Connection.weight` 缩放（权重越大越硬）。
-   * 未设置时默认 0.45。
-   */
-  graphEdgeElasticity?: number;
-  /**
    * 历史：圆环布局力导向微调。圆环布局已移除，字段仅兼容旧项目。
    */
   graphCircleRefineOrderWithForce?: boolean;
@@ -396,19 +362,9 @@ export interface Project extends SyncEntityMetadata {
    */
   graphCoseDragRealtime?: boolean;
   /**
-   * 图谱连线是否弯曲。
-   * 开启时用 Cytoscape `unbundled-bezier`（bundled `bezier` 单边会画成直线）；
-   * 关闭时为 `straight`。未设置时视为开启。
-   */
-  graphEdgeCurve?: boolean;
-  /**
    * 无会话内布局缓存时，打开图谱使用的默认布局（时间线 / 力导）。
    */
   graphDefaultLayoutMode?: 'time' | 'cose';
-  /** 关联面板「新建」时起点侧默认是否带箭头 */
-  graphNewConnectionFromArrow?: 'arrow' | 'none';
-  /** 关联面板「新建」时终点侧默认是否带箭头 */
-  graphNewConnectionToArrow?: 'arrow' | 'none';
 }
 
 /** 项目工作流：Mapping。 */

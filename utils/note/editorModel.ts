@@ -26,7 +26,7 @@ export type PropertyValue =
 export interface EditorModel {
   content: {
     text: string;
-    /** 派生展示名；勿与 Frame.title / Connection.label 混称 title */
+    /** 派生展示名；勿与 Frame.title 混称 title */
     displayTitle?: string;
     detail?: string;
   };

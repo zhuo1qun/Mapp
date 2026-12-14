@@ -126,7 +126,6 @@ export function Playground({
     createdAt: 0,
     notes: entries.filter((entry) => entry.expiresAt > Date.now()).map(entryToNote),
     frames: [],
-    connections: [],
     storageVersion: 4
   }), [entries]);
 

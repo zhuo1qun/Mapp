@@ -70,6 +70,7 @@ import { dismissWorkspaceTransients } from './utils/ui/workspaceTransientDismiss
 import { hasSupabaseClientConfig, isSupabaseEnabled } from './utils/supabaseEnv';
 import { loadBoardResource, loadMapResource, loadTableResource } from './utils/resources/featureResources';
 import { installVisualViewportInsets } from './utils/ui/visualViewportInsets';
+import { resolveAppViewportSurface, viewportSurfaceMetaColor } from './utils/ui/viewportSurface';
 import { dispatchWorkspacePageResume } from './utils/ui/workspacePageLifecycle';
 
 type ProjectEnterMode = 'from-home' | 'project-switch' | 'steady';
@@ -475,7 +476,6 @@ export default function App() {
       backgroundImage: undefined,
       notes: [], // Empty for now, will be loaded when selected
       frames: [],
-      connections: [],
       backgroundOpacity: 1,
       themeColor: themeColor
     }));
@@ -790,6 +790,22 @@ export default function App() {
   );
   const [mapUiChromeBlurPx, setMapUiChromeBlurPx] = useState(DEFAULT_MAP_UI_CHROME_BLUR_PX);
   const [uiDarkMode, setUiDarkMode] = useState(false);
+
+  const appViewportSurface = resolveAppViewportSurface({
+    hasActiveProject: Boolean(activeProject),
+    viewMode,
+    mapStyleId: mapStyle
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.appSurface = appViewportSurface;
+    const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+    metaThemeColor?.setAttribute(
+      'content',
+      viewportSurfaceMetaColor(appViewportSurface, themeColor)
+    );
+  }, [appViewportSurface, themeColor]);
 
   const forceSatelliteDark = viewMode === 'map';
   const chromeAppearance = useMemo(
@@ -1296,16 +1312,10 @@ export default function App() {
     // 收集所有要删除的便签
     const notesToDelete = activeProject?.notes.filter(n => noteIds.includes(n.id)) || [];
 
-    // 清理相关的连接
-    const remainingConnections = activeProject.connections?.filter(conn =>
-      !noteIds.includes(conn.fromNoteId) && !noteIds.includes(conn.toNoteId)
-    ) || [];
-
-    // 一次性更新项目，删除所有便签并清理连接
+    // 一次性更新项目并删除所有便签
     const updatedProject = {
       ...activeProject,
-      notes: activeProject.notes.filter(note => !noteIds.includes(note.id)),
-      connections: remainingConnections
+      notes: activeProject.notes.filter(note => !noteIds.includes(note.id))
     };
 
     await projectState.updateProject(updatedProject);
@@ -1320,8 +1330,7 @@ export default function App() {
     const enteringFromHome = !currentProjectId;
     const hasImportedPayload =
       (project.notes?.length ?? 0) > 0 ||
-      (project.frames?.length ?? 0) > 0 ||
-      (project.connections?.length ?? 0) > 0;
+      (project.frames?.length ?? 0) > 0;
 
     const runEnterRhythm = async (projectId: string) => {
       await beginProjectEnter({
@@ -1499,6 +1508,7 @@ export default function App() {
   return (
     <ChromeAppearanceContext.Provider value={chromeAppearance}>
     <div
+      data-app-surface={appViewportSurface}
       className={`app-root w-full h-dvh max-h-dvh flex flex-col overflow-hidden relative ${
         uiDarkMode ? 'bg-zinc-800' : 'bg-gray-50'
       }`}
@@ -1823,10 +1833,6 @@ export default function App() {
             onMapUiChromeOpacityBottomChange={handleMapUiChromeOpacityBottomChange}
             onMapUiChromeBlurPxChange={handleMapUiChromeBlurPxChange}
             panelChromeStyle={panelChromeStyle}
-            onUpdateConnections={async (connections) => {
-              if (!currentProjectId || !activeProject) return;
-              await projectState.updateProject({ ...activeProject, connections });
-            }}
           />
           )
         ) : viewMode === 'board' ? (
@@ -1912,11 +1918,6 @@ export default function App() {
             onMapUiChromeBlurPxChange={handleMapUiChromeBlurPxChange}
             mapStyleId={mapStyle}
             onMapStyleChange={setMapStyle}
-            connections={activeProject.connections ?? []}
-            onUpdateConnections={async (connections) => {
-              if (!currentProjectId || !activeProject) return;
-              await projectState.updateProject({ ...activeProject, connections });
-            }}
           />
           )
         ) : (
@@ -1931,10 +1932,6 @@ export default function App() {
             onUpdateFrames={async (frames) => {
               if (!currentProjectId || !activeProject) return;
               await projectState.updateProject({ ...activeProject, frames });
-            }}
-            onUpdateConnections={async (connections) => {
-              if (!currentProjectId || !activeProject) return;
-              await projectState.updateProject({ ...activeProject, connections });
             }}
             onSwitchToBoardView={(coords?: { x: number; y: number }) => {
               setIsEditorOpen(false);

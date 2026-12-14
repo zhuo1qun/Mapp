@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
-import { Note, Frame, Connection, type GraphLayerState, type Project } from '../types';
+import { Note, Frame, type GraphLayerState, type Project } from '../types';
 import { mergeNoteLayerState, type NoteLayerGroupStandard } from '../utils/layer/noteLayerState';
 import {
   emojiLayerStateFromLegacyTagState,
@@ -52,8 +52,6 @@ import { BoardBrowseTimeFilterPanel } from './board/BoardBrowseTimeFilterPanel';
 import { BoardBatchTimePanel } from './board/BoardBatchTimePanel';
 import { BoardMultiSelectToolbar } from './board/BoardMultiSelectToolbar';
 import { BoardTopRightEditToggle } from './board/BoardTopRightEditToggle';
-import { GraphConnectionPanel } from './graph/GraphConnectionPanel';
-import { useSimpleConnectionPanel } from './hooks/useSimpleConnectionPanel';
 import { BoardTopCenterEditToolbar } from './board/BoardTopCenterEditToolbar';
 import type { BoardFrameResizeCorner } from './board/BoardFrameControls';
 import {
@@ -120,8 +118,6 @@ interface BoardViewProps {
   onDeleteNotesBatch?: (noteIds: string[]) => void;
   workspaceEditMode: boolean;
   onWorkspaceEditModeChange: (isEdit: boolean) => void;
-  connections?: Connection[];
-  onUpdateConnections?: (connections: Connection[]) => void;
   frames?: Frame[];
   onUpdateFrames?: (frames: Frame[]) => void;
   project?: Project;
@@ -162,8 +158,6 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
   onDeleteNotesBatch,
   workspaceEditMode,
   onWorkspaceEditModeChange,
-  connections = [],
-  onUpdateConnections,
   frames = [],
   onUpdateFrames,
   project,
@@ -428,10 +422,6 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
   }, [notes, showBoardMedia]);
 
   const projectFull = project as Project | undefined;
-  const effectiveConnections = useMemo(
-    () => projectFull?.connections ?? connections,
-    [projectFull?.connections, connections]
-  );
   const graphLayerGroupStandard = useMemo(
     () => (projectFull?.graphLayerStandard ?? 'tag') as NoteLayerGroupStandard,
     [projectFull?.graphLayerStandard]
@@ -556,9 +546,7 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
     }
   }, []);
   
-  // Connection state
   const [selectionOverlayElement, setSelectionOverlayElement] = useState<HTMLDivElement | null>(null);
-  const [selectedConnectionId, setSelectedConnectionId] = useState<string | null>(null);
   const [multiBatchPanel, setMultiBatchPanel] = useState<'none' | 'tag' | 'time'>('none');
 
   const {
@@ -735,35 +723,6 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
     }
   }, [selectedNoteIds.size]);
 
-  const boardInspectorNoteId = useMemo(() => {
-    if (selectedNoteIds.size > 1) return null;
-    if (selectedNoteId) return selectedNoteId;
-    if (selectedNoteIds.size === 1) return Array.from(selectedNoteIds)[0];
-    return null;
-  }, [selectedNoteId, selectedNoteIds]);
-  const {
-    showConnectionPanel: showBoardInsConnPanel,
-    setShowConnectionPanel: setShowBoardInsConnPanel,
-    panelEditingKey: boardInsConnEditingKey,
-    connectionDraft: boardInsConnDraft,
-    setConnectionDraft: setBoardInsConnDraft,
-    pickTarget: boardInsConnPick,
-    setPickTarget: setBoardInsConnPick,
-    commitConnectionDraft: commitBoardInsConnDraft,
-    deleteConnectionByPanel: handleDeleteBoardInsConn,
-    resetNewConnectionDraft: handleBoardInsNewEmpty,
-    openNewFromInspectorAnchor: handleNewConnectionFromBoardInspector,
-    openEditConnection: handleEditBoardInsConn,
-    clearPanelDraft: clearBoardInsConnDraft,
-    clearFromOnly: clearBoardInsFromOnly,
-    clearToOnly: clearBoardInsToOnly
-  } = useSimpleConnectionPanel({
-    connections: effectiveConnections,
-    onUpdateConnections,
-    projectDefaults: projectFull,
-    anchorNoteIdForNew: boardInspectorNoteId
-  });
-
   // Frame state
   const [isDrawingFrame, setIsDrawingFrame] = useState(false);
   const [drawingFrameStart, setDrawingFrameStart] = useState<{ x: number; y: number } | null>(null);
@@ -918,12 +877,10 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
       setShowSettingsPanel(false);
       setBrowseTagFilterPanelOpen(false);
       setBrowseTimeFilterPanelOpen(false);
-      setShowBoardInsConnPanel(false);
-      setBoardInsConnPick(null);
     };
     window.addEventListener(WORKSPACE_TRANSIENT_DISMISS_EVENT, dismiss);
     return () => window.removeEventListener(WORKSPACE_TRANSIENT_DISMISS_EVENT, dismiss);
-  }, [setShowBoardInsConnPanel, setBoardInsConnPick]);
+  }, []);
   
   const commitProjectNotes = useCallback(
     (nextNotes: Note[]) => {
@@ -942,7 +899,6 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
       skipNextEditModeZoomRef.current = true;
       setSelectedNoteId(note.id);
       setSelectedNoteIds(new Set([note.id]));
-      setSelectedConnectionId(null);
       setSelectedFrameId(null);
       onWorkspaceEditModeChange(true);
     },
@@ -980,7 +936,6 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
     onBeginSingleNoteDrag: (noteId) => {
       setSelectedNoteId(noteId);
       setSelectedNoteIds(new Set([noteId]));
-      setSelectedConnectionId(null);
       setSelectedFrameId(null);
     },
     onNoteDragPointerMove: handleBoardNoteDragPointerMove,
@@ -994,7 +949,6 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
     notes,
     setSelectedNoteId,
     setSelectedNoteIds,
-    setSelectedConnectionId,
     setSelectedFrameId,
     onOpenNoteEditor: openBoardNoteEditor
   });
@@ -1193,7 +1147,6 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
   useEffect(() => {
     // 退出编辑模式时清除选中和长按状态
     if (!workspaceEditMode) {
-      setSelectedConnectionId(null);
       setSelectedFrameId(null); // 清除frame选中状态
       setSelectedNoteIds(new Set()); // Clear multi-select
       setIsShiftPressed(false);
@@ -1612,11 +1565,9 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
     editingFrameId,
     selectedFrameId,
     selectedNoteId,
-    selectedConnectionId,
     isShiftPressed,
     setSelectedNoteId,
     setSelectedNoteIds,
-    setSelectedConnectionId,
     workspaceEditMode,
     filterFrameIds,
     boardFilterTagLabels,
@@ -1668,7 +1619,6 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
     setSelectedFrameId(null);
     setSelectedNoteId(null);
     setSelectedNoteIds(new Set());
-    setSelectedConnectionId(null);
     if (workspaceEditMode) {
       onWorkspaceEditModeChange(false);
       setBoxSelectToolActive(false);
@@ -1686,7 +1636,6 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
       if (isZooming || !workspaceEditMode) return;
       setSelectedFrameId(frameId);
       setSelectedNoteId(null);
-      setSelectedConnectionId(null);
     },
     [isZooming, workspaceEditMode]
   );
@@ -1710,7 +1659,6 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
       });
       setSelectedFrameId(frame.id);
       setSelectedNoteId(null);
-      setSelectedConnectionId(null);
       event.currentTarget.setPointerCapture(event.pointerId);
     },
     [
@@ -1982,7 +1930,6 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
                 if (workspaceEditMode) {
                   setSelectedFrameId(frame.id);
                   setSelectedNoteId(null);
-                  setSelectedConnectionId(null);
                 } else {
                   // 非编辑模式下，点击frame标题进行过滤（支持shift多选）
                   const newFilterFrameIds = new Set(filterFrameIds);
@@ -2025,7 +1972,6 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
                 });
                 setSelectedFrameId(frame.id);
                 setSelectedNoteId(null);
-                setSelectedConnectionId(null);
                 (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
               }}
             >
@@ -2685,7 +2631,8 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
 
       {/* 必须位于画布容器之外：Board 的原生双指/滚轮监听只属于画布，不能截获待定箱滚动。 */}
       <UnplacedNotesSidebar
-        open={isUIVisible && workspaceEditMode}
+        // 与 Mapping 一致：编辑态的待定位箱不受浏览 UI 显隐影响。
+        open={workspaceEditMode}
         notes={unplacedBoardNotes}
         themeColor={themeColor}
         chromeSurfaceStyle={frameChromeStyle}
@@ -2737,36 +2684,6 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
         onCancel={() => setBrowseTimeFilterPanelOpen(false)}
         onApply={applyBrowseTimeFilterFromPanel}
       />
-
-      {showBoardInsConnPanel && onUpdateConnections && isUIVisible && (
-        <GraphConnectionPanel
-          isOpen
-          themeColor={themeColor}
-          panelChromeStyle={panelChromeStyle}
-          notes={notes}
-          draft={boardInsConnDraft}
-          onDraftChange={(patch) => setBoardInsConnDraft((d) => ({ ...d, ...patch }))}
-          panelEditingKey={boardInsConnEditingKey}
-          pickTarget={boardInsConnPick}
-          onPickTargetChange={setBoardInsConnPick}
-          onCommit={commitBoardInsConnDraft}
-          onDelete={handleDeleteBoardInsConn}
-          onNewConnection={handleBoardInsNewEmpty}
-          onBeginEndpointEdit={handleBoardInsNewEmpty}
-          disableGraphPick
-          graphPickDisabledHint="请用检索或列表选择起终点便签"
-          onClearGraphAndDraftSelection={clearBoardInsConnDraft}
-          onClearFromSelection={clearBoardInsFromOnly}
-          onClearToSelection={clearBoardInsToOnly}
-          showClearSelection={
-            !!boardInsConnPick || !!boardInsConnDraft.fromNoteId || !!boardInsConnDraft.toNoteId
-          }
-          onClose={() => {
-            setShowBoardInsConnPanel(false);
-            setBoardInsConnPick(null);
-          }}
-        />
-      )}
 
       <DeleteConfirmDialog
         open={!!pendingKeyboardDeleteIds?.length}

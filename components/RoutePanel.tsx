@@ -61,7 +61,7 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
 
   return (
     <div
-      className="fixed right-4 top-1/2 -translate-y-1/2 z-[1000] w-80 max-h-[80vh] overflow-hidden"
+      className="fixed ui-workspace-safe-right right-4 top-1/2 -translate-y-1/2 z-[1000] w-80 max-h-[80vh] overflow-hidden"
       onPointerDown={(e) => e.stopPropagation()}
       onPointerMove={(e) => e.stopPropagation()}
     >

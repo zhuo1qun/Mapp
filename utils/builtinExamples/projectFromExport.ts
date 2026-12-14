@@ -10,8 +10,9 @@ export function buildFreshProjectFromExportedProject(
   displayName: string
 ): Project {
   const newProjectId = generateId();
+  const { connections: _legacyConnections, ...importedWithoutConnections } = importedProject as Project & { connections?: unknown };
   const newProject: Project = {
-    ...importedProject,
+    ...importedWithoutConnections,
     id: newProjectId,
     name: displayName,
     // 导入始终是用户自己的新项目，不应继续被识别为内置示例。
@@ -20,18 +21,15 @@ export function buildFreshProjectFromExportedProject(
     projectKind: 'mapping',
     createdAt: Date.now(),
     notes: importedProject.notes || [],
-    frames: importedProject.frames || [],
-    connections: importedProject.connections || []
+    frames: importedProject.frames || []
   };
 
-  const noteIdMap = new Map<string, string>();
   const frameIdMap = new Map<string, string>();
 
   const regeneratedNotes = (newProject.notes || []).map((note) => {
     const raw = (note as Note & { variant?: string }).variant || 'standard';
     const variant: 'standard' | 'image' = raw === 'image' ? 'image' : 'standard';
     const newId = generateId();
-    noteIdMap.set(note.id, newId);
     return { ...note, id: newId, variant };
   });
 
@@ -52,18 +50,10 @@ export function buildFreshProjectFromExportedProject(
     }
   });
 
-  const regeneratedConnections = (newProject.connections || []).map((conn) => ({
-    ...conn,
-    id: generateId(),
-    fromNoteId: noteIdMap.get(conn.fromNoteId) ?? conn.fromNoteId,
-    toNoteId: noteIdMap.get(conn.toNoteId) ?? conn.toNoteId
-  }));
-
   return {
     ...newProject,
     notes: regeneratedNotes,
-    frames: regeneratedFrames,
-    connections: regeneratedConnections
+    frames: regeneratedFrames
   };
 }
 

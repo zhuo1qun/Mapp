@@ -3,7 +3,7 @@ import { MapContainer, Marker, GeoJSON } from 'react-leaflet';
 import L from 'leaflet';
 import { set } from 'idb-keyval';
 
-import { Note, Coordinates, Project, Frame, Connection, type GraphLayerState } from '../types';
+import { Note, Coordinates, Project, Frame, type GraphLayerState } from '../types';
 import { mergeNoteLayerState, type NoteLayerGroupStandard } from '../utils/layer/noteLayerState';
 import {
   emojiLayerStateFromLegacyTagState,
@@ -62,12 +62,9 @@ import { MapLocationEnableBanner } from './map/overlays/MapLocationEnableBanner'
 import { MapImportMenuModal } from './map/overlays/MapImportMenuModal';
 import { MapTopRightEditToggle } from './map/overlays/MapTopRightEditToggle';
 import { MapPreviewTopRightToolbar } from './map/overlays/MapPreviewTopRightToolbar';
-import { GraphConnectionPanel } from './graph/GraphConnectionPanel';
-import { useSimpleConnectionPanel } from './hooks/useSimpleConnectionPanel';
 import { ClusterMarkerLayer } from './map/layers/ClusterMarkerLayer';
 import { MapClickHandler } from './map/MapClickHandler';
 import { MapShiftBoxSelect } from './map/MapShiftBoxSelect';
-import { MapConnectionLinesOverlay } from './map/MapConnectionLinesOverlay';
 import { MapUnplacedNoteDropHandler } from './map/MapUnplacedNoteDropHandler';
 import { UnplacedNotesSidebar } from './map/overlays/MapUnplacedNotesPanel';
 import { transferNotesSpatially } from '../utils/note/spatialTransfer';
@@ -161,8 +158,6 @@ interface MapViewProps {
   /** 与 App 中「界面外观」一致的面板玻璃样式（设置、编辑器等） */
   panelChromeStyle?: React.CSSProperties;
   chromeAppearance?: MapChromeAppearance;
-  /** 编辑地图关联边（大屏属性面板） */
-  onUpdateConnections?: (connections: Connection[]) => void | Promise<void>;
   /** Playground 复用 Mapping 地图时关闭项目专属的筛选入口。 */
   showLayerControl?: boolean;
   /** 单条记录的服务端所有权；未传入时保持普通项目的全量可编辑行为。 */
@@ -186,7 +181,6 @@ export const MapView: React.FC<MapViewProps> = ({
   onDeleteNote,
   onToggleEditor,
   onUpdateProject,
-  onUpdateConnections,
   fileInputRef: externalFileInputRef,
   navigateToCoords,
   projectId,
@@ -241,7 +235,6 @@ export const MapView: React.FC<MapViewProps> = ({
     (note: Note) => onEditDenied?.(note),
     [onEditDenied]
   );
-  const connections = project.connections || [];
   const unplacedMapNotes = useMemo(
     () => notes.filter((note) => !noteHasRenderableMapPosition(note)),
     [notes]
@@ -278,7 +271,6 @@ export const MapView: React.FC<MapViewProps> = ({
   const [editorMediaPreviewRequest, setEditorMediaPreviewRequest] = useState<{ key: number; index: number } | null>(null);
   const editorMediaPreviewRequestKeyRef = useRef(0);
   const selectionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [connectionHighlightNoteIds, setConnectionHighlightNoteIds] = useState<string[] | null>(null);
   const [hoveredNoteId, setHoveredNoteId] = useState<string | null>(null);
   // 拖拽时的乐观坐标覆盖：避免聚类重算延迟导致 marker 被 React 用旧 position 回弹
   const [noteCoordOverrides, setNoteCoordOverrides] = useState<Record<string, Coordinates>>({});
@@ -335,41 +327,6 @@ export const MapView: React.FC<MapViewProps> = ({
     () => (selectedNoteId ? notes.find((n) => n.id === selectedNoteId) : null),
     [selectedNoteId, notes]
   );
-  const inspectorNoteId = useMemo(() => {
-    if (selectedNoteIds.size > 1) return null;
-    if (selectedNoteId) return selectedNoteId;
-    if (selectedNoteIds.size === 1) return Array.from(selectedNoteIds)[0];
-    return null;
-  }, [selectedNoteId, selectedNoteIds]);
-
-  const inspectorNote = useMemo(
-    () => (inspectorNoteId ? notes.find((n) => n.id === inspectorNoteId) ?? null : null),
-    [inspectorNoteId, notes]
-  );
-
-  const {
-    showConnectionPanel: showMapConnectionPanel,
-    setShowConnectionPanel: setShowMapConnectionPanel,
-    panelEditingKey: mapConnPanelEditingKey,
-    connectionDraft: mapConnectionDraft,
-    setConnectionDraft: setMapConnectionDraft,
-    pickTarget: mapConnPickTarget,
-    setPickTarget: setMapConnPickTarget,
-    commitConnectionDraft: commitMapConnectionDraft,
-    deleteConnectionByPanel: handleDeleteMapConnectionByPanel,
-    resetNewConnectionDraft: handleNewMapConnectionEmpty,
-    openNewFromInspectorAnchor: handleNewConnectionFromInspector,
-    openEditConnection: handleEditMapConnection,
-    clearPanelDraft: clearMapConnectionPanelDraft,
-    clearFromOnly: clearMapConnectionFromOnly,
-    clearToOnly: clearMapConnectionToOnly
-  } = useSimpleConnectionPanel({
-    connections,
-    onUpdateConnections,
-    projectDefaults: project,
-    anchorNoteIdForNew: inspectorNoteId
-  });
-
   const hoveredNoteRaw = useMemo(
     () => (hoveredNoteId ? notes.find((n) => n.id === hoveredNoteId) ?? null : null),
     [hoveredNoteId, notes]
@@ -380,24 +337,14 @@ export const MapView: React.FC<MapViewProps> = ({
     setCurrentPreviewImageIndex(0);
   }, [selectedNoteId, hoveredNoteId]);
 
-  // 当前选中点及其所有通过 connections 直接相连的端点，强制在聚类中拆分为单独 pin
+  // 当前选中点与临时点保持为单个 pin，不能被聚合后“消失”。
   const forceSingleNoteIds = useMemo(() => {
     const seeds = new Set<string>(selectedNoteIds);
     if (selectedNoteId) seeds.add(selectedNoteId);
     // 临时点在确认前始终保持为单个图钉，不能被周围点合并成簇后“消失”。
     if (introNote?.id) seeds.add(introNote.id);
-    if (seeds.size === 0) return [] as string[];
-    const ids = new Set<string>(seeds);
-    seeds.forEach((id) => {
-      connections.forEach((conn) => {
-        if (conn.fromNoteId === id || conn.toNoteId === id) {
-          ids.add(conn.fromNoteId);
-          ids.add(conn.toNoteId);
-        }
-      });
-    });
-    return Array.from(ids);
-  }, [selectedNoteIds, selectedNoteId, introNote?.id, connections]);
+    return Array.from(seeds);
+  }, [selectedNoteIds, selectedNoteId, introNote?.id]);
 
   // Clear selection and hover when exiting preview mode
   useEffect(() => {
@@ -406,7 +353,6 @@ export const MapView: React.FC<MapViewProps> = ({
       setSelectedNoteIds(new Set());
       setPreSelectedNotes(null);
       setCurrentPreviewImageIndex(0);
-      setConnectionHighlightNoteIds(null);
       setHoveredNoteId(null);
     }
   }, [isUIVisible]);
@@ -603,10 +549,7 @@ export const MapView: React.FC<MapViewProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isEditorOpen]);
 
-  // 当关闭全局 label 开关时：
-  // - 仍保留当前选中态（便于非 label 模式下继续显示连接相关 label）
-  // - 只收起“簇展开列表”
-  // - 根据 selectedNoteId 重新计算 connectionHighlightNoteIds，让非 label 模式下也能显示连接端点 label
+  // 关闭全局 label 时收起簇成员列表并清理 hover。
   useEffect(() => {
     if (!isUIVisible) return;
 
@@ -625,28 +568,10 @@ export const MapView: React.FC<MapViewProps> = ({
       prevShowTextLabelsRef.current = showTextLabels;
       setHoveredNoteId(null);
 
-      const seeds = new Set<string>(selectedNoteIds);
-      if (selectedNoteId) seeds.add(selectedNoteId);
-      if (seeds.size > 0) {
-        const ids = new Set<string>(seeds);
-        seeds.forEach((id) => {
-          connections.forEach((conn) => {
-            if (conn.fromNoteId === id || conn.toNoteId === id) {
-              ids.add(conn.fromNoteId);
-              ids.add(conn.toNoteId);
-            }
-          });
-        });
-        setConnectionHighlightNoteIds(Array.from(ids));
-      } else {
-        setConnectionHighlightNoteIds(null);
-      }
     } else {
       prevShowTextLabelsRef.current = showTextLabels;
-      // 打开 label 模式时，不需要额外的 connectionHighlightNoteIds 收缩逻辑
-      setConnectionHighlightNoteIds(null);
     }
-  }, [showTextLabels, isUIVisible, selectedNoteId, selectedNoteIds, connections]);
+  }, [showTextLabels, isUIVisible]);
 
   // Pin size control
   const [pinSize, setPinSize] = useState(1.0); // Scale factor for pin size
@@ -931,12 +856,10 @@ export const MapView: React.FC<MapViewProps> = ({
     const dismiss = () => {
       closeMapChromeExcept();
       setShowImportMenu?.(false);
-      setShowMapConnectionPanel(false);
-      setMapConnPickTarget(null);
     };
     window.addEventListener(WORKSPACE_TRANSIENT_DISMISS_EVENT, dismiss);
     return () => window.removeEventListener(WORKSPACE_TRANSIENT_DISMISS_EVENT, dismiss);
-  }, [closeMapChromeExcept, setMapConnPickTarget, setShowImportMenu, setShowMapConnectionPanel]);
+  }, [closeMapChromeExcept, setShowImportMenu]);
 
   const handleToggleSettings = useCallback(() => {
     closeMapChromeExcept('settings');
@@ -1000,9 +923,7 @@ export const MapView: React.FC<MapViewProps> = ({
   const closePanelsForPreview = useCallback(() => {
     closeMapChromeExcept();
     setShowImportMenu?.(false);
-    setShowMapConnectionPanel(false);
-    setMapConnPickTarget(null);
-  }, [closeMapChromeExcept, setShowImportMenu, setShowMapConnectionPanel, setMapConnPickTarget]);
+  }, [closeMapChromeExcept, setShowImportMenu]);
 
   const graphLayerStandard = (project.graphLayerStandard ?? 'tag') as NoteLayerGroupStandard;
   const mergedTagMapLayers = useMemo(
@@ -1192,8 +1113,6 @@ export const MapView: React.FC<MapViewProps> = ({
   const { handleMarkerClick, handleClusterClick } = useMapMarkerSelection({
     mapInstance,
     isUIVisible,
-    showTextLabels,
-    connections,
     selectedNoteId,
     selectedNoteIds,
     preSelectedNotes,
@@ -1204,8 +1123,7 @@ export const MapView: React.FC<MapViewProps> = ({
     sortNotes,
     setSelectedNoteId,
     setSelectedNoteIds,
-    setPreSelectedNotes,
-    setConnectionHighlightNoteIds
+    setPreSelectedNotes
   });
   const {
     handleMarkerDrag,
@@ -1267,7 +1185,6 @@ export const MapView: React.FC<MapViewProps> = ({
       });
       setHoveredNoteId((current) => (current === noteId ? null : current));
       setPreSelectedNotes(null);
-      setConnectionHighlightNoteIds(null);
 
       try {
         await new Promise<void>((resolve) => window.setTimeout(resolve, MAP_NOTE_EXIT_MS));
@@ -1454,7 +1371,6 @@ export const MapView: React.FC<MapViewProps> = ({
       setSelectedNoteId(null);
       setSelectedNoteIds(new Set());
       setPreSelectedNotes(null);
-      setConnectionHighlightNoteIds(null);
       setHoveredNoteId(null);
     },
     [closeEditor]
@@ -1598,21 +1514,10 @@ export const MapView: React.FC<MapViewProps> = ({
       const primary =
         next.size === 0 ? null : ids.length > 0 ? ids[ids.length - 1] : Array.from(next)[0];
 
-      const rel = new Set<string>(next);
-      next.forEach((id) => {
-        connections.forEach((conn) => {
-          if (conn.fromNoteId === id || conn.toNoteId === id) {
-            rel.add(conn.fromNoteId);
-            rel.add(conn.toNoteId);
-          }
-        });
-      });
-
       setSelectedNoteIds(next);
       setSelectedNoteId(primary);
-      setConnectionHighlightNoteIds(showTextLabels ? null : next.size === 0 ? null : Array.from(rel));
     },
-    [selectedNoteIds, connections, showTextLabels]
+    [selectedNoteIds]
   );
 
   const handleMapClickInternal = useCallback((e: L.LeafletMouseEvent) => {
@@ -1652,13 +1557,11 @@ export const MapView: React.FC<MapViewProps> = ({
       setSelectedNoteId(null);
       setSelectedNoteIds(new Set());
       setPreSelectedNotes(null);
-      setConnectionHighlightNoteIds(null);
       setHoveredNoteId(null);
     } else {
       setPreSelectedNotes(null);
       setSelectedNoteId(null);
       setSelectedNoteIds(new Set());
-      setConnectionHighlightNoteIds(null);
       setHoveredNoteId(null);
     }
     if (pendingPlaceNote) {
@@ -1866,6 +1769,8 @@ export const MapView: React.FC<MapViewProps> = ({
           notes={mapMarkerNotes}
           showTextLabels={showTextLabels}
           pinSize={pinSize}
+          imageSize={imageSize}
+          showMedia={showMapMedia}
           labelSize={labelSize}
           themeColor={themeColor}
           clusteredMarkers={clusteredMarkers}
@@ -1873,7 +1778,6 @@ export const MapView: React.FC<MapViewProps> = ({
           selectedNoteIds={selectedNoteIds}
           preSelectedNotes={preSelectedNotes}
           isPreviewMode={!isUIVisible}
-          connectionHighlightNoteIds={connectionHighlightNoteIds}
           hoveredNoteId={hoveredNoteId}
           noteCoordOverrides={noteCoordOverrides}
           mapUiChromeOpacity={mapUiChromeOpacity}
@@ -1904,20 +1808,7 @@ export const MapView: React.FC<MapViewProps> = ({
             setPreSelectedNotes(null);
             setSelectedNoteId(null);
             setSelectedNoteIds(new Set());
-            setConnectionHighlightNoteIds(null);
           }}
-        />
-
-        {/* 选中点连线：Leaflet 图层（与 pin 同 zoomanim），pane 低于节点 label */}
-        <MapConnectionLinesOverlay
-          selectedNoteId={selectedNoteId}
-          selectedNoteIds={selectedNoteIds}
-          connections={connections}
-          notes={notes}
-          themeColor={themeColor}
-          noteCoordOverrides={noteCoordOverrides}
-          pinSize={pinSize}
-          labelSize={labelSize}
         />
 
         {/* User Location Indicator - visual only; must not block long-press / map gestures */}
@@ -2098,7 +1989,7 @@ export const MapView: React.FC<MapViewProps> = ({
                   /> : null}
                 </div>
                 <div
-                  className="fixed right-2 ui-workspace-safe-top z-[var(--z-map-toolbar)] flex h-10 shrink-0 items-center gap-1.5 pointer-events-auto sm:right-4 sm:h-12 sm:gap-2"
+                  className="fixed right-2 ui-workspace-safe-top ui-workspace-safe-right z-[var(--z-map-toolbar)] flex h-10 shrink-0 items-center gap-1.5 pointer-events-auto sm:right-4 sm:h-12 sm:gap-2"
                   onPointerDown={(e) => e.stopPropagation()}
                   onTouchStart={(e) => e.stopPropagation()}
                   onClick={(e) => e.stopPropagation()}
@@ -2292,8 +2183,9 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {!directMapPlacement ? <UnplacedNotesSidebar
         open={
-          isUIVisible &&
-          (isMapToolbarEditMode || isDragging)
+          // 待定位箱是编辑工作流的一部分，不能与浏览模式工具栏共用 isUIVisible。
+          // 窄屏侧栏/临时界面切换时后者可能短暂为 false，导致仍在编辑却把箱子卸载。
+          isMapToolbarEditMode || isDragging
         }
         notes={unplacedMapNotesWithMedia}
         themeColor={themeColor}
@@ -2320,36 +2212,6 @@ export const MapView: React.FC<MapViewProps> = ({
           else if (csvFile) handleCsvImport(csvFile);
         }}
       /> : null}
-
-      {showMapConnectionPanel && onUpdateConnections && isUIVisible && (
-        <GraphConnectionPanel
-          isOpen
-          themeColor={themeColor}
-          panelChromeStyle={mapChromeSurface}
-          notes={notes}
-          draft={mapConnectionDraft}
-          onDraftChange={(patch) => setMapConnectionDraft((d) => ({ ...d, ...patch }))}
-          panelEditingKey={mapConnPanelEditingKey}
-          pickTarget={mapConnPickTarget}
-          onPickTargetChange={setMapConnPickTarget}
-          onCommit={commitMapConnectionDraft}
-          onDelete={handleDeleteMapConnectionByPanel}
-          onNewConnection={handleNewMapConnectionEmpty}
-          onBeginEndpointEdit={handleNewMapConnectionEmpty}
-          disableGraphPick
-          graphPickDisabledHint="请用检索或列表选择起终点便签"
-          onClearGraphAndDraftSelection={clearMapConnectionPanelDraft}
-          onClearFromSelection={clearMapConnectionFromOnly}
-          onClearToSelection={clearMapConnectionToOnly}
-          showClearSelection={
-            !!mapConnPickTarget || !!mapConnectionDraft.fromNoteId || !!mapConnectionDraft.toNoteId
-          }
-          onClose={() => {
-            setShowMapConnectionPanel(false);
-            setMapConnPickTarget(null);
-          }}
-        />
-      )}
 
       {/* 预览模式：顶栏仅保留搜索、图层与导出（与正常模式顶栏分离） */}
       {!isUIVisible && !isWorkspaceSidebarOpen && (
@@ -2496,7 +2358,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {photoImportNotice ? (
         <div
           role="status"
-          className="fixed bottom-20 left-1/2 z-[2500] w-[min(calc(100vw-2rem),25rem)] -translate-x-1/2 rounded-xl border border-white/60 px-4 py-3 text-center text-sm font-medium text-gray-800 shadow-lg"
+          className="fixed bottom-20 ui-workspace-safe-bottom-20 left-1/2 z-[2500] w-[min(calc(100vw-2rem),25rem)] -translate-x-1/2 rounded-xl border border-white/60 px-4 py-3 text-center text-sm font-medium text-gray-800 shadow-lg"
           style={mapChromeContentSurface}
         >
           {photoImportNotice}

@@ -1,7 +1,6 @@
 import { get, set, del, keys } from 'idb-keyval';
 import { Project, Note } from '../../types';
-import type { Connection, Frame, NoteImageRef, ProjectKind, SyncEntityMetadata } from '../../types';
-import { normalizeProjectConnections } from '../connections/connectionData';
+import type { Frame, NoteImageRef, ProjectKind, SyncEntityMetadata } from '../../types';
 import { normalizeNotesToSingleFrame } from '../frame/noteFrameMembership';
 import {
   IMAGE_PREFIX,
@@ -20,6 +19,13 @@ import {
 import { ensureNoteMediaSynced } from './noteMediaSync';
 import { noteNeedsMediaResolve } from './mediaDisplay';
 import { enqueueLocalChanges } from './localChangeQueue';
+import {
+  IMAGE_EDIT_PREFIX,
+  IMAGE_MASK_BLOB_PREFIX,
+  IMAGE_VARIANT_BLOB_PREFIX,
+  IMAGE_VARIANT_PREFIX
+} from './imageVariantStore';
+import type { ImageEdit, ImageVariant } from '../../types';
 
 // Storage keys
 const PROJECT_LIST_KEY = 'mapp-project-list';
@@ -29,9 +35,6 @@ const BACKGROUND_IMAGE_PREFIX = 'mapp-bg-';
 const STORAGE_VERSION_KEY = 'mapp-storage-version';
 /** v4：保留 v3 的 Blob 媒体资产，并为可同步实体补齐 revision / outbox。 */
 const CURRENT_STORAGE_VERSION = 4;
-
-/** 连线规范化（删孤儿边、箭头方向修正）后待写回 IndexedDB 的项目 id */
-const projectIdsPendingConnectionMigration = new Set<string>();
 
 // View position cache (sessionStorage, cleared on page close or project switch)
 const getViewPositionCacheKey = (projectId: string, viewType: 'map' | 'board'): string => {
@@ -98,6 +101,97 @@ export async function checkStorageUsage(): Promise<{ used: number, available: nu
     console.warn('Cannot check storage usage:', error);
   }
   return null;
+}
+
+export type ProjectStorageUsage = {
+  totalBytes: number;
+  projectBytes: number;
+  mediaBytes: number;
+  derivedBytes: number;
+};
+
+function approximateStoredBytes(value: unknown, seen = new WeakSet<object>()): number {
+  if (value == null) return 0;
+  if (typeof value === 'string') return new TextEncoder().encode(value).byteLength;
+  if (typeof value === 'number') return 8;
+  if (typeof value === 'boolean') return 4;
+  if (value instanceof Blob) return value.size;
+  if (value instanceof ArrayBuffer) return value.byteLength;
+  if (ArrayBuffer.isView(value)) return value.byteLength;
+  if (typeof value !== 'object') return 0;
+  if (seen.has(value)) return 0;
+  seen.add(value);
+  if (Array.isArray(value)) {
+    return value.reduce((sum, item) => sum + approximateStoredBytes(item, seen), 0);
+  }
+  return Object.entries(value as Record<string, unknown>).reduce(
+    (sum, [key, item]) => sum + approximateStoredBytes(key, seen) + approximateStoredBytes(item, seen),
+    0
+  );
+}
+
+/** 打开单个项目更多菜单时调用；只读取该项目实际引用的记录，不扫描所有项目。 */
+export async function estimateProjectStorageUsage(projectId: string): Promise<ProjectStorageUsage> {
+  const storedProject = await get<Project>(`${PROJECT_PREFIX}${projectId}`);
+  if (!storedProject) return { totalBytes: 0, projectBytes: 0, mediaBytes: 0, derivedBytes: 0 };
+
+  let projectBytes = approximateStoredBytes(storedProject);
+  projectBytes += approximateStoredBytes(await get(`${PROJECT_SUMMARY_PREFIX}${projectId}`));
+  projectBytes += approximateStoredBytes(await get(`${BACKGROUND_IMAGE_PREFIX}${projectId}`));
+
+  const imageIds = new Set<string>();
+  const sketchIds = new Set<string>();
+  const variantIds = new Set<string>();
+  for (const note of storedProject.notes ?? []) {
+    (note.images ?? []).filter(isMediaRefId).forEach((id) => imageIds.add(id));
+    if (isMediaRefId(note.sketch)) sketchIds.add(note.sketch!);
+    for (const ref of note.imageRefs ?? []) {
+      if (isMediaRefId(ref.assetId)) imageIds.add(ref.assetId);
+      if (ref.source?.kind === 'remote' && isMediaRefId(ref.source.cachedAssetId)) {
+        imageIds.add(ref.source.cachedAssetId!);
+      }
+      if (ref.variantId) variantIds.add(ref.variantId);
+    }
+    for (const item of note.media ?? []) {
+      if (isMediaRefId(item.assetId)) {
+        (item.kind === 'sketch' ? sketchIds : imageIds).add(item.assetId);
+      }
+      if (item.source?.kind === 'remote' && isMediaRefId(item.source.cachedAssetId)) {
+        imageIds.add(item.source.cachedAssetId!);
+      }
+      if (item.variantId) variantIds.add(item.variantId);
+    }
+  }
+
+  let mediaBytes = 0;
+  for (const id of imageIds) mediaBytes += approximateStoredBytes(await get(`${IMAGE_PREFIX}${id}`));
+  for (const id of sketchIds) mediaBytes += approximateStoredBytes(await get(`${SKETCH_PREFIX}${id}`));
+
+  let derivedBytes = 0;
+  for (const variantId of variantIds) {
+    const variant = await get<ImageVariant>(`${IMAGE_VARIANT_PREFIX}${variantId}`);
+    derivedBytes += approximateStoredBytes(variant);
+    if (!variant) continue;
+    const blobKey = variant.blobKey || `${IMAGE_VARIANT_BLOB_PREFIX}${variantId}`;
+    derivedBytes += approximateStoredBytes(await get(blobKey));
+    if (!variant.editId) continue;
+    const edit = await get<ImageEdit>(`${IMAGE_EDIT_PREFIX}${variant.editId}`);
+    derivedBytes += approximateStoredBytes(edit);
+    for (const operation of edit?.operations ?? []) {
+      if (operation.type !== 'mask' || operation.mask.type === 'polygon') continue;
+      const maskKey = operation.mask.maskBlobKey.startsWith(IMAGE_MASK_BLOB_PREFIX)
+        ? operation.mask.maskBlobKey
+        : `${IMAGE_MASK_BLOB_PREFIX}${operation.mask.maskBlobKey}`;
+      derivedBytes += approximateStoredBytes(await get(maskKey));
+    }
+  }
+
+  return {
+    totalBytes: projectBytes + mediaBytes + derivedBytes,
+    projectBytes,
+    mediaBytes,
+    derivedBytes
+  };
 }
 
 let persistenceRequest: Promise<boolean> | null = null;
@@ -1507,6 +1601,8 @@ export async function cleanBrokenReferences(notes: Note[]): Promise<Note[]> {
 // 确保项目数据的完整性和兼容性
 function ensureProjectCompatibility(project: Project): Project {
   const fixedProject = { ...project };
+  // 旧版本可能包含 connections；Mapping 已移除该能力，读取时直接忽略。
+  delete (fixedProject as Project & { connections?: unknown }).connections;
   
   // Mapping 已不再承载 Graph 工作流。未分型的历史项目均按 Mapping 打开；
   // 标记为 graph 的旧项目会在读取项目列表前由 purgeLegacyGraphProjects 删除。
@@ -1524,40 +1620,10 @@ function ensureProjectCompatibility(project: Project): Project {
     fixedProject.notes.map((n) => ensureNoteMediaSynced(ensureNoteVariant(n)))
   );
 
-  const { project: withConnections, mutated: connectionsMutated } = normalizeProjectConnections(fixedProject);
-  if (connectionsMutated) {
-    projectIdsPendingConnectionMigration.add(withConnections.id);
-  }
-  return withConnections;
+  return fixedProject;
 }
 
-/**
- * 将本次打开项目时产生的连线规范化结果异步写回存储（不阻塞 UI）。
- * 在完整加载便签（含图片）之后再调用，避免过早 save 与主流程打架。
- */
-export async function flushPendingConnectionMigrationSave(project: Project): Promise<void> {
-  if (!projectIdsPendingConnectionMigration.has(project.id)) {
-    return;
-  }
-  projectIdsPendingConnectionMigration.delete(project.id);
-  try {
-    await saveProject(project);
-  } catch (e) {
-    console.warn('flushPendingConnectionMigrationSave failed', e);
-  }
-}
-
-function scheduleConnectionMigrationPersist(project: Project): void {
-  if (!projectIdsPendingConnectionMigration.has(project.id)) {
-    return;
-  }
-  const snapshot = project;
-  setTimeout(() => {
-    void flushPendingConnectionMigrationSave(snapshot);
-  }, 0);
-}
-
-type SyncableProjectEntity = (Note | Frame | Connection) & SyncEntityMetadata;
+type SyncableProjectEntity = (Note | Frame) & SyncEntityMetadata;
 
 function withoutSyncMetadata<T extends SyncEntityMetadata>(entity: T): Record<string, unknown> {
   const { updatedAt: _updatedAt, revision: _revision, ...payload } = entity as T & Record<string, unknown>;
@@ -1568,7 +1634,6 @@ function projectPayload(project: Project): Record<string, unknown> {
   const {
     notes: _notes,
     frames: _frames,
-    connections: _connections,
     version: _version,
     storageVersion: _storageVersion,
     updatedAt: _updatedAt,
@@ -1617,13 +1682,13 @@ function stampEntities<T extends SyncableProjectEntity>(
 
 function collectEntityChanges<T extends SyncableProjectEntity>(
   projectId: string,
-  entity: 'note' | 'frame' | 'connection',
+  entity: 'note' | 'frame',
   nextEntities: T[] | undefined,
   previousEntities: T[] | undefined,
   now: number
 ): Array<{
   projectId: string;
-  entity: 'note' | 'frame' | 'connection';
+  entity: 'note' | 'frame';
   entityId: string;
   operation: 'upsert' | 'delete';
   revision: number;
@@ -1633,7 +1698,7 @@ function collectEntityChanges<T extends SyncableProjectEntity>(
 }> {
   const changes: Array<{
     projectId: string;
-    entity: 'note' | 'frame' | 'connection';
+    entity: 'note' | 'frame';
     entityId: string;
     operation: 'upsert' | 'delete';
     revision: number;
@@ -1695,12 +1760,6 @@ export async function saveProject(project: Project): Promise<Project> {
 
   migratedProject.notes = stampEntities(migratedProject.notes, previous?.notes, now) || [];
   migratedProject.frames = stampEntities(migratedProject.frames, previous?.frames, now) as Frame[] | undefined;
-  migratedProject.connections = stampEntities(
-    migratedProject.connections,
-    previous?.connections,
-    now
-  ) as Connection[] | undefined;
-
   const projectChanged = !previous ||
     previous.updatedAt == null ||
     previous.revision == null ||
@@ -1741,8 +1800,7 @@ export async function saveProject(project: Project): Promise<Project> {
         }]
       : []),
     ...collectEntityChanges(project.id, 'note', projectWithVersion.notes, previous?.notes, now),
-    ...collectEntityChanges(project.id, 'frame', projectWithVersion.frames, previous?.frames, now),
-    ...collectEntityChanges(project.id, 'connection', projectWithVersion.connections, previous?.connections, now)
+    ...collectEntityChanges(project.id, 'frame', projectWithVersion.frames, previous?.frames, now)
   ];
   await enqueueLocalChanges(changes);
 
@@ -1765,7 +1823,6 @@ export async function loadProject(projectId: string, loadImages: boolean = false
     compatibleProject.notes = await Promise.all(
       compatibleProject.notes.map(note => loadNoteImages(note))
     );
-    scheduleConnectionMigrationPersist(compatibleProject);
   }
 
   return compatibleProject;

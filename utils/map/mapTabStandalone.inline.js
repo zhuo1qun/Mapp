@@ -243,6 +243,44 @@
     };
   }
 
+  // utils/map/mapElementZOrder.ts
+  var MAP_TEXT_LABEL_PANE = "map-text-labels";
+  var MAP_ELEMENT_PANE_Z = {
+    pins: 600,
+    labels: 650
+  };
+  function mapTextLabelZIndexOffset(opts) {
+    if (opts.hovered) return 3e3;
+    if (opts.selected) return 2e3;
+    if (opts.favorite) return 1e3;
+    return 0;
+  }
+  function mapTextLabelAnchorY(labelHeight, pinVisualHeight, gap) {
+    const visualClearance = Math.max(0, pinVisualHeight) * 0.25;
+    return Math.max(0, labelHeight) + visualClearance + Math.max(0, gap);
+  }
+
+  // utils/map/clusterFocusZoom.ts
+  function clusterFocusViewportPadding(size) {
+    return {
+      x: Math.max(0, size.x * 0.25),
+      y: Math.max(0, size.y * 0.25)
+    };
+  }
+  var MAX_CLUSTER_FOCUS_ZOOM_STEP = 2;
+  function resolveClusterFocusZoom({
+    currentZoom,
+    maxZoom,
+    boundsZoom
+  }) {
+    const nextZoom = Math.min(maxZoom, currentZoom + MAX_CLUSTER_FOCUS_ZOOM_STEP);
+    const safeBoundsZoom = Number.isFinite(boundsZoom) ? boundsZoom : nextZoom;
+    return Math.min(
+      nextZoom,
+      Math.max(Math.min(maxZoom, currentZoom + 1), safeBoundsZoom)
+    );
+  }
+
   // utils/map/mapTabRuntimeCore.ts
   function decodeMapTabPayloadFromBase64(b64) {
     const json = decodeURIComponent(escape(atob(b64)));
@@ -277,9 +315,11 @@
     return String(note.startYear);
   }
   function textLabelZIndexOffset(hoveredNoteId, selectedNoteId, noteId, isFavorite) {
-    if (hoveredNoteId && hoveredNoteId === noteId) return 8e3;
-    if (selectedNoteId && selectedNoteId === noteId) return 5e3;
-    return isFavorite ? 300 : 50;
+    return mapTextLabelZIndexOffset({
+      hovered: hoveredNoteId === noteId,
+      selected: selectedNoteId === noteId,
+      favorite: isFavorite
+    });
   }
   function sortNotes(notes) {
     return [...notes].sort((a, b) => {
@@ -349,6 +389,8 @@
       previewImgIdx: 0
     };
     const map = L.map("map", { zoomControl: false, scrollWheelZoom: true }).setView(payload.center, payload.zoom);
+    const labelPane = map.getPane(MAP_TEXT_LABEL_PANE) ?? map.createPane(MAP_TEXT_LABEL_PANE);
+    labelPane.style.zIndex = String(MAP_ELEMENT_PANE_Z.labels);
     L.tileLayer(payload.tileUrl, {
       attribution: payload.tileAttribution || "",
       maxZoom: payload.maxZoom ?? 19,
@@ -369,30 +411,24 @@
     }
     const markerLayer = L.layerGroup().addTo(map);
     const labelLayer = L.layerGroup().addTo(map);
-    const lineLayer = L.layerGroup().addTo(map);
     const previewEl = document.getElementById("km-map-tab-preview");
-    function forceSingleIds() {
-      if (!state.selectedNoteId || payload.showTextLabels) return /* @__PURE__ */ new Set();
-      const ids = /* @__PURE__ */ new Set([state.selectedNoteId]);
-      for (const c of payload.connections) {
-        if (c.fromNoteId === state.selectedNoteId || c.toNoteId === state.selectedNoteId) {
-          ids.add(c.fromNoteId);
-          ids.add(c.toNoteId);
-        }
-      }
-      return ids;
+    function zoomIntoCluster(notes) {
+      const currentZoom = map.getZoom();
+      const maxZoom = map.getMaxZoom();
+      if (currentZoom >= maxZoom - 0.01) return false;
+      const bounds = L.latLngBounds(notes.map((note) => [note.lat, note.lng]));
+      const padding = clusterFocusViewportPadding(map.getSize());
+      const boundsZoom = bounds.isValid() ? map.getBoundsZoom(bounds, false, L.point(padding.x, padding.y)) : currentZoom + 2;
+      const center = bounds.isValid() ? bounds.getCenter() : L.latLng(notes[0].lat, notes[0].lng);
+      state.preSelected = null;
+      state.selectedNoteId = null;
+      map.flyTo(center, resolveClusterFocusZoom({ currentZoom, maxZoom, boundsZoom }), {
+        duration: 0.45
+      });
+      return true;
     }
-    function connectionHighlightIds() {
-      if (!state.selectedNoteId) return null;
-      if (payload.showTextLabels) return null;
-      const ids = /* @__PURE__ */ new Set([state.selectedNoteId]);
-      for (const c of payload.connections) {
-        if (c.fromNoteId === state.selectedNoteId || c.toNoteId === state.selectedNoteId) {
-          ids.add(c.fromNoteId);
-          ids.add(c.toNoteId);
-        }
-      }
-      return ids;
+    function forceSingleIds() {
+      return state.selectedNoteId ? /* @__PURE__ */ new Set([state.selectedNoteId]) : /* @__PURE__ */ new Set();
     }
     function updatePreview() {
       if (!previewEl) return;
@@ -453,25 +489,6 @@
         updatePreview();
       });
     }
-    function drawLines() {
-      lineLayer.clearLayers();
-      if (!state.selectedNoteId) return;
-      const sel = noteById.get(state.selectedNoteId);
-      if (!sel) return;
-      for (const c of payload.connections) {
-        if (c.fromNoteId !== state.selectedNoteId && c.toNoteId !== state.selectedNoteId) continue;
-        const a = noteById.get(c.fromNoteId);
-        const b = noteById.get(c.toNoteId);
-        if (!a || !b) continue;
-        L.polyline(
-          [
-            [a.lat, a.lng],
-            [b.lat, b.lng]
-          ],
-          { color: payload.themeColor, weight: 2, opacity: 0.85 }
-        ).addTo(lineLayer);
-      }
-    }
     let lastClusters = [];
     function rebuildMarkers() {
       markerLayer.clearLayers();
@@ -525,6 +542,10 @@
           });
           m.on("click", (e) => {
             e.originalEvent?.stopPropagation?.();
+            if (zoomIntoCluster(cl.notes)) {
+              redrawLabelsAndLines();
+              return;
+            }
             state.selectedNoteId = null;
             state.preSelected = sortNotes(cl.notes);
             rebuildMarkers();
@@ -537,23 +558,9 @@
     function redrawLabelsAndLines() {
       labelLayer.clearLayers();
       const clusters = lastClusters;
-      const highlightSet = connectionHighlightIds();
       const visibleIndividual = /* @__PURE__ */ new Set();
       clusters.forEach((cl) => {
         if (cl.notes.length === 1) visibleIndividual.add(cl.notes[0].id);
-      });
-      const clusterLabelMeta = [];
-      clusters.forEach((cl) => {
-        if (cl.notes.length > 1) {
-          const rep = cl.notes.find((n) => n.variant === "standard" && (getLabelText(n.text) || n.text?.trim())) || cl.notes[0];
-          const text = getLabelText(rep.text || "") || rep.emoji || (rep.variant === "image" ? "\u7167\u7247" : "\u70B9\u4F4D");
-          clusterLabelMeta.push({
-            position: cl.position,
-            text,
-            timeText: getTimeText(rep),
-            isFavorite: rep.isFavorite === true
-          });
-        }
       });
       const themeColor = payload.themeColor;
       const labelSize = payload.labelSize;
@@ -573,6 +580,13 @@
         const paddingX = paddingY;
         const timeFontSize = Math.max(8, Math.floor(fs * 0.75));
         const labelHeight = paddingY * 2 + fs + timeFontSize + 6;
+        const pinVisualHeight = pinIconHtml(
+          note,
+          themeColor,
+          void 0,
+          payload.pinSize,
+          payload.imageSize ?? 1
+        ).size[1];
         const html = `<div style="${chromeCss};color:${isFavorite ? themeColor : "#000"};padding:${paddingY}px ${paddingX}px;font-size:${fs}px;font-weight:${isFavorite ? "bold" : "500"};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;display:flex;align-items:flex-start;width:fit-content;">
           <div style="display:flex;flex-direction:column;gap:2px;">
             <span style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(text)}</span>
@@ -580,11 +594,12 @@
           </div>
         </div>`;
         L.marker([note.lat, note.lng], {
+          pane: MAP_TEXT_LABEL_PANE,
           icon: L.divIcon({
             className: "custom-text-label",
             html,
             iconSize: [0, labelHeight],
-            iconAnchor: [0, labelHeight + (isFavorite ? 10 : 5)]
+            iconAnchor: [0, mapTextLabelAnchorY(labelHeight, pinVisualHeight, isFavorite ? 10 : 5)]
           }),
           interactive: false,
           zIndexOffset: textLabelZIndexOffset(state.hoveredNoteId, state.selectedNoteId, note.id, isFavorite)
@@ -610,6 +625,7 @@
         }).join("");
         const div = `<div class="pre-selected-labels-container" style="display:flex;flex-direction:column;gap:4px;align-items:flex-start;">${itemsHtml}</div>`;
         const mk = L.marker([pos.lat, pos.lng], {
+          pane: MAP_TEXT_LABEL_PANE,
           icon: L.divIcon({
             className: "pre-selected-labels-container",
             html: div,
@@ -633,51 +649,14 @@
         });
         mk.addTo(labelLayer);
       }
-      const showClusterLabels = payload.showTextLabels && !highlightSet && !state.selectedNoteId && !state.hoveredNoteId && !state.preSelected;
-      if (showClusterLabels) {
-        clusterLabelMeta.forEach((meta) => {
-          const isFavorite = meta.isFavorite;
-          const scale = isFavorite ? 1.5 : 1;
-          const fontSize = 10 * labelSize * scale;
-          const paddingX = Math.max(4, Math.round(8 * scale * 0.5 + 2));
-          const paddingY = Math.max(4, Math.round(2 * scale + 2));
-          const timeFontSize = Math.max(8, Math.floor(fontSize * 0.75));
-          const labelHeight = paddingY * 2 + fontSize + timeFontSize + 6;
-          const html = `<div style="${chromeCss};color:${isFavorite ? themeColor : "#000"};padding:${paddingY}px ${paddingX}px;font-size:${fontSize}px;font-weight:${isFavorite ? "bold" : "500"};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;display:inline-block;width:fit-content;">
-          <div style="display:flex;flex-direction:column;gap:2px;">
-            <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(meta.text)}</div>
-            ${meta.timeText ? `<div style="font-size:${timeFontSize}px;font-weight:500;color:${isFavorite ? themeColor : "#6b7280"};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(meta.timeText)}</div>` : ""}
-          </div>
-        </div>`;
-          L.marker(meta.position, {
-            icon: L.divIcon({
-              className: "custom-text-label",
-              html,
-              iconSize: [0, labelHeight],
-              iconAnchor: [0, labelHeight + (isFavorite ? 10 : 5)]
-            }),
-            interactive: false,
-            zIndexOffset: isFavorite ? 300 : 50
-          }).addTo(labelLayer);
-        });
-      }
       if (!state.preSelected) {
-        const chSet = connectionHighlightIds();
-        if (chSet) {
-          for (const note of payload.notes) {
-            if (!chSet.has(note.id) || !note.text?.trim()) continue;
-            addNoteLabel(note);
-          }
-        } else {
-          for (const note of payload.notes) {
-            if (note.variant !== "standard" || !note.text?.trim()) continue;
-            const show = state.selectedNoteId === note.id || state.hoveredNoteId === note.id || payload.showTextLabels && visibleIndividual.has(note.id);
-            if (!show) continue;
-            addNoteLabel(note);
-          }
+        for (const note of payload.notes) {
+          if (note.variant !== "standard" || !note.text?.trim()) continue;
+          const show = state.selectedNoteId === note.id && visibleIndividual.has(note.id) || state.hoveredNoteId === note.id && visibleIndividual.has(note.id) || payload.showTextLabels && visibleIndividual.has(note.id);
+          if (!show) continue;
+          addNoteLabel(note);
         }
       }
-      drawLines();
       updatePreview();
     }
     function fullRefresh() {

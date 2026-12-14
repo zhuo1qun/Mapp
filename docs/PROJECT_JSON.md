@@ -32,14 +32,14 @@
 
 导入为**新项目**时：
 
-- 项目 `id`、所有 `notes[].id`、`frames[].id`、`connections[].id` **一律重新生成**
+- 项目 `id`、所有 `notes[].id`、`frames[].id` **一律重新生成**
 - 名称变为 `` `${原名} (Imported)` ``
-- `connections` 的 `fromNoteId` / `toNoteId`、便签的 `groupId` / `groupIds` 会按新旧 id 映射改写
+- 便签的 `groupId` / `groupIds` 会按新旧 id 映射改写
 - 新项目统一写入 `projectKind: "mapping"`。旧 Graph 项目应在 Mapp Graph 中打开，不能再导入 Mapping。
 
 合并进**已有项目**时：
 
-- 只合并便签 / 簇 / 边；**不覆盖**当前项目的 `projectKind`
+- 只合并便签 / Frame；**不覆盖**当前项目的 `projectKind`
 - 便签-only JSON、CSV 同理：只追加内容，不改项目类型
 
 ---
@@ -57,7 +57,6 @@
 | `createdAt` | number | Unix ms；导入时常改成当前时间 |
 | `notes` | `Note[]` | 主内容；可 `[]` |
 | `frames` | `Frame[]` | 看板 Frame；可 `[]` |
-| `connections` | `Connection[]` | 关联边；可 `[]` |
 | `themeColor` | string | 如 `"#FFDD00"` |
 | `backgroundOpacity` | number | 看板背景透明度 |
 | `standardSizeScale` | number | 看板便签全局缩放，约 `0.5`–`1` |
@@ -141,23 +140,7 @@
 
 ---
 
-## 4. `Connection`（关联 / 边）
-
-| 字段 | 说明 |
-|------|------|
-| `id` | 唯一 |
-| `fromNoteId`, `toNoteId` | 必须指向**同一文件内**某 `notes[].id` |
-| `fromSide`, `toSide` | `'top' \| 'right' \| 'bottom' \| 'left'`（看板锚点；图谱也会用方向语义） |
-| `label` | 关系标签字符串 |
-| `fromArrow`, `toArrow` | `'arrow' \| 'none'`（推荐） |
-| `arrow` | 旧字段 `'none' \| 'forward' \| 'reverse'`，仍可出现 |
-| `labelAnchorNoteId` | 可选，须等于 from 或 to |
-
-打开项目时会跑 `normalizeProjectConnections`：删除端点不存在的悬空边、修正箭头等。
-
----
-
-## 5. `Frame`（看板簇）
+## 4. `Frame`（看板簇）
 
 | 字段 | 说明 |
 |------|------|
@@ -170,12 +153,12 @@
 
 ---
 
-## 6. 导入行为对照
+## 5. 导入行为对照
 
 | 操作 | 行为 | `projectKind` |
 |------|------|----------------|
 | 主页 / 侧栏「导入项目」选 JSON | 新建项目 + 全量 id 重映射 + 名称加 `(Imported)` | **保留**合法值；缺失/非法 → 首次打开询问 |
-| 已打开项目时拖入 / 合并导入 | 便签 / 簇 / 边合并进当前项目；新实体换 id；**同文案 + 近坐标**视为重复便签会跳过 | **不覆盖**当前项目类型 |
+| 已打开项目时拖入 / 合并导入 | 便签 / Frame 合并进当前项目；新实体换 id；**同文案 + 近坐标**视为重复便签会跳过 | **不覆盖**当前项目类型 |
 | 地图 / 看板 / 表 / 图谱拖入仅含 `project.notes` 的 JSON | 只合并便签（`utils/import/projectDataImport.ts`），不整项目替换 | **不改** |
 | CSV | 另一套表头规则，不是本文档 | **不改** |
 | 云同步 / 内置示例 `projectFromExport` | 整项目序列化或按导出 JSON 建新项目 | 与全量导入一致：保留合法值 |
@@ -184,10 +167,10 @@
 
 ---
 
-## 7. AI 改文件推荐流程
+## 6. AI 改文件推荐流程
 
 1. 在 App 中 **Export Full Project (JSON)**（需要保留图片时）。
-2. 编辑 `project.name`、`projectKind`、`notes[].text` / **`notes[].tags[0].label`（分层）** / `startYear`、`connections` 等；**不要**手写 `graphLayers.weights`。
+2. 编辑 `project.name`、`projectKind`、`notes[].text` / **`notes[].tags[0].label`（分层）** / `startYear` 等；**不要**手写 `graphLayers.weights`。
 3. 保持 JSON 合法；引用 id 在文件内自洽。
 4. 导入为新项目，或在目标项目中合并。
 5. 若未写 `projectKind`（或值非法），打开时选 Mapping 或 Graph；合并进已有项目时不会改当前类型。
@@ -231,29 +214,17 @@
         "variant": "standard"
       }
     ],
-    "frames": [],
-    "connections": [
-      {
-        "id": "c1",
-        "fromNoteId": "n1",
-        "toNoteId": "n2",
-        "fromSide": "right",
-        "toSide": "left",
-        "label": "相关",
-        "fromArrow": "none",
-        "toArrow": "arrow"
-      }
-    ]
+    "frames": []
   }
 }
 ```
 
 ---
 
-## 8. 常见坑
+## 7. 常见坑
 
 1. 只有 `notes` 数组、没有外层 `{ "project": { "name": … } }` → 全量导入失败（合并便签路径另议）。
-2. `connections` 引用的 note id 不在 `notes` 里 → 边被规范化删掉或导入后失效。
+2. 旧版本中的 `connections` 会在读取时直接忽略，不会迁移或再次导出。
 3. 地图要用真实坐标；占位请用 `0,0`。
 4. 改文案只动 `text` 首行 / 后续行，勿臆造 `title` 字段。
 5. 巨型 Base64 会让 AI 上下文爆炸；结构编辑可先清空 `images`。

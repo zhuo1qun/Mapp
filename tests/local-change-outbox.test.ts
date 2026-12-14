@@ -22,12 +22,16 @@ const project: Project = {
     boardY: 0,
     variant: 'standard'
   }],
-  frames: [],
-  connections: []
+  frames: []
 };
 
 async function run() {
-  const initial = await saveProject(project);
+  const legacyProject = {
+    ...project,
+    connections: [{ id: 'legacy-edge', fromNoteId: 'note-1', toNoteId: 'note-1' }]
+  } as Project & { connections: unknown[] };
+  const initial = await saveProject(legacyProject);
+  assert.equal('connections' in initial, false, 'legacy connection data is discarded when a project is saved');
   assert.equal(initial.notes[0].revision, 1);
   assert.ok(initial.notes[0].updatedAt);
   assert.equal(initial.revision, 1);

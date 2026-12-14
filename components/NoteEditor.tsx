@@ -1247,7 +1247,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       data-workspace-modal
       className={isCanvasWindow
         ? `note-editor-canvas-window relative z-10 flex w-max shrink-0 items-start gap-3 touch-none cursor-auto ${groupOwnsExitMotion ? 'note-editor-canvas-window--exiting chrome-dialog-exiting pointer-events-none' : ''}`
-        : `note-editor-overlay fixed top-0 ui-workspace-overlay h-[100dvh] max-h-dvh z-[1000] flex items-center justify-center p-4 touch-none cursor-auto ${phase === 'exiting' ? 'pointer-events-none' : ''}`}
+        : `note-editor-overlay fixed inset-y-0 ui-workspace-overlay z-[1000] flex items-center justify-center p-4 ui-safe-dialog-padding touch-none cursor-auto ${phase === 'exiting' ? 'pointer-events-none' : ''}`}
       // Table 宽屏将这里当作一组并列画布窗口：只有实际面板拦截拖拽，
       // 列间和面板外的留白应继续落到画布，不能形成不可拖动的死区。
       onPointerDown={(e) => {

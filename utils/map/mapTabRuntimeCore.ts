@@ -5,6 +5,13 @@ import {
   mapChromeTextLabelInlineCss
 } from './mapChromeStyle';
 import { buildMapNoteIconModel } from './createMapNoteIcon';
+import {
+  MAP_ELEMENT_PANE_Z,
+  MAP_TEXT_LABEL_PANE,
+  mapTextLabelAnchorY,
+  mapTextLabelZIndexOffset
+} from './mapElementZOrder';
+import { clusterFocusViewportPadding, resolveClusterFocusZoom } from './clusterFocusZoom';
 
 export function decodeMapTabPayloadFromBase64(b64: string): MapTabExportPayload {
   const json = decodeURIComponent(escape(atob(b64)));
@@ -50,16 +57,17 @@ function getTimeText(note: MapTabExportNote): string {
   return String(note.startYear);
 }
 
-/** 与 TextLabelsLayer 一致：hover 高于选中，均高于普通 label */
 function textLabelZIndexOffset(
   hoveredNoteId: string | null,
   selectedNoteId: string | null,
   noteId: string,
   isFavorite: boolean
 ): number {
-  if (hoveredNoteId && hoveredNoteId === noteId) return 8000;
-  if (selectedNoteId && selectedNoteId === noteId) return 5000;
-  return isFavorite ? 300 : 50;
+  return mapTextLabelZIndexOffset({
+    hovered: hoveredNoteId === noteId,
+    selected: selectedNoteId === noteId,
+    favorite: isFavorite
+  });
 }
 
 function sortNotes(notes: MapTabExportNote[]): MapTabExportNote[] {
@@ -167,6 +175,8 @@ export function runMapTabStandalone(L: any, marked: MarkedLike, payload: MapTabE
   };
 
   const map = L.map('map', { zoomControl: false, scrollWheelZoom: true }).setView(payload.center, payload.zoom);
+  const labelPane = map.getPane(MAP_TEXT_LABEL_PANE) ?? map.createPane(MAP_TEXT_LABEL_PANE);
+  labelPane.style.zIndex = String(MAP_ELEMENT_PANE_Z.labels);
   L.tileLayer(payload.tileUrl, {
     attribution: payload.tileAttribution || '',
     maxZoom: payload.maxZoom ?? 19,
@@ -189,33 +199,31 @@ export function runMapTabStandalone(L: any, marked: MarkedLike, payload: MapTabE
 
   const markerLayer = L.layerGroup().addTo(map);
   const labelLayer = L.layerGroup().addTo(map);
-  const lineLayer = L.layerGroup().addTo(map);
 
   const previewEl = document.getElementById('km-map-tab-preview');
 
-  function forceSingleIds(): Set<string> {
-    if (!state.selectedNoteId || payload.showTextLabels) return new Set();
-    const ids = new Set<string>([state.selectedNoteId]);
-    for (const c of payload.connections) {
-      if (c.fromNoteId === state.selectedNoteId || c.toNoteId === state.selectedNoteId) {
-        ids.add(c.fromNoteId);
-        ids.add(c.toNoteId);
-      }
-    }
-    return ids;
+  function zoomIntoCluster(notes: MapTabExportNote[]): boolean {
+    const currentZoom = map.getZoom();
+    const maxZoom = map.getMaxZoom();
+    if (currentZoom >= maxZoom - 0.01) return false;
+
+    const bounds = L.latLngBounds(notes.map((note) => [note.lat, note.lng]));
+    const padding = clusterFocusViewportPadding(map.getSize());
+    const boundsZoom = bounds.isValid()
+      ? map.getBoundsZoom(bounds, false, L.point(padding.x, padding.y))
+      : currentZoom + 2;
+    const center = bounds.isValid() ? bounds.getCenter() : L.latLng(notes[0].lat, notes[0].lng);
+
+    state.preSelected = null;
+    state.selectedNoteId = null;
+    map.flyTo(center, resolveClusterFocusZoom({ currentZoom, maxZoom, boundsZoom }), {
+      duration: 0.45
+    });
+    return true;
   }
 
-  function connectionHighlightIds(): Set<string> | null {
-    if (!state.selectedNoteId) return null;
-    if (payload.showTextLabels) return null;
-    const ids = new Set<string>([state.selectedNoteId]);
-    for (const c of payload.connections) {
-      if (c.fromNoteId === state.selectedNoteId || c.toNoteId === state.selectedNoteId) {
-        ids.add(c.fromNoteId);
-        ids.add(c.toNoteId);
-      }
-    }
-    return ids;
+  function forceSingleIds(): Set<string> {
+    return state.selectedNoteId ? new Set([state.selectedNoteId]) : new Set();
   }
 
   function updatePreview(): void {
@@ -300,26 +308,6 @@ export function runMapTabStandalone(L: any, marked: MarkedLike, payload: MapTabE
     });
   }
 
-  function drawLines(): void {
-    lineLayer.clearLayers();
-    if (!state.selectedNoteId) return;
-    const sel = noteById.get(state.selectedNoteId);
-    if (!sel) return;
-    for (const c of payload.connections) {
-      if (c.fromNoteId !== state.selectedNoteId && c.toNoteId !== state.selectedNoteId) continue;
-      const a = noteById.get(c.fromNoteId);
-      const b = noteById.get(c.toNoteId);
-      if (!a || !b) continue;
-      L.polyline(
-        [
-          [a.lat, a.lng],
-          [b.lat, b.lng]
-        ],
-        { color: payload.themeColor, weight: 2, opacity: 0.85 }
-      ).addTo(lineLayer);
-    }
-  }
-
   let lastClusters: ClusterResult[] = [];
 
   function rebuildMarkers(): void {
@@ -374,6 +362,12 @@ export function runMapTabStandalone(L: any, marked: MarkedLike, payload: MapTabE
         });
         m.on('click', (e: { originalEvent?: Event }) => {
           e.originalEvent?.stopPropagation?.();
+          if (zoomIntoCluster(cl.notes)) {
+            redrawLabelsAndLines();
+            return;
+          }
+
+          // 到最大缩放仍重叠时，才展示成员列表作为唯一兜底。
           state.selectedNoteId = null;
           state.preSelected = sortNotes(cl.notes);
           rebuildMarkers();
@@ -387,33 +381,10 @@ export function runMapTabStandalone(L: any, marked: MarkedLike, payload: MapTabE
   function redrawLabelsAndLines(): void {
     labelLayer.clearLayers();
     const clusters = lastClusters;
-    const highlightSet = connectionHighlightIds();
 
     const visibleIndividual = new Set<string>();
     clusters.forEach((cl) => {
       if (cl.notes.length === 1) visibleIndividual.add(cl.notes[0].id);
-    });
-
-    const clusterLabelMeta: Array<{
-      position: [number, number];
-      text: string;
-      timeText: string;
-      isFavorite: boolean;
-    }> = [];
-
-    clusters.forEach((cl) => {
-      if (cl.notes.length > 1) {
-        const rep =
-          cl.notes.find((n) => n.variant === 'standard' && (getLabelText(n.text) || n.text?.trim())) || cl.notes[0];
-        const text =
-          getLabelText(rep.text || '') || rep.emoji || (rep.variant === 'image' ? '照片' : '点位');
-        clusterLabelMeta.push({
-          position: cl.position,
-          text,
-          timeText: getTimeText(rep),
-          isFavorite: rep.isFavorite === true
-        });
-      }
     });
 
     const themeColor = payload.themeColor;
@@ -435,6 +406,13 @@ export function runMapTabStandalone(L: any, marked: MarkedLike, payload: MapTabE
       const paddingX = paddingY;
       const timeFontSize = Math.max(8, Math.floor(fs * 0.75));
       const labelHeight = paddingY * 2 + fs + timeFontSize + 6;
+      const pinVisualHeight = pinIconHtml(
+        note,
+        themeColor,
+        undefined,
+        payload.pinSize,
+        payload.imageSize ?? 1
+      ).size[1];
       const html = `<div style="${chromeCss};color:${isFavorite ? themeColor : '#000'};padding:${paddingY}px ${paddingX}px;font-size:${fs}px;font-weight:${isFavorite ? 'bold' : '500'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;display:flex;align-items:flex-start;width:fit-content;">
           <div style="display:flex;flex-direction:column;gap:2px;">
             <span style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(text)}</span>
@@ -442,11 +420,12 @@ export function runMapTabStandalone(L: any, marked: MarkedLike, payload: MapTabE
           </div>
         </div>`;
       L.marker([note.lat, note.lng], {
+        pane: MAP_TEXT_LABEL_PANE,
         icon: L.divIcon({
           className: 'custom-text-label',
           html,
           iconSize: [0, labelHeight],
-          iconAnchor: [0, labelHeight + (isFavorite ? 10 : 5)]
+          iconAnchor: [0, mapTextLabelAnchorY(labelHeight, pinVisualHeight, isFavorite ? 10 : 5)]
         }),
         interactive: false,
         zIndexOffset: textLabelZIndexOffset(state.hoveredNoteId, state.selectedNoteId, note.id, isFavorite)
@@ -476,6 +455,7 @@ export function runMapTabStandalone(L: any, marked: MarkedLike, payload: MapTabE
         .join('');
       const div = `<div class="pre-selected-labels-container" style="display:flex;flex-direction:column;gap:4px;align-items:flex-start;">${itemsHtml}</div>`;
       const mk = L.marker([pos.lat, pos.lng], {
+        pane: MAP_TEXT_LABEL_PANE,
         icon: L.divIcon({
           className: 'pre-selected-labels-container',
           html: div,
@@ -500,64 +480,18 @@ export function runMapTabStandalone(L: any, marked: MarkedLike, payload: MapTabE
       mk.addTo(labelLayer);
     }
 
-    // 与主应用 TextLabelsLayer 一致：簇的「代表 label」仅在开启全局文字标签时显示；
-    // 默认 tab 模式只应在点击簇（preSelected）或 hover/选中单点时再出 label，避免 idle 时误显一条。
-    const showClusterLabels =
-      payload.showTextLabels &&
-      !highlightSet &&
-      !state.selectedNoteId &&
-      !state.hoveredNoteId &&
-      !state.preSelected;
-
-    if (showClusterLabels) {
-      clusterLabelMeta.forEach((meta) => {
-        const isFavorite = meta.isFavorite;
-        const scale = isFavorite ? 1.5 : 1;
-        const fontSize = 10 * labelSize * scale;
-        const paddingX = Math.max(4, Math.round(8 * scale * 0.5 + 2));
-        const paddingY = Math.max(4, Math.round(2 * scale + 2));
-        const timeFontSize = Math.max(8, Math.floor(fontSize * 0.75));
-        const labelHeight = paddingY * 2 + fontSize + timeFontSize + 6;
-        const html = `<div style="${chromeCss};color:${isFavorite ? themeColor : '#000'};padding:${paddingY}px ${paddingX}px;font-size:${fontSize}px;font-weight:${isFavorite ? 'bold' : '500'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;display:inline-block;width:fit-content;">
-          <div style="display:flex;flex-direction:column;gap:2px;">
-            <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(meta.text)}</div>
-            ${meta.timeText ? `<div style="font-size:${timeFontSize}px;font-weight:500;color:${isFavorite ? themeColor : '#6b7280'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(meta.timeText)}</div>` : ''}
-          </div>
-        </div>`;
-        L.marker(meta.position, {
-          icon: L.divIcon({
-            className: 'custom-text-label',
-            html,
-            iconSize: [0, labelHeight],
-            iconAnchor: [0, labelHeight + (isFavorite ? 10 : 5)]
-          }),
-          interactive: false,
-          zIndexOffset: isFavorite ? 300 : 50
-        }).addTo(labelLayer);
-      });
-    }
-
     if (!state.preSelected) {
-      const chSet = connectionHighlightIds();
-      if (chSet) {
-        for (const note of payload.notes) {
-          if (!chSet.has(note.id) || !note.text?.trim()) continue;
-          addNoteLabel(note);
-        }
-      } else {
-        for (const note of payload.notes) {
-          if (note.variant !== 'standard' || !note.text?.trim()) continue;
-          const show =
-            (state.selectedNoteId === note.id) ||
-            (state.hoveredNoteId === note.id) ||
-            (payload.showTextLabels && visibleIndividual.has(note.id));
-          if (!show) continue;
-          addNoteLabel(note);
-        }
+      for (const note of payload.notes) {
+        if (note.variant !== 'standard' || !note.text?.trim()) continue;
+        const show =
+          (state.selectedNoteId === note.id && visibleIndividual.has(note.id)) ||
+          (state.hoveredNoteId === note.id && visibleIndividual.has(note.id)) ||
+          (payload.showTextLabels && visibleIndividual.has(note.id));
+        if (!show) continue;
+        addNoteLabel(note);
       }
     }
 
-    drawLines();
     updatePreview();
   }
 

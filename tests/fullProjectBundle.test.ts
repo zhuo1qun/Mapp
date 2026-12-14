@@ -92,8 +92,7 @@ const project: Project = {
   projectKind: 'mapping',
   createdAt: 1,
   notes: [note],
-  frames: [],
-  connections: []
+  frames: []
 };
 await saveProject(project);
 

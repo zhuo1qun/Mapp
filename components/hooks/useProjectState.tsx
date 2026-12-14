@@ -7,7 +7,6 @@ import {
   deleteProject as deleteProjectStorage,
   loadProject,
   cleanBrokenReferences,
-  flushPendingConnectionMigrationSave,
   purgeLegacyGraphProjects,
   ProjectSummary
 } from '../../utils/persistence/storage';
@@ -63,7 +62,6 @@ export const useProjectState = (): UseProjectStateReturn => {
       backgroundImage: undefined,
       notes: [], // Empty for now, will be loaded when selected
       frames: [],
-      connections: [],
       backgroundOpacity: 1,
       themeColor: '#3B82F6' // Default theme color
     }));
@@ -74,7 +72,7 @@ export const useProjectState = (): UseProjectStateReturn => {
     setLoadingProgress(0);
 
     try {
-      // Step 1: Load project without images（含 ensureProjectCompatibility 内连线规范化）
+      // Step 1: Load project without images
       setLoadingProgress(10);
       const project = await loadProject(projectId, false);
       if (!project) return null;
@@ -102,8 +100,6 @@ export const useProjectState = (): UseProjectStateReturn => {
       setLoadingProgress(95);
       project.notes = await cleanBrokenReferences(project.notes);
       setLoadingProgress(100);
-
-      await flushPendingConnectionMigrationSave(project);
 
       return project;
     } catch (error) {
@@ -141,7 +137,6 @@ export const useProjectState = (): UseProjectStateReturn => {
       createdAt: Date.now(),
       notes: [],
       frames: [],
-      connections: [],
       version: Date.now(),
       storageVersion: 3
     };
@@ -243,10 +238,6 @@ export const useProjectState = (): UseProjectStateReturn => {
         ...frame,
         id: `frame_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
       })),
-      connections: project.connections?.map(conn => ({
-        ...conn,
-        id: `connection_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
-      })),
       backgroundOpacity: project.backgroundOpacity,
       themeColor: project.themeColor,
       graphLayers: project.graphLayers,
@@ -256,9 +247,6 @@ export const useProjectState = (): UseProjectStateReturn => {
       graphEmojiLayers: project.graphEmojiLayers,
       graphNodeSize: project.graphNodeSize,
       graphLabelFontPx: project.graphLabelFontPx,
-      graphEdgeWeight: project.graphEdgeWeight,
-      graphEdgeLabelFontPx: project.graphEdgeLabelFontPx,
-      graphEdgeCurve: project.graphEdgeCurve,
       graphDefaultLayoutMode: project.graphDefaultLayoutMode
     };
 
@@ -310,11 +298,7 @@ export const useProjectState = (): UseProjectStateReturn => {
 
     const updatedProject = {
       ...activeProject,
-      notes: activeProject.notes.filter((note) => note.id !== noteId),
-      // 同步去掉端点已不存在的连线（打开项目时 normalizeProjectConnections 也会兜底）
-      connections: (activeProject.connections || []).filter(
-        (c) => c.fromNoteId !== noteId && c.toNoteId !== noteId
-      )
+      notes: activeProject.notes.filter((note) => note.id !== noteId)
     };
 
     await updateProject(updatedProject);

@@ -59,11 +59,9 @@ export function createBoardPointerUpHandler(options: {
   editingFrameId: string | null;
   selectedFrameId: string | null;
   selectedNoteId: string | null;
-  selectedConnectionId: string | null;
   isShiftPressed: boolean;
   setSelectedNoteId: Dispatch<SetStateAction<string | null>>;
   setSelectedNoteIds: Dispatch<SetStateAction<Set<string>>>;
-  setSelectedConnectionId: Dispatch<SetStateAction<string | null>>;
   workspaceEditMode: boolean;
   filterFrameIds: Set<string>;
   boardFilterTagLabels: Set<string>;
@@ -302,7 +300,6 @@ export function createBoardPointerUpHandler(options: {
       if (
         options.selectedFrameId ||
         options.selectedNoteId ||
-        options.selectedConnectionId ||
         (options.selectedNoteIds.size > 0 && !options.isShiftPressed && !event.shiftKey && !hasMoved && !options.isMultiSelectDragging)
       ) {
         options.setSelectedFrameId(null);
@@ -310,7 +307,6 @@ export function createBoardPointerUpHandler(options: {
         if (!options.isShiftPressed && !event.shiftKey && !hasMoved && !options.isMultiSelectDragging) {
           options.setSelectedNoteIds(new Set());
         }
-        options.setSelectedConnectionId(null);
         options.dragRectRef.current = null;
         return;
       }

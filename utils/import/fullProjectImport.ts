@@ -1,4 +1,4 @@
-import type { Connection, Frame, Note, Project } from '../../types';
+import type { Frame, Note, Project } from '../../types';
 import { generateId } from '../../utils';
 
 export type ProjectImportDependencies = {
@@ -9,7 +9,6 @@ export type ProjectImportDependencies = {
 export type RegeneratedProjectContent = {
   notes: Note[];
   frames: Frame[];
-  connections: Connection[];
   noteCounts: {
     standard: number;
     image: number;
@@ -51,14 +50,13 @@ export function createImportedProjectShell(
     createdAt: now(),
     notes: importedProject.notes || [],
     frames: importedProject.frames || [],
-    connections: importedProject.connections || [],
     themeColor: importedProject.themeColor,
     backgroundOpacity: importedProject.backgroundOpacity
   };
 }
 
 /**
- * 导入内容统一重新编号，保持便签—分组—连线之间的引用一致。
+ * 导入内容统一重新编号，保持便签—分组之间的引用一致。
  * 这是纯数据转换，不涉及 IndexedDB、React state 或用户提示。
  */
 export function regenerateImportedProjectContent(
@@ -66,12 +64,10 @@ export function regenerateImportedProjectContent(
   dependencies: Pick<ProjectImportDependencies, 'createId'> = {}
 ): RegeneratedProjectContent {
   const createId = dependencies.createId ?? generateId;
-  const noteIdMap = new Map<string, string>();
   const frameIdMap = new Map<string, string>();
 
   const notes = (project.notes || []).map((note) => {
     const id = createId();
-    noteIdMap.set(note.id, id);
     return {
       ...note,
       id,
@@ -94,17 +90,9 @@ export function regenerateImportedProjectContent(
     }
   });
 
-  const connections = (project.connections || []).map((connection) => ({
-    ...connection,
-    id: createId(),
-    fromNoteId: noteIdMap.get(connection.fromNoteId) ?? connection.fromNoteId,
-    toNoteId: noteIdMap.get(connection.toNoteId) ?? connection.toNoteId
-  }));
-
   return {
     notes,
     frames,
-    connections,
     noteCounts: {
       standard: notes.filter((note) => note.variant === 'standard').length,
       image: notes.filter((note) => note.variant === 'image').length,
@@ -113,7 +101,7 @@ export function regenerateImportedProjectContent(
   };
 }
 
-/** 将导入内容合并入现有项目，并保持旧的重复便签与连线过滤规则。 */
+/** 将导入内容合并入现有项目，并保持旧的重复便签过滤规则。 */
 export function mergeImportedProject(
   activeProject: Project,
   importedProject: Project,
@@ -124,21 +112,14 @@ export function mergeImportedProject(
     !activeProject.notes.some((existingNote) => areProjectNotesDuplicates(importedNote, existingNote))
   );
   const mergedNotes = [...activeProject.notes, ...uniqueImportedNotes];
-  const connections = regenerated.connections.filter(
-    (connection) =>
-      mergedNotes.some((note) => note.id === connection.fromNoteId) &&
-      mergedNotes.some((note) => note.id === connection.toNoteId)
-  );
 
   return {
     ...regenerated,
-    connections,
     duplicateCount: regenerated.notes.length - uniqueImportedNotes.length,
     project: {
       ...activeProject,
       notes: mergedNotes,
-      frames: [...(activeProject.frames || []), ...regenerated.frames],
-      connections: [...(activeProject.connections || []), ...connections]
+      frames: [...(activeProject.frames || []), ...regenerated.frames]
     }
   };
 }

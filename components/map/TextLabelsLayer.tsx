@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Marker, useMap, useMapEvents } from 'react-leaflet';
+import { Marker, Pane, useMap, useMapEvents } from 'react-leaflet';
 import type { Note, Coordinates } from '../../types';
 import { DivIcon, Marker as LeafletMarker } from 'leaflet';
 import { lngWrapOffsetsForBounds } from '../../utils/map/lngWorldWrap';
@@ -9,11 +9,20 @@ import {
   mapChromeTextLabelInlineCss,
   type MapChromeAppearance
 } from '../../utils/map/mapChromeStyle';
+import {
+  MAP_ELEMENT_PANE_Z,
+  MAP_TEXT_LABEL_PANE,
+  mapTextLabelAnchorY,
+  mapTextLabelZIndexOffset
+} from '../../utils/map/mapElementZOrder';
+import { buildMapNoteIconModel } from '../../utils/map/createMapNoteIcon';
 
 interface TextLabelsLayerProps {
   notes: Note[];
   showTextLabels: boolean;
   pinSize: number;
+  imageSize: number;
+  showMedia: boolean;
   labelSize: number;
   themeColor: string;
   clusteredMarkers?: Array<{ notes: Note[]; position: [number, number] }>;
@@ -24,8 +33,6 @@ interface TextLabelsLayerProps {
   isPreviewMode?: boolean;
   onSelectNote?: (noteId: string) => void;
   onClearSelection?: () => void;
-  // 当根据连线高亮一组点时，只显示这些点的 label
-  connectionHighlightNoteIds?: string[] | null;
   /** hover 未聚合 pin 时显示该 pin 的 label（层级高于选中项） */
   hoveredNoteId?: string | null;
   // 拖拽过程中使用坐标覆盖（避免 label/连线与 pin 位置不一致）
@@ -80,7 +87,6 @@ function isNoteShownAsSelectedLabel(
   return selectedNoteId === noteId;
 }
 
-/** Leaflet 同层按 zIndexOffset 排序；hover 必须高于选中，以免被压住 */
 function textLabelZIndexOffset(
   hoveredNoteId: string | null | undefined,
   selectedNoteId: string | null | undefined,
@@ -88,10 +94,13 @@ function textLabelZIndexOffset(
   noteId: string,
   isFavorite: boolean
 ): number {
-  if (hoveredNoteId && hoveredNoteId === noteId) return 8000;
-  if (selectedNoteIds && selectedNoteIds.size > 0 && selectedNoteIds.has(noteId)) return 5000;
-  if (selectedNoteId && selectedNoteId === noteId) return 5000;
-  return isFavorite ? 300 : 50;
+  return mapTextLabelZIndexOffset({
+    hovered: hoveredNoteId === noteId,
+    selected:
+      (selectedNoteIds != null && selectedNoteIds.size > 0 && selectedNoteIds.has(noteId)) ||
+      selectedNoteId === noteId,
+    favorite: isFavorite
+  });
 }
 
 /** 玻璃框 + 文字排版（强调态只改字色/字重，框本身跟全局 chrome 一致） */
@@ -148,6 +157,7 @@ const StableTextLabelMarker: React.FC<{
   position: React.ComponentProps<typeof Marker>['position'];
   html: string;
   labelHeight: number;
+  pinVisualHeight: number;
   anchorGap: number;
   selected: boolean;
   pointerInteractive: boolean;
@@ -157,6 +167,7 @@ const StableTextLabelMarker: React.FC<{
   position,
   html,
   labelHeight,
+  pinVisualHeight,
   anchorGap,
   selected,
   pointerInteractive,
@@ -170,9 +181,9 @@ const StableTextLabelMarker: React.FC<{
         html,
         className: 'custom-text-label',
         iconSize: [0, labelHeight],
-        iconAnchor: [0, labelHeight + anchorGap]
+        iconAnchor: [0, mapTextLabelAnchorY(labelHeight, pinVisualHeight, anchorGap)]
       }),
-    [html, labelHeight, anchorGap]
+    [html, labelHeight, pinVisualHeight, anchorGap]
   );
 
   useLayoutEffect(() => {
@@ -198,6 +209,8 @@ export const TextLabelsLayer: React.FC<TextLabelsLayerProps> = ({
   notes,
   showTextLabels,
   pinSize,
+  imageSize,
+  showMedia,
   labelSize,
   themeColor,
   clusteredMarkers = [],
@@ -207,7 +220,6 @@ export const TextLabelsLayer: React.FC<TextLabelsLayerProps> = ({
   isPreviewMode = false,
   onSelectNote,
   onClearSelection,
-  connectionHighlightNoteIds,
   hoveredNoteId,
   noteCoordOverrides = {},
   onLabelDoubleClickEdit,
@@ -226,6 +238,12 @@ export const TextLabelsLayer: React.FC<TextLabelsLayerProps> = ({
   );
   const labelColor = chromeAppearance === 'dark' ? 'rgba(255,255,255,0.92)' : '#000000';
   const mutedLabelColor = chromeAppearance === 'dark' ? 'rgba(255,255,255,0.58)' : '#6b7280';
+  const pinVisualHeight = (note: Note) => buildMapNoteIconModel(note, {
+    themeColor,
+    pinSize,
+    imageSize,
+    showMedia
+  }).size[1];
 
   useMapEvents({
     zoomstart: () => {
@@ -263,14 +281,10 @@ export const TextLabelsLayer: React.FC<TextLabelsLayerProps> = ({
     }
   });
 
-  const isConnectionHighlightMode =
-    Array.isArray(connectionHighlightNoteIds) && connectionHighlightNoteIds.length > 0;
-
   const hasMultiOrSingleSelection =
     !!selectedNoteId || (selectedNoteIds != null && selectedNoteIds.size > 0);
 
   if (
-    !isConnectionHighlightMode &&
     !showTextLabels &&
     !preSelectedNotes &&
     !isPreviewMode &&
@@ -281,7 +295,6 @@ export const TextLabelsLayer: React.FC<TextLabelsLayerProps> = ({
   }
 
   if (
-    !isConnectionHighlightMode &&
     isPreviewMode &&
     !hasMultiOrSingleSelection &&
     !hoveredNoteId &&
@@ -292,125 +305,15 @@ export const TextLabelsLayer: React.FC<TextLabelsLayerProps> = ({
   }
 
   const visibleIndividualNoteIds = new Set<string>();
-  const clusterLabels: Array<{
-    position: [number, number];
-    text: string;
-    timeText: string;
-    isFavorite: boolean;
-  }> = [];
 
   clusteredMarkers.forEach((cluster) => {
     if (cluster.notes.length === 1) {
       visibleIndividualNoteIds.add(cluster.notes[0].id);
-    } else if (cluster.notes.length > 1) {
-      const representativeNote = cluster.notes.find(
-        hasMapTextLabel
-      );
-      if (representativeNote) {
-        const text =
-          getLabelText(representativeNote.text || '') ||
-          representativeNote.emoji ||
-          (representativeNote.variant === 'image' ? '照片' : '点位');
-        clusterLabels.push({
-          position: cluster.position,
-          text,
-          timeText: getTimeText(representativeNote),
-          isFavorite: representativeNote.isFavorite === true
-        });
-      }
     }
   });
 
-  if (isConnectionHighlightMode) {
-    const idSet = new Set(connectionHighlightNoteIds);
-    const bb = map.getBounds();
-    const west = bb.getWest();
-    const east = bb.getEast();
-
-    return (
-      <>
-        {notes
-          .filter((note) => idSet.has(note.id))
-          .flatMap((note) => {
-            const text = getLabelText(note.text || '');
-            if (!text) return [];
-            const timeText = getTimeText(note);
-            const isFavorite = note.isFavorite === true;
-            const override = noteCoordOverrides[note.id];
-            const lat = override?.lat ?? note.coords.lat;
-            const lng = override?.lng ?? note.coords.lng;
-            const scale = isFavorite ? 1.5 : 1;
-            const fontSize = 10 * labelSize * scale;
-            const paddingY = Math.max(4, Math.round(2 * scale + 2));
-            const paddingX = paddingY;
-            const timeFontSize = Math.max(8, Math.floor(fontSize * 0.75));
-            const labelHeight = paddingY * 2 + fontSize + timeFontSize + 6;
-            const isSelected = isNoteShownAsSelectedLabel(
-              isPreviewMode,
-              note.id,
-              selectedNoteId,
-              selectedNoteIds
-            );
-            const allowLabelPointer = !isPreviewMode && isSelected;
-            const zOff = textLabelZIndexOffset(
-              hoveredNoteId,
-              selectedNoteId,
-              selectedNoteIds,
-              note.id,
-              isFavorite
-            );
-            const ksSafe = lngWrapOffsetsForBounds(lng, west, east);
-            const ks = ksSafe.length ? ksSafe : [0];
-
-            return ks.map((k) => {
-              const html = `<div style="${chromeLabelShellStyle({
-                  chromeCss,
-                  color: isFavorite ? themeColor : labelColor,
-                  paddingY,
-                  paddingX,
-                  fontSize,
-                  fontWeight: isFavorite ? 'bold' : 500,
-                  pointerEvents: 'none'
-                })}">${labelInnerHtml(text, timeText, timeFontSize, isFavorite, themeColor, mutedLabelColor)}</div>`;
-
-              return (
-                <StableTextLabelMarker
-                  key={`connection-text-${note.id}-w${k}`}
-                  position={[lat, lng + 360 * k]}
-                  html={html}
-                  labelHeight={labelHeight}
-                  anchorGap={isFavorite ? 10 : 5}
-                  selected={isSelected}
-                  pointerInteractive={allowLabelPointer}
-                  zIndexOffset={zOff}
-                  eventHandlers={{
-                    mousedown: (e) => {
-                      e.originalEvent?.stopPropagation();
-                      e.originalEvent?.stopImmediatePropagation();
-                    },
-                    click: (e) => {
-                      e.originalEvent?.stopPropagation();
-                      e.originalEvent?.stopImmediatePropagation();
-                      // 与图钉一致：已选中时再次点击同一对象，直接进入编辑器。
-                      if (isSelected && onSelectedLabelClick) onSelectedLabelClick(note.id);
-                    },
-                    dblclick: (e) => {
-                      e.originalEvent?.stopPropagation();
-                      e.originalEvent?.stopImmediatePropagation();
-                      if (!isSelected || !onLabelDoubleClickEdit) return;
-                      onLabelDoubleClickEdit(note.id);
-                    }
-                  }}
-                />
-              );
-            });
-          })}
-      </>
-    );
-  }
-
   return (
-    <>
+    <Pane name={MAP_TEXT_LABEL_PANE} style={{ zIndex: MAP_ELEMENT_PANE_Z.labels }}>
       {preSelectedNotes && preSelectedNotes.length > 0 && (() => {
         const pos = preSelectedNotes[0].coords;
         const fontSize = 10 * labelSize;
@@ -519,8 +422,12 @@ export const TextLabelsLayer: React.FC<TextLabelsLayerProps> = ({
           .filter((note) => {
             if (isPreviewMode) {
               if (preSelectedNotes) return false;
-              if (selectedNoteId && note.id === selectedNoteId && hasMapTextLabel(note)) return true;
-              if (hoveredNoteId && note.id === hoveredNoteId && hasMapTextLabel(note)) return true;
+              if (selectedNoteId && note.id === selectedNoteId && hasMapTextLabel(note)) {
+                return visibleIndividualNoteIds.has(note.id);
+              }
+              if (hoveredNoteId && note.id === hoveredNoteId && hasMapTextLabel(note)) {
+                return visibleIndividualNoteIds.has(note.id);
+              }
               return (
                 showTextLabels &&
                 hasMapTextLabel(note) &&
@@ -537,7 +444,7 @@ export const TextLabelsLayer: React.FC<TextLabelsLayerProps> = ({
               selectedNoteId,
               selectedNoteIds
             );
-            if (isSelected) return baseOk;
+            if (isSelected) return baseOk && visibleIndividualNoteIds.has(note.id);
             return showTextLabels && baseOk && visibleIndividualNoteIds.has(note.id);
           })
           .flatMap((note) => {
@@ -588,6 +495,7 @@ export const TextLabelsLayer: React.FC<TextLabelsLayerProps> = ({
                   position={[lat, lng + 360 * k]}
                   html={html}
                   labelHeight={labelHeight}
+                  pinVisualHeight={pinVisualHeight(note)}
                   anchorGap={isFavorite ? 10 : 5}
                   selected={isSelected}
                   pointerInteractive={labelPointerInteractive}
@@ -616,69 +524,6 @@ export const TextLabelsLayer: React.FC<TextLabelsLayerProps> = ({
           });
       })()}
 
-      {(
-        (!isPreviewMode && !preSelectedNotes && showTextLabels) ||
-        (isPreviewMode &&
-          showTextLabels &&
-          !selectedNoteId &&
-          (!selectedNoteIds || selectedNoteIds.size === 0) &&
-          !hoveredNoteId &&
-          !preSelectedNotes)
-      ) &&
-        (() => {
-          const wb = map.getBounds();
-          const west = wb.getWest();
-          const east = wb.getEast();
-          return clusterLabels.flatMap((clusterLabel, index) => {
-            const [lat, lng] = clusterLabel.position;
-            const ks = lngWrapOffsetsForBounds(lng, west, east);
-            const ksSafe = ks.length ? ks : [0];
-            const text = clusterLabel.text;
-            const timeText = clusterLabel.timeText;
-            const isFavorite = clusterLabel.isFavorite;
-            const scale = isFavorite ? 1.5 : 1;
-            const fontSize = 10 * labelSize * scale;
-            const paddingX = Math.max(4, Math.round(8 * scale * 0.5 + 2));
-            const paddingY = Math.max(4, Math.round(2 * scale + 2));
-            const timeFontSize = Math.max(8, Math.floor(fontSize * 0.75));
-            const labelHeight = paddingY * 2 + fontSize + timeFontSize + 6;
-
-            return ksSafe.map((k) => {
-              const icon = new DivIcon({
-                html: `<div style="${chromeLabelShellStyle({
-                  chromeCss,
-                  color: isFavorite ? themeColor : labelColor,
-                  paddingY,
-                  paddingX,
-                  fontSize,
-                  fontWeight: isFavorite ? 'bold' : 500,
-                  pointerEvents: 'none',
-                  display: 'inline-block'
-                })}"><div style="display:flex;flex-direction:column;gap:2px;">
-                    <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${text}</div>
-                    ${
-                      timeText
-                        ? `<div style="font-size:${timeFontSize}px;font-weight:500;color:${isFavorite ? themeColor : mutedLabelColor};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${timeText}</div>`
-                        : ''
-                    }
-                  </div></div>`,
-                className: 'custom-text-label',
-                iconSize: [0, labelHeight],
-                iconAnchor: [0, labelHeight + (isFavorite ? 10 : 5)]
-              });
-
-              return (
-                <Marker
-                  key={`cluster-text-${index}-w${k}`}
-                  position={[lat, lng + 360 * k]}
-                  icon={icon}
-                  interactive={false}
-                  zIndexOffset={isFavorite ? 300 : 50}
-                />
-              );
-            });
-          });
-        })()}
-    </>
+    </Pane>
   );
 };

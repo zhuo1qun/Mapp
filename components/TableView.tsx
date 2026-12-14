@@ -1,14 +1,7 @@
 import React, { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect } from 'react';
-import { Note, Project, Frame, Connection, type GraphLayerState } from '../types';
-import { Trash2 } from 'lucide-react';
-import {
-  clampConnectionWeight,
-  DEFAULT_CONNECTION_WEIGHT
-} from '../utils/connections/connectionData';
-import { generateId } from '../utils';
+import { Note, Project, Frame, type GraphLayerState } from '../types';
 import {
   buildTableCsv,
-  edgeDirectionHint,
   formatTableNoteYearRange,
   noteRowTitle,
   sanitizeTableExportFilenamePart,
@@ -26,10 +19,7 @@ import { SettingsPanel } from './SettingsPanel';
 import { useChromeAppearance } from './ui/chromeAppearanceContext';
 import { TableTopLeftSettingsButton } from './table/TableTopLeftSettingsButton';
 import { TableTopRightDownloadButton } from './table/TableTopRightDownloadButton';
-import { TableBottomSubViewBar } from './table/TableBottomSubViewBar';
 import { TableWindowNavigator, type TableWindowTarget } from './table/TableWindowNavigator';
-import { GraphTopCenterConnectionButton } from './graph/GraphTopCenterConnectionButton';
-import { GraphConnectionPanel, connectionToPanelDraft, type ConnectionDraft } from './graph/GraphConnectionPanel';
 
 interface TableViewProps {
   project: Project;
@@ -39,7 +29,6 @@ interface TableViewProps {
   onUpdateNote: (note: Note) => void;
   onDeleteNote?: (noteId: string) => void | Promise<void>;
   onUpdateFrames?: (frames: Frame[]) => void;
-  onUpdateConnections?: (connections: Connection[]) => void | Promise<void>;
   onSwitchToBoardView?: (coords?: { x: number; y: number }) => void;
   onSwitchToMapView?: (coords?: { lat: number; lng: number; zoom?: number }) => void;
   onToggleEditor?: (isOpen: boolean) => void;
@@ -61,10 +50,7 @@ interface TableViewProps {
 }
 
 type PendingTableDelete =
-  | { kind: 'note'; noteId: string; titleHint: string }
-  | { kind: 'connection'; connectionId: string };
-
-type TableSubView = 'points' | 'edges';
+  { kind: 'note'; noteId: string; titleHint: string };
 
 /** 与 NoteEditor 的 @media (max-width: 639px) 恰好共用同一条边界。 */
 const TABLE_CANVAS_MEDIA_QUERY = '(min-width: 640px)';
@@ -83,7 +69,6 @@ export const TableView: React.FC<TableViewProps> = ({
   onUpdateNote,
   onDeleteNote,
   onUpdateFrames: _onUpdateFrames,
-  onUpdateConnections,
   onSwitchToBoardView,
   onSwitchToMapView,
   onToggleEditor,
@@ -108,7 +93,6 @@ export const TableView: React.FC<TableViewProps> = ({
   const chHover = chromeHoverBackground;
   const [showSettingsPanel, setShowSettingsPanel] = useState(false);
   const settingsButtonRef = useRef<HTMLButtonElement>(null);
-  const [subView, setSubView] = useState<TableSubView>('points');
   const [pendingDelete, setPendingDelete] = useState<PendingTableDelete | null>(null);
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
   const [editorNoteId, setEditorNoteId] = useState<string | null>(null);
@@ -145,29 +129,6 @@ export const TableView: React.FC<TableViewProps> = ({
   const [listWindowWidth, setListWindowWidth] = useState(576);
   const [isCanvasMediaDetailOpen, setIsCanvasMediaDetailOpen] = useState(false);
   const [canvasMediaDetailFocusToken, setCanvasMediaDetailFocusToken] = useState(0);
-  const [showConnectionPanel, setShowConnectionPanel] = useState(false);
-  const [panelEditingKey, setPanelEditingKey] = useState<string | 'new'>('new');
-  const [connectionDraft, setConnectionDraft] = useState<ConnectionDraft>({
-    fromNoteId: '',
-    toNoteId: '',
-    label: '',
-    fromArrow: 'none',
-    toArrow: 'arrow',
-    weight: DEFAULT_CONNECTION_WEIGHT
-  });
-  const [pickTarget, setPickTarget] = useState<'from' | 'to' | null>(null);
-
-  /** 关系仍可由地图/看板消费；表格不再提供独立的关联表入口。 */
-  const edgesTableEnabled = false;
-  const activeSubView: TableSubView = edgesTableEnabled ? subView : 'points';
-
-  useEffect(() => {
-    if (!edgesTableEnabled && subView !== 'points') setSubView('points');
-    if (!edgesTableEnabled) {
-      setShowConnectionPanel(false);
-      setPickTarget(null);
-    }
-  }, [edgesTableEnabled, subView]);
 
   useEffect(() => {
     const query = window.matchMedia(TABLE_CANVAS_MEDIA_QUERY);
@@ -186,12 +147,12 @@ export const TableView: React.FC<TableViewProps> = ({
     const observer = new ResizeObserver(updateWidth);
     observer.observe(listWindow);
     return () => observer.disconnect();
-  }, [isWideTableCanvas, activeSubView]);
+  }, [isWideTableCanvas]);
 
   useEffect(() => {
     setCanvasPan({ x: 0, y: 0 });
     setCanvasScale(1);
-  }, [project.id, activeSubView]);
+  }, [project.id]);
 
   // 窄屏 Table 是常规可滚动表格，不保留桌面画布的缩放状态。
   useEffect(() => {
@@ -199,10 +160,6 @@ export const TableView: React.FC<TableViewProps> = ({
     canvasScaleRef.current = 1;
     setCanvasScale(1);
   }, [isWideTableCanvas]);
-
-  useEffect(() => {
-    if (activeSubView !== 'points') setEditorNoteId(null);
-  }, [activeSubView]);
 
   useEffect(() => {
     // 宽屏 Table 的编辑器是可平移画布上的并列窗口，而非覆盖工作区的 modal。
@@ -223,8 +180,6 @@ export const TableView: React.FC<TableViewProps> = ({
 
     if (editorIsOpen) {
       setShowSettingsPanel(false);
-      setShowConnectionPanel(false);
-      setPickTarget(null);
     }
 
     if (canvasAutoPanFrameRef.current != null) cancelAnimationFrame(canvasAutoPanFrameRef.current);
@@ -488,13 +443,6 @@ export const TableView: React.FC<TableViewProps> = ({
     [project.notes]
   );
 
-  const connections = project.connections ?? [];
-  const noteById = useMemo(() => {
-    const m = new Map<string, Note>();
-    project.notes.forEach((n) => m.set(n.id, n));
-    return m;
-  }, [project.notes]);
-
   const tableGraphLayerStandard = (project.graphLayerStandard ?? 'tag') as NoteLayerGroupStandard;
   const mergedTagTableLayers = useMemo(
     () => mergeNoteLayerState(textNotes, project.graphLayers ?? null, 'tag'),
@@ -560,10 +508,8 @@ export const TableView: React.FC<TableViewProps> = ({
     if (!pendingDelete || deleteSubmitting) return;
     setDeleteSubmitting(true);
     try {
-      if (pendingDelete.kind === 'note' && onDeleteNote) {
+      if (onDeleteNote) {
         await onDeleteNote(pendingDelete.noteId);
-      } else if (pendingDelete.kind === 'connection' && onUpdateConnections) {
-        await onUpdateConnections(connections.filter((c) => c.id !== pendingDelete.connectionId));
       }
       setPendingDelete(null);
     } finally {
@@ -574,177 +520,32 @@ export const TableView: React.FC<TableViewProps> = ({
   const downloadCurrentTable = useCallback(() => {
     const base = sanitizeTableExportFilenamePart(project.name);
     const ts = new Date().toISOString().slice(0, 19).replace(/[:-]/g, '').replace('T', '_');
-    if (activeSubView === 'points') {
-      const header = ['分组', '节点ID', '标题', '正文', '时间段', '标签'];
-      const rows: (string | number | undefined | null)[][] = [header];
-      const std = (project.graphLayerStandard ?? 'tag') as NoteLayerGroupStandard;
-      const merged =
-        std === 'frame'
-          ? mergeNoteLayerState(textNotes, project.graphFrameLayers ?? null, 'frame')
-          : std === 'emoji'
-            ? mergeNoteLayerState(textNotes, project.graphEmojiLayers ?? emojiLayerStateFromLegacyTagState(project.graphLayers), 'emoji')
-            : mergeNoteLayerState(textNotes, project.graphLayers ?? null, 'tag');
-      const fm = new Map((project.frames ?? []).map((f) => [String(f.id).trim(), f]));
-      for (const key of merged.order) {
-        const gl = groupDisplayLabel(String(key).trim(), std, fm);
-        const inGroup = textNotes.filter((n) => noteBelongsToLayerGroupKey(n, String(key).trim(), std));
-        for (const note of inGroup) {
-          rows.push([
-            gl,
-            note.id,
-            noteRowTitle(note),
-            note.text || '',
-            formatTableNoteYearRange(note),
-            note.tags.map((t) => t.label).join('; '),
-          ]);
-        }
-      }
-      triggerTableCsvDownload(`${base}_节点表_${ts}.csv`, buildTableCsv(rows));
-      return;
-    }
-    const header = ['起点ID', '起点标题', '方向', '终点ID', '终点标题', '关系说明', '连接ID'];
+    const header = ['分组', '节点ID', '标题', '正文', '时间段', '标签'];
     const rows: (string | number | undefined | null)[][] = [header];
-    for (const c of connections) {
-      const fromNote = noteById.get(c.fromNoteId);
-      const toNote = noteById.get(c.toNoteId);
-      rows.push([
-        c.fromNoteId,
-        noteRowTitle(fromNote),
-        edgeDirectionHint(c),
-        c.toNoteId,
-        noteRowTitle(toNote),
-        c.label || '',
-        c.id,
-      ]);
-    }
-    triggerTableCsvDownload(`${base}_关联表_${ts}.csv`, buildTableCsv(rows));
-  }, [activeSubView, textNotes, connections, noteById, project.name, project.graphLayerStandard, project.graphLayers, project.graphEmojiLayers, project.graphFrameLayers, project.frames]);
-
-  const rowTrashBtn =
-    'opacity-0 pointer-events-none transition-all group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50';
-
-  const toggleConnectionPanel = useCallback(() => {
-    setShowSettingsPanel(false);
-    setShowConnectionPanel((open) => !open);
-  }, []);
-
-  const handleNewConnection = useCallback(() => {
-    setPanelEditingKey('new');
-    setConnectionDraft({
-      fromNoteId: '',
-      toNoteId: '',
-      label: '',
-      fromArrow: 'none',
-      toArrow: 'arrow',
-      weight: DEFAULT_CONNECTION_WEIGHT
-    });
-    setPickTarget(null);
-  }, []);
-
-  const openConnectionEditor = useCallback((connection: Connection) => {
-    setPanelEditingKey(connection.id);
-    setConnectionDraft(connectionToPanelDraft(connection));
-    setPickTarget(null);
-    setShowConnectionPanel(true);
-  }, []);
-
-  const commitConnectionDraft = useCallback(() => {
-    if (!onUpdateConnections) return;
-    const { fromNoteId, toNoteId, label, fromArrow, toArrow, weight } = connectionDraft;
-    if (!fromNoteId || !toNoteId) {
-      window.alert('请选择起点和终点后再保存。');
-      return;
-    }
-    if (fromNoteId === toNoteId) {
-      window.alert('起点与终点不能是同一便签。');
-      return;
-    }
-    const trimmedLabel = label.trim();
-    const connWeight = clampConnectionWeight(weight);
-    const arrow: Connection['arrow'] =
-      toArrow === 'arrow' && fromArrow === 'none'
-        ? 'forward'
-        : fromArrow === 'arrow' && toArrow === 'none'
-          ? 'reverse'
-          : 'none';
-    if (panelEditingKey === 'new') {
-      const newConn: Connection = {
-        id: generateId(),
-        fromNoteId,
-        toNoteId,
-        fromSide: 'bottom',
-        toSide: 'top',
-        label: trimmedLabel || undefined,
-        fromArrow,
-        toArrow,
-        arrow,
-        weight: connWeight
-      };
-      void onUpdateConnections([...connections, newConn]);
-    } else {
-      const existing = connections.find((c) => c.id === panelEditingKey);
-      if (!existing) {
-        window.alert('当前编辑的连线已不存在，请关闭面板后重试。');
-        return;
+    const std = (project.graphLayerStandard ?? 'tag') as NoteLayerGroupStandard;
+    const merged =
+      std === 'frame'
+        ? mergeNoteLayerState(textNotes, project.graphFrameLayers ?? null, 'frame')
+        : std === 'emoji'
+          ? mergeNoteLayerState(textNotes, project.graphEmojiLayers ?? emojiLayerStateFromLegacyTagState(project.graphLayers), 'emoji')
+          : mergeNoteLayerState(textNotes, project.graphLayers ?? null, 'tag');
+    const fm = new Map((project.frames ?? []).map((f) => [String(f.id).trim(), f]));
+    for (const key of merged.order) {
+      const gl = groupDisplayLabel(String(key).trim(), std, fm);
+      const inGroup = textNotes.filter((n) => noteBelongsToLayerGroupKey(n, String(key).trim(), std));
+      for (const note of inGroup) {
+        rows.push([
+          gl,
+          note.id,
+          noteRowTitle(note),
+          note.text || '',
+          formatTableNoteYearRange(note),
+          note.tags.map((t) => t.label).join('; '),
+        ]);
       }
-      void onUpdateConnections(
-        connections.map((c) =>
-          c.id === panelEditingKey
-            ? {
-                ...c,
-                fromNoteId,
-                toNoteId,
-                label: trimmedLabel || undefined,
-                fromArrow,
-                toArrow,
-                arrow,
-                weight: connWeight
-              }
-            : c
-        )
-      );
     }
-    setShowConnectionPanel(false);
-    setPickTarget(null);
-  }, [connectionDraft, connections, onUpdateConnections, panelEditingKey]);
-
-  const handleDeleteConnectionByPanel = useCallback(() => {
-    if (!onUpdateConnections || panelEditingKey === 'new') return;
-    void onUpdateConnections(connections.filter((c) => c.id !== panelEditingKey));
-    setShowConnectionPanel(false);
-    setPickTarget(null);
-    setPanelEditingKey('new');
-  }, [connections, onUpdateConnections, panelEditingKey]);
-
-  /** 表格关联面板：行末减号会清草稿并退出点选状态。 */
-  const clearTableConnectionPanelGraphAndDraft = useCallback(() => {
-    setPickTarget(null);
-    if (panelEditingKey === 'new') {
-      setConnectionDraft((d) => ({ ...d, fromNoteId: '', toNoteId: '' }));
-    } else {
-      setPanelEditingKey('new');
-      setConnectionDraft({
-        fromNoteId: '',
-        toNoteId: '',
-        label: '',
-        fromArrow: 'none',
-        toArrow: 'arrow',
-        weight: DEFAULT_CONNECTION_WEIGHT
-      });
-    }
-  }, [panelEditingKey]);
-
-  const clearTableConnectionFromOnly = useCallback(() => {
-    setPickTarget(null);
-    setPanelEditingKey('new');
-    setConnectionDraft((d) => ({ ...d, fromNoteId: '' }));
-  }, []);
-
-  const clearTableConnectionToOnly = useCallback(() => {
-    setPickTarget(null);
-    setPanelEditingKey('new');
-    setConnectionDraft((d) => ({ ...d, toNoteId: '' }));
-  }, []);
+    triggerTableCsvDownload(`${base}_节点表_${ts}.csv`, buildTableCsv(rows));
+  }, [textNotes, project.name, project.graphLayerStandard, project.graphLayers, project.graphEmojiLayers, project.graphFrameLayers, project.frames]);
 
   /** 与左上角设置、系统状态栏错开，避免分组标题紧贴视口顶 */
   const tableScrollTopPad =
@@ -770,21 +571,16 @@ export const TableView: React.FC<TableViewProps> = ({
         chromeHoverBackground={chHover}
         settingsOpen={showSettingsPanel}
         settingsButtonRef={settingsButtonRef}
-        onOpenSettings={() => {
-          setShowConnectionPanel(false);
-          setPickTarget(null);
-          setShowSettingsPanel((v) => !v);
-        }}
+        onOpenSettings={() => setShowSettingsPanel((v) => !v)}
       />
       <TableTopRightDownloadButton
         isUIVisible={isUIVisible}
         chromeSurfaceStyle={ch}
         chromeHoverBackground={chHover}
         onDownload={downloadCurrentTable}
-        subView={activeSubView}
       />
       <TableWindowNavigator
-        visible={isUIVisible && isWideTableCanvas && activeSubView === 'points' && !!editorNoteId}
+        visible={isUIVisible && isWideTableCanvas && !!editorNoteId}
         detailVisible={isCanvasMediaDetailOpen}
         position={windowNavigatorPosition}
         themeColor={themeColor}
@@ -792,22 +588,13 @@ export const TableView: React.FC<TableViewProps> = ({
         onPreview={previewWindowNavigator}
         onCommit={commitWindowNavigator}
       />
-      {edgesTableEnabled ? (
-        <GraphTopCenterConnectionButton
-          visible={isUIVisible && activeSubView === 'edges' && !!onUpdateConnections}
-          chromeSurfaceStyle={ch}
-          chromeHoverBackground={chHover}
-          showConnectionPanel={showConnectionPanel}
-          onToggleConnectionPanel={toggleConnectionPanel}
-        />
-      ) : null}
       <div
         ref={canvasViewportRef}
         className={isWideTableCanvas
             ? `table-node-canvas ${isCanvasDragging ? 'table-node-canvas--dragging ' : ''}relative flex-1 min-h-0 overflow-hidden box-border ${
               chromeAppearance === 'dark' ? 'workspace-canvas--dark ' : ''
             }${isCanvasDragging ? 'cursor-grabbing' : 'cursor-grab'}`
-          : `flex-1 min-h-0 overflow-auto px-4 sm:px-6 box-border ${edgesTableEnabled ? 'pb-28' : 'pb-8'}`}
+          : 'flex-1 min-h-0 overflow-auto px-4 sm:px-6 box-border pb-8'}
         style={isWideTableCanvas ? { touchAction: 'none' } : { paddingTop: tableScrollTopPad }}
         onPointerDown={handleCanvasPointerDown}
         onPointerMove={handleCanvasPointerMove}
@@ -844,130 +631,42 @@ export const TableView: React.FC<TableViewProps> = ({
           ref={listWindowRef}
           data-table-canvas-window={isWideTableCanvas ? 'list' : undefined}
           className={isWideTableCanvas
-            ? activeSubView === 'points'
-              ? `relative z-0 ${editorNoteId ? 'w-[28rem]' : 'w-[36rem]'} max-w-[calc(100vw-6rem)] shrink-0 cursor-auto`
-              : 'relative z-0 w-[min(60rem,calc(100vw-6rem))] shrink-0 cursor-auto'
+            ? `relative z-0 ${editorNoteId ? 'w-[28rem]' : 'w-[36rem]'} max-w-[calc(100vw-6rem)] shrink-0 cursor-auto`
             : undefined}
         >
-        {activeSubView === 'points' ? (
-          <>
-            {onUpdateProject ? (
-              <div className="relative mb-6 w-full max-w-xl mx-auto">
-                <ProjectNotesLayerPanel
-                  embed
-                  themeColor={themeColor}
-                  panelChromeStyle={panelChromeStyle}
-                  variant="dock"
-                  dockAlign="start"
-                  projectId={projectId || project.id}
-                  merged={mergedTableLayers}
-                  layerGroupStandard={tableGraphLayerStandard}
-                  onLayerGroupStandardChange={handleTableLayerStandardChange}
-                  onStateChange={handleTableGraphLayersChange}
-                  notes={textNotes}
-                  onUpdateNote={onUpdateNote}
-                  onBatchUpdateNotes={handleTableBatchNotes}
-                  frames={project.frames ?? []}
-                  onActivateNote={(n) => void activateTableNote(n)}
-                  linkedNoteId={editorNoteId}
-                  tableMode
-                  onUpdateFrameTitle={handleUpdateFrameTitle}
-                />
-              </div>
-            ) : (
-              <p className="mb-4 text-sm text-gray-500">只读模式：筛选面板需要项目写入权限。</p>
-            )}
-            {textNotes.length === 0 ? (
-              <div className="py-12 text-center italic text-gray-400">暂无便签数据</div>
-            ) : null}
-          </>
-        ) : (
-          <div className="mb-8">
-            <h3 className="text-base font-bold text-gray-700 mb-3">关联表</h3>
-            <div className="bg-white rounded-2xl shadow-sm w-full overflow-hidden">
-              <div className="overflow-x-auto">
-                <div className="min-w-[36rem]">
-                  <div className="flex gap-2 px-3 sm:px-4 py-2 bg-gray-100 font-bold text-sm text-gray-600 border-b border-gray-200">
-                    <div className="flex-1 min-w-[7rem]">起点（节点）</div>
-                    <div className="w-8 flex-shrink-0 text-center text-gray-400" title="方向">
-                      向
-                    </div>
-                    <div className="flex-1 min-w-[7rem]">终点（节点）</div>
-                    <div className="w-[min(12rem,30%)] flex-shrink-0">标签</div>
-                    <div className="w-10 flex-shrink-0 text-right"> </div>
-                  </div>
-                  {connections.map((c) => {
-                    const fromNote = noteById.get(c.fromNoteId);
-                    const toNote = noteById.get(c.toNoteId);
-                    return (
-                      <div
-                        key={c.id}
-                        className="group flex gap-2 items-center px-3 sm:px-4 py-2.5 border-b border-gray-100 text-sm cursor-pointer hover:bg-gray-50"
-                        onClick={() => openConnectionEditor(c)}
-                      >
-                        <div className="flex-1 min-w-[7rem] text-gray-800 whitespace-nowrap overflow-hidden text-ellipsis" title={noteRowTitle(fromNote)}>
-                          {noteRowTitle(fromNote)}
-                        </div>
-                        <div className="w-8 flex-shrink-0 text-center text-gray-500 font-mono" title="与关系图一致的箭头方向">
-                          {edgeDirectionHint(c)}
-                        </div>
-                        <div className="flex-1 min-w-[7rem] text-gray-800 whitespace-nowrap overflow-hidden text-ellipsis" title={noteRowTitle(toNote)}>
-                          {noteRowTitle(toNote)}
-                        </div>
-                        <div className="w-[min(12rem,30%)] flex-shrink-0">
-                          {onUpdateConnections ? (
-                            <input
-                              key={`${c.id}-${c.label ?? ''}`}
-                              defaultValue={c.label || ''}
-                              onBlur={(e) => {
-                                const v = e.target.value;
-                                if (v === (c.label || '')) return;
-                                onUpdateConnections(
-                                  connections.map((x) => (x.id === c.id ? { ...x, label: v } : x))
-                                );
-                              }}
-                              onClick={(e) => e.stopPropagation()}
-                              className="w-full px-2 py-1.5 rounded-lg border border-gray-200/80 bg-white text-xs outline-none focus:ring-2 focus:ring-offset-0"
-                              style={{ ['--tw-ring-color' as string]: themeColor }}
-                            />
-                          ) : (
-                            <span className="text-gray-600 text-xs">{c.label || '—'}</span>
-                          )}
-                        </div>
-                        <div className="w-10 flex-shrink-0 flex justify-end">
-                          {onUpdateConnections ? (
-                            <button
-                              type="button"
-                              title="删除关联"
-                              onMouseDown={(e) => e.stopPropagation()}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setPendingDelete({ kind: 'connection', connectionId: c.id });
-                              }}
-                              className={rowTrashBtn}
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          ) : null}
-                        </div>
-                      </div>
-                    );
-                  })}
-                  {connections.length === 0 && (
-                    <div className="p-8 text-center text-gray-400 italic">暂无关联，可在看板连接便签后在此查看</div>
-                  )}
-                </div>
-              </div>
-            </div>
-            {!onUpdateConnections && connections.length > 0 ? (
-              <p className="mt-2 text-xs text-gray-500">当前为只读列表；完整编辑请在看板或图谱中操作。</p>
-            ) : null}
+        {onUpdateProject ? (
+          <div className="relative mb-6 w-full max-w-xl mx-auto">
+            <ProjectNotesLayerPanel
+              embed
+              themeColor={themeColor}
+              panelChromeStyle={panelChromeStyle}
+              variant="dock"
+              dockAlign="start"
+              projectId={projectId || project.id}
+              merged={mergedTableLayers}
+              layerGroupStandard={tableGraphLayerStandard}
+              onLayerGroupStandardChange={handleTableLayerStandardChange}
+              onStateChange={handleTableGraphLayersChange}
+              notes={textNotes}
+              onUpdateNote={onUpdateNote}
+              onBatchUpdateNotes={handleTableBatchNotes}
+              frames={project.frames ?? []}
+              onActivateNote={(n) => void activateTableNote(n)}
+              linkedNoteId={editorNoteId}
+              tableMode
+              onUpdateFrameTitle={handleUpdateFrameTitle}
+            />
           </div>
+        ) : (
+          <p className="mb-4 text-sm text-gray-500">只读模式：筛选面板需要项目写入权限。</p>
         )}
+        {textNotes.length === 0 ? (
+          <div className="py-12 text-center italic text-gray-400">暂无便签数据</div>
+        ) : null}
 
         </div>
 
-        {isWideTableCanvas && activeSubView === 'points' ? (
+        {isWideTableCanvas ? (
           <WorkspaceWindowLinkOverlay
             sourceNoteId={editorNoteId}
             className="absolute inset-0 z-20"
@@ -1028,46 +727,7 @@ export const TableView: React.FC<TableViewProps> = ({
         }}
       />
 
-      {edgesTableEnabled && showConnectionPanel && onUpdateConnections && isUIVisible && (
-        <GraphConnectionPanel
-          isOpen
-          themeColor={themeColor}
-          panelChromeStyle={panelChromeStyle}
-          notes={project.notes}
-          draft={connectionDraft}
-          onDraftChange={(patch) => setConnectionDraft((d) => ({ ...d, ...patch }))}
-          panelEditingKey={panelEditingKey}
-          pickTarget={pickTarget}
-          onPickTargetChange={setPickTarget}
-          onCommit={commitConnectionDraft}
-          onDelete={handleDeleteConnectionByPanel}
-          onNewConnection={handleNewConnection}
-          onBeginEndpointEdit={handleNewConnection}
-          disableGraphPick
-          graphPickDisabledHint="请通过搜索选择点位"
-          onClearGraphAndDraftSelection={clearTableConnectionPanelGraphAndDraft}
-          onClearFromSelection={clearTableConnectionFromOnly}
-          onClearToSelection={clearTableConnectionToOnly}
-          showClearSelection={
-            !!pickTarget || !!connectionDraft.fromNoteId || !!connectionDraft.toNoteId
-          }
-          onClose={() => {
-            setShowConnectionPanel(false);
-            setPickTarget(null);
-          }}
-        />
-      )}
-
       </div>
-
-      {edgesTableEnabled && (isWideTableCanvas || !editorNoteId) ? (
-        <TableBottomSubViewBar
-          panelChromeStyle={panelChromeStyle}
-          themeColor={themeColor}
-          subView={subView}
-          onChangeSubView={setSubView}
-        />
-      ) : null}
 
       <SettingsPanel
         isOpen={showSettingsPanel}
@@ -1090,8 +750,8 @@ export const TableView: React.FC<TableViewProps> = ({
 
       <DeleteConfirmDialog
         open={!!pendingDelete}
-        variant={pendingDelete?.kind === 'connection' ? 'connection' : 'note'}
-        titleHint={pendingDelete?.kind === 'note' ? pendingDelete.titleHint : undefined}
+        variant="note"
+        titleHint={pendingDelete?.titleHint}
         confirming={deleteSubmitting}
         onCancel={() => setPendingDelete(null)}
         onConfirm={confirmPendingDelete}

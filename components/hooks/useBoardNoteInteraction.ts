@@ -10,7 +10,6 @@ export interface UseBoardNoteInteractionArgs {
   notes: Note[];
   setSelectedNoteId: (id: string | null) => void;
   setSelectedNoteIds: React.Dispatch<React.SetStateAction<Set<string>>>;
-  setSelectedConnectionId: (id: string | null) => void;
   setSelectedFrameId: (id: string | null) => void;
   onOpenNoteEditor: (note: Note) => void;
 }
@@ -26,7 +25,6 @@ export function useBoardNoteInteraction({
   notes,
   setSelectedNoteId,
   setSelectedNoteIds,
-  setSelectedConnectionId,
   setSelectedFrameId,
   onOpenNoteEditor
 }: UseBoardNoteInteractionArgs) {
@@ -56,18 +54,15 @@ export function useBoardNoteInteraction({
           }
           return next;
         });
-        setSelectedConnectionId(null);
       } else {
         setSelectedNoteId(noteId);
         setSelectedNoteIds(new Set([noteId]));
-        setSelectedConnectionId(null);
         setSelectedFrameId(null);
       }
     },
     [
       setSelectedNoteId,
       setSelectedNoteIds,
-      setSelectedConnectionId,
       setSelectedFrameId
     ]
   );

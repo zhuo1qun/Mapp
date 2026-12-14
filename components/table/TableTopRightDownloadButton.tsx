@@ -7,21 +7,19 @@ type Props = {
   chromeSurfaceStyle?: React.CSSProperties;
   chromeHoverBackground?: string;
   onDownload: () => void;
-  subView: 'points' | 'edges';
 };
 
 export const TableTopRightDownloadButton: React.FC<Props> = ({
   isUIVisible,
   chromeSurfaceStyle,
   chromeHoverBackground,
-  onDownload,
-  subView
+  onDownload
 }) => {
   if (!isUIVisible) return null;
   return (
     <div
       data-allow-context-menu
-      className="fixed ui-workspace-safe-top right-2 sm:right-4 z-[500] pointer-events-auto flex h-10 sm:h-12 items-center"
+      className="fixed ui-workspace-safe-top ui-workspace-safe-right right-2 sm:right-4 z-[500] pointer-events-auto flex h-10 sm:h-12 items-center"
       onPointerDown={(e) => e.stopPropagation()}
     >
       <ChromeIconButton
