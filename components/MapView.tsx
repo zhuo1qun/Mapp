@@ -1,3 +1,5 @@
+import { usePointClipboard } from './hooks/usePointClipboard';
+import { CopySelection } from './note-editor/PointShare';
 import { desktopMarkdown } from '../utils/map/desktopMarkdown';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { MapContainer, Marker, GeoJSON } from 'react-leaflet';
@@ -404,6 +406,11 @@ export const MapView: React.FC<MapViewProps> = ({
     }
   }, []);
 
+  const pasteCode = usePointClipboard(project, onUpdateProject, isEditorOpen, selectedNoteIds, added => {
+    const points = added.filter(n => n.coords.lat || n.coords.lng).map(n => [n.coords.lat, n.coords.lng] as [number, number]);
+    if (points.length) mapInstanceRef.current?.fitBounds(points, { maxZoom: 16, padding: [48, 48] });
+    else alert('已添加至项目，可在待定位箱或表格中查看。');
+  });
   const { handleDataImport } = useDataImport({ project, onUpdateProject });
   const { handleCsvImport } = useCsvImport({ project, onUpdateProject });
   const { isDragging, dismissDrag, rootProps } = useFileDrop({
@@ -587,7 +594,7 @@ export const MapView: React.FC<MapViewProps> = ({
   const {
     editorAutoOpenCamera, isCreatingAtLocation, handleCreateAtCurrentLocation, handleCreateFromClipboard, handleImportFromCamera
   } = useMapNoteCreation({
-    currentLocation, requestLocation, setLocationError, mapInstanceRef,
+    pasteCode, currentLocation, requestLocation, setLocationError, mapInstanceRef,
     createMapNote, mapViewMountedRef, isEditorOpen, handleCloseLocateAndCreateMenus
   });
 
@@ -814,6 +821,12 @@ export const MapView: React.FC<MapViewProps> = ({
       }}
       onDragEnd={rootProps.onDragEnd}
     >
+      {isUIVisible && !isEditorOpen && selectedNoteIds.size > 1 && (
+        <div className="absolute left-1/2 top-16 z-[1100] flex -translate-x-1/2 items-center gap-2 rounded-full bg-white px-3 py-1 text-sm text-gray-700 shadow-lg">
+          已选 {selectedNoteIds.size} 个点位
+          <CopySelection className="rounded-full p-2 hover:bg-black/5" notes={notes.filter(n => selectedNoteIds.has(n.id))} />
+        </div>
+      )}
       <MapContainer 
         key={project.id}
         center={initialMapPosition?.center || defaultCenter}
@@ -853,7 +866,7 @@ export const MapView: React.FC<MapViewProps> = ({
         <MapWorldMinZoom />
         <MapNavigationHandler coords={navigateToCoords} onComplete={onNavigateComplete} />
         <MapPositionTracker onPositionChange={handleMapPositionChange} />
-        {showMapScale ? <MapScale color={mapChromeTone === 'dark' ? '#ffffff' : '#111827'} /> : null}
+        {showMapScale && !isWorkspaceSidebarOpen ? <MapScale color={mapChromeTone === 'dark' ? '#ffffff' : '#111827'} /> : null}
         <MapClickHandler onClick={handleMapClickInternal} />
         <MapUnplacedNoteDropHandler
           enabled={isUIVisible && isMapToolbarEditMode && unplacedMapNotes.length > 0}

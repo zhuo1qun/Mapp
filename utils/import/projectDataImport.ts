@@ -1,3 +1,4 @@
+import { decodePoints } from '../clipboard/pointCode';
 import type { Coordinates, Note } from '../../types';
 import { generateId } from '../../utils';
 import type { ImportErrorDetail } from './importErrorFormat';
@@ -107,6 +108,10 @@ export function parseProjectJsonNotesPayloadResult(text: string): ParseProjectJs
     data = JSON.parse(text);
   } catch (e) {
     return { ok: false, error: formatJsonParseFailure(text, e) };
+  }
+  if (Array.isArray(data) || (data && typeof data === 'object' && !('project' in data) && ('notes' in data || 'coords' in data))) {
+    try { return { ok: true, rawNotes: decodePoints(data) as Note[] }; }
+    catch (e) { return { ok: false, error: { title: '无效的点位代码', location: 'notes', detail: (e as Error).message } }; }
   }
   const invalid = validateNotesOnlyImportPayload(data);
   if (invalid) return { ok: false, error: invalid };

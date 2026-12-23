@@ -749,6 +749,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             const centerY = initialNote!.boardY! + noteHeight / 2;
             onSwitchToBoardView?.({ x: centerX, y: centerY });
           }}
+          shareNote={{ ...initialNote, text, emoji: effectiveEmoji, tags, startYear, endYear, images: displaySrcs }}
           showNavigateGo={hasNavigableGpsCoords(initialNote?.coords)}
           onNavigateGo={() => {
             if (!hasNavigableGpsCoords(initialNote?.coords)) return;

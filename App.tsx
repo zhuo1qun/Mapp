@@ -1,3 +1,4 @@
+import { loadProject as readPlaza } from './utils/persistence/storage';
 import { ProjectStorageDialog } from './components/ui/ProjectStorageDialog';
 
 import React, { lazy, Suspense, useState, useEffect, useRef, useCallback, useMemo } from 'react';
@@ -414,7 +415,51 @@ export default function App() {
     if (!atSteadyProjectHome && homeEasterEggMode) setHomeEasterEggMode(false);
   }, [atSteadyProjectHome, homeEasterEggMode]);
 
+  const plazaId = useMemo(() => {
+    try {
+      const ids = JSON.parse(localStorage.getItem('mapp-builtin-example-project-ids') || '{}');
+      return projects.find(p => p.id === JSON.parse(localStorage.getItem('mapp-builtin-example-projects-by-source-id') || '{}')['starter-board'] || p.builtinExampleId === 'starter-board')?.id
+        ?? projects.find(p => p.name === '湘江' && Object.values(ids).includes(p.id))?.id;
+    } catch { return undefined; }
+  }, [projects]);
+  const [plaza, setPlaza] = useState<Project | null>(null);
+  const [plazaEdit, setPlazaEdit] = useState(false);
+  const [plazaEditor, setPlazaEditor] = useState(false);
+  const showPlaza = atSteadyProjectHome && projectSidebarLargeViewport && !homeEasterEggMode && !!plazaId;
+  useEffect(() => {
+    let cancelled = false;
+    if (showPlaza && plazaId) {
+      void readPlaza(plazaId, true).then(data => {
+        if (!cancelled) setPlaza(data);
+      }).catch(error => console.error('Loading plaza failed', error));
+    } else {
+      setPlaza(null);
+      setPlazaEditor(false);
+      setPlazaEdit(false);
+    }
+    return () => { cancelled = true; };
+  }, [showPlaza, plazaId]);
+  const plazaReady = showPlaza && plaza && plaza.id === plazaId;
+  const plazaRef = useRef(plaza);
+  plazaRef.current = plaza;
+  const savePlaza = async (next: Project) => {
+    if (next.id !== plazaId) return;
+    const saved = await saveUserProject(next);
+    if (plazaRef.current?.id === next.id) {
+      plazaRef.current = saved;
+      setPlaza(saved);
+    }
+  };
+  const changePlazaNote = (id: string, note?: Note) => {
+    const current = plazaRef.current;
+    if (!current) return;
+    const notes = current.notes.filter(n => n.id !== id);
+    if (note) notes.push(note);
+    return savePlaza({ ...current, notes });
+  };
+
   const projectSidebarDrawerWidthPx = useMemo(() => {
+    if (plazaReady) return Math.round(viewportWidthPx * 0.54);
     // 用数值 px，避免 '100%' ↔ 'min(62vw, Npx)' 无法插值导致收束瞬切
     if (atSteadyProjectHome || sidebarExpandingToHome || isProjectEnterFullWidth) {
       return viewportWidthPx;
@@ -427,9 +472,10 @@ export default function App() {
     sidebarExpandingToHome,
     atSteadyProjectHome,
     projectSidebarLargeViewport,
-    viewportWidthPx
+    viewportWidthPx, plazaReady
   ]);
 
+  const framed = plazaReady || (projectSidebarLargeViewport && isSidebarOpen && sidebarDockedInline && !sidebarExpandingToHome && !isProjectEnterFullWidth && !!activeProject);
   const projectSidebarIsFullWidth =
     atSteadyProjectHome || isProjectEnterFullWidth || sidebarExpandingToHome;
   /**
@@ -1544,7 +1590,7 @@ export default function App() {
       )}
 
       <div className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${uiDarkMode ? 'bg-zinc-800' : 'bg-gray-50'}`}>
-        <div className={`flex h-full min-h-0 min-w-0 w-full flex-1 flex-row ${uiDarkMode ? 'bg-zinc-800' : 'bg-gray-50'}`}>
+        <div style={{ backgroundColor: themeColor }} className={`flex h-full min-h-0 min-w-0 w-full flex-1 flex-row ${uiDarkMode ? 'bg-zinc-800' : 'bg-gray-50'}`}>
           <AnimatePresence initial={false}>
             {isSidebarOpen && isUIVisible && (
               <MotionDiv
@@ -1560,7 +1606,7 @@ export default function App() {
                   borderRightColor: themeColor,
                   backgroundColor: themeColor,
                   willChange: projectSidebarIsDocked ? 'width' : 'transform, width',
-                  boxShadow: projectSidebarIsFullWidth ? 'none' : undefined
+                  boxShadow: projectSidebarIsFullWidth || projectSidebarIsDocked ? 'none' : undefined
                 }}
                 initial={projectSidebarIsDocked ? { width: 0 } : { x: '-100%' }}
                 animate={{ x: 0, width: projectSidebarDrawerWidthPx }}
@@ -1660,9 +1706,12 @@ export default function App() {
       )}
       </AnimatePresence>
 
-      <div
-        className={`relative z-0 min-h-0 flex-1 overflow-hidden${viewMode === 'table' ? ` ${tableGraphDataFileDrop.rootProps.className}` : ''}`}
-        style={viewMode === 'table' ? tableGraphDataFileDrop.rootProps.style : undefined}
+      <MotionDiv
+        initial={false}
+        animate={{ borderRadius: framed ? 24 : 0, marginLeft: framed ? 8 : 0, marginRight: framed ? 16 : 0, marginTop: framed ? 16 : 0, marginBottom: framed ? 16 : 0 }}
+        transition={{ duration: PROJECT_OPEN_SLIDE_DURATION_S, ease: PROJECT_OPEN_SLIDE_EASE }}
+        className={`relative z-0 min-w-0 min-h-0 flex-1 overflow-hidden${viewMode === 'table' ? ` ${tableGraphDataFileDrop.rootProps.className}` : ''}`}
+        style={{ ...(viewMode === 'table' ? tableGraphDataFileDrop.rootProps.style : {}), contain: plazaReady ? 'layout paint' : undefined, backgroundColor: uiDarkMode ? '#27272a' : '#f9fafb' }}
         onDragEnter={viewMode === 'table' ? tableGraphDataFileDrop.rootProps.onDragEnter : undefined}
         onDragOver={viewMode === 'table' ? tableGraphDataFileDrop.rootProps.onDragOver : undefined}
         onDragLeave={viewMode === 'table' ? tableGraphDataFileDrop.rootProps.onDragLeave : undefined}
@@ -1970,6 +2019,22 @@ export default function App() {
           )
         )}
           </>
+        ) : plazaReady && plaza ? (
+          <section data-plaza-host aria-label="广场" className="relative h-full w-full">
+            <MapView key={plaza.id} project={plaza} projectId={plaza.id}
+              workspaceEditMode={plazaEdit} onWorkspaceEditModeChange={setPlazaEdit}
+              onToggleEditor={setPlazaEditor} onUpdateProject={savePlaza}
+              onAddNote={note => changePlazaNote(note.id, note)}
+              onUpdateNote={note => changePlazaNote(note.id, note)}
+              onDeleteNote={id => changePlazaNote(id)}
+              themeColor={themeColor} mapStyleId={mapStyle} uiDarkMode={uiDarkMode}
+              panelChromeStyle={panelChromeStyle} isUIVisible isWorkspaceSidebarOpen={false} />
+            {!plazaEditor && !plazaEdit && <button type="button" title="打开广场项目"
+              onClick={() => void handleSelectProject(plaza.id)}
+              className="absolute bottom-5 left-1/2 z-[1050] -translate-x-1/2 rounded-full bg-white/95 px-4 py-2 text-sm font-medium text-gray-800 shadow-md hover:bg-white">
+              广场 · {plaza.name} ↗
+            </button>}
+          </section>
         ) : isProjectEnterTransition || isLoadingProject ? (
           workspaceProjectPendingPlaceholder
         ) : (
@@ -1977,7 +2042,7 @@ export default function App() {
         )}
         </WorkspaceErrorBoundary>
         </Suspense>
-      </div>
+      </MotionDiv>
 
       <WorkspaceChromePresence
         visible={!isEditorOpen && !!activeProject && !mappingWorkspaceEditMode && isUIVisible && !isSidebarOpen}

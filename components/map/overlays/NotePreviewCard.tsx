@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Navigation, Pencil, Search, Trash2 } from 'lucide-react';
+import { PointShare } from '../../note-editor/PointShare';
+import { ChevronLeft, ChevronRight, Pencil, Search, Trash2 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import type { Note } from '../../../types';
 import { parseNoteContent } from '../../../utils';
@@ -224,7 +225,7 @@ export const NotePreviewCard: React.FC<NotePreviewCardProps> = ({
             ) : null}
           </div>
         </div>
-        {showMapFocus || showGo || showEdit || showDelete ? (
+        {!passThrough ? (
           <div className="relative z-10 flex shrink-0 items-center gap-1.5">
             {showMapFocus ? (
               <NoteIconButton
@@ -241,21 +242,7 @@ export const NotePreviewCard: React.FC<NotePreviewCardProps> = ({
                 <Search size={14} strokeWidth={2} aria-hidden />
               </NoteIconButton>
             ) : null}
-            {showGo ? (
-              <NoteIconButton
-                label="地图"
-                title="在地图中打开"
-                aria-label="在地图中打开"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setNavSheetOpen(true);
-                }}
-                onPointerDown={(e) => e.stopPropagation()}
-                className="h-9 min-h-9 min-w-9 p-2 text-gray-500 hover:text-gray-700"
-              >
-                <Navigation size={14} strokeWidth={2} aria-hidden />
-              </NoteIconButton>
-            ) : null}
+            {!passThrough && <PointShare note={note} size={14} navigate={showGo ? () => setNavSheetOpen(true) : undefined} />}
             {showEdit ? (
               <NoteIconButton
                 label="编辑"

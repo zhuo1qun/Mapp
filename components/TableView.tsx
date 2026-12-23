@@ -1,3 +1,5 @@
+import { usePointClipboard } from './hooks/usePointClipboard';
+import { CopySelection } from './note-editor/PointShare';
 import React, { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect } from 'react';
 import { Note, Project, Frame } from '../types';
 import {
@@ -96,6 +98,9 @@ export const TableView: React.FC<TableViewProps> = ({
   const [pendingDelete, setPendingDelete] = useState<PendingTableDelete | null>(null);
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
   const [editorNoteId, setEditorNoteId] = useState<string | null>(null);
+  const [checked, setChecked] = useState(new Set<string>());
+  useEffect(() => setChecked(new Set()), [project.id]);
+  usePointClipboard(project, onUpdateProject, !!editorNoteId, checked);
   const editorHost = useNoteEditorHost(!!editorNoteId, editorNoteId ?? undefined, () => setEditorNoteId(null));
   const canvasViewportRef = useRef<HTMLDivElement>(null);
   const canvasStageRef = useRef<HTMLDivElement>(null);
@@ -591,7 +596,18 @@ export const TableView: React.FC<TableViewProps> = ({
         >
         {onUpdateProject ? (
           <div className="relative mb-6 w-full max-w-xl mx-auto">
+            {checked.size > 0 && <div className="mb-2 flex items-center gap-2 rounded-xl bg-white px-3 py-1 text-sm text-gray-700 shadow">
+              已选 {checked.size} 个点位
+              <CopySelection notes={textNotes.filter(n => checked.has(n.id))} className="rounded-full p-2 hover:bg-black/5" />
+              <button type="button" className="ml-auto text-xs" onClick={() => setChecked(new Set())}>取消选择</button>
+            </div>}
             <ProjectNotesLayerPanel
+              renderSelection={n => <input type="checkbox" aria-label={'选择点位 ' + n.text.slice(0, 24)} checked={checked.has(n.id)}
+                onChange={() => setChecked(prev => {
+                  const next = new Set(prev);
+                  if (next.has(n.id)) next.delete(n.id); else next.add(n.id);
+                  return next;
+                })} />}
               embed
               themeColor={themeColor}
               panelChromeStyle={panelChromeStyle}

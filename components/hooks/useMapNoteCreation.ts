@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState, type RefObject } from 'react';
 import type { Map as LeafletMap } from 'leaflet';
 import type { Coordinates } from '../../types';
+import { isPointCode } from '../../utils/clipboard/pointCode';
 import { parseClipboardLocation } from '../../utils/map/clipboardLocation';
 import type { useMapNoteSession } from './useMapNoteSession';
 
 type Options = Pick<ReturnType<typeof useMapNoteSession>, 'createMapNote' | 'isEditorOpen'> & {
   mapViewMountedRef: RefObject<boolean>;
+  pasteCode?: (text: string) => boolean;
   currentLocation: Coordinates | null;
   requestLocation: (options: { requestOrientation: boolean }) => Promise<Coordinates | null>;
   setLocationError: (message: string | null) => void;
@@ -23,10 +25,10 @@ async function readLocation(clipboard: Clipboard) {
         for (const item of items) {
           if (!item.types.includes(type)) continue;
           const text = await item.getType(type).then(blob => blob.text()).catch(() => '');
-          if (parseClipboardLocation(text)) return text;
+          if (isPointCode(text) || parseClipboardLocation(text)) return text;
         }
       }
-      return '';
+      if (!clipboard.readText) return '';
     } catch (error) {
       if (!clipboard.readText) throw error;
     }
@@ -35,7 +37,7 @@ async function readLocation(clipboard: Clipboard) {
 }
 
 export function useMapNoteCreation({
-  currentLocation, requestLocation, setLocationError, mapInstanceRef,
+  pasteCode, currentLocation, requestLocation, setLocationError, mapInstanceRef,
   createMapNote, mapViewMountedRef, isEditorOpen, handleCloseLocateAndCreateMenus
 }: Options) {
   const [editorAutoOpenCamera, setEditorAutoOpenCamera] = useState(false);
@@ -90,6 +92,7 @@ export function useMapNoteCreation({
 
   const createNoteFromClipboardText = useCallback(
     (text: string) => {
+      if (pasteCode?.(text)) return true;
       const parsed = parseClipboardLocation(text);
       if (!parsed) return false;
       mapInstanceRef.current?.flyTo(
@@ -105,24 +108,23 @@ export function useMapNoteCreation({
       createMapNote(parsed.coords, importedText ? { text: importedText } : undefined);
       return true;
     },
-    [createMapNote, mapInstanceRef]
+    [createMapNote, mapInstanceRef, pasteCode]
   );
 
   const handleCreateFromClipboard = useCallback(async () => {
-    if (!navigator.clipboard?.readText && !navigator.clipboard?.read) {
-      window.alert('当前浏览器不能直接读取剪贴板，请复制位置信息后在地图上按 Cmd/Ctrl + V。');
-      return;
-    }
+    let text = "";
     try {
-      const text = await readLocation(navigator.clipboard);
-      if (!mapViewMountedRef.current) return;
-      if (!createNoteFromClipboardText(text)) {
-        window.alert('没有识别到明确位置。可粘贴经纬度、geo: 链接，或 Google、Apple、高德、百度、OpenStreetMap 的完整点位链接。');
+      if (navigator.clipboard?.read || navigator.clipboard?.readText) {
+        text = await readLocation(navigator.clipboard);
       }
-    } catch (error) {
-      if (!mapViewMountedRef.current) return;
-      console.warn('Read location from clipboard failed:', error);
-      window.alert('无法读取剪贴板，请允许剪贴板权限，或在地图上按 Cmd/Ctrl + V。');
+    } catch {
+      // WebKit may allow a user paste even when programmatic reading fails.
+    }
+    if (!mapViewMountedRef.current) return;
+    if (text && createNoteFromClipboardText(text)) return;
+    const manual = window.prompt("未读到完整位置。请在这里粘贴地图链接、经纬度或点位代码，然后点确定。");
+    if (manual?.trim() && !createNoteFromClipboardText(manual)) {
+      window.alert("没有识别到明确位置。请检查链接是否包含经纬度。");
     }
   }, [createNoteFromClipboardText, mapViewMountedRef]);
 

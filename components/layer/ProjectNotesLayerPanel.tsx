@@ -80,6 +80,7 @@ export interface ProjectNotesLayerPanelProps {
   /** flow=false 时用于计算菜单 top 的锚点（通常为图层按钮容器） */
   menuAnchorRef?: React.RefObject<HTMLElement | null>;
   /** Table：点位记录不显示显隐，展示所有 tag + 时间；双击组名重命名在各视图均可用 */
+  renderSelection?: (note: Note) => React.ReactNode;
   tableMode?: boolean;
   /** 重命名 frame（更新 project.frames.title）；缺省时可用 onUpdateFrame */
   onUpdateFrameTitle?: (frameId: string, nextTitle: string) => void;
@@ -110,6 +111,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
   hosted = false,
   dockAlign = 'start',
   menuAnchorRef,
+  renderSelection,
   tableMode = false,
   onUpdateFrameTitle,
   onUpdateFrame,
@@ -929,6 +931,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
                               } ${isNOver && !isNDrag ? 'map-layer-note-row--drop-target' : ''}`}
                               data-workspace-link-source={note.id}
                             >
+                              {renderSelection?.(note)}
                               <div
                                 draggable
                                 onDragStart={(e) => {

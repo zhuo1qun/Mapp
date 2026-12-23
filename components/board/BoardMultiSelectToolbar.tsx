@@ -5,6 +5,7 @@ import { AnchoredTransientOverlay } from '../ui/AnchoredTransientOverlay';
 type MultiBatchPanel = 'none' | 'tag' | 'time';
 
 export type BoardMultiSelectToolbarProps = {
+  copyAction?: React.ReactNode;
   themeColor: string;
   panelChromeStyle?: CSSProperties;
   inverseCanvasScale: number;
@@ -183,6 +184,7 @@ export const BoardMultiSelectToolbar: React.FC<BoardMultiSelectToolbarProps> = (
             >
               <Clock size={16} />
             </button> : null}
+            {props.copyAction}
             {locateButtons}
             {canGroup && (
               <button type="button" onClick={(e) => { stopToolbarEvent(e); onRunGroup?.(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} title="成组 (⌘G)"><Group size={16} /></button>
@@ -203,6 +205,7 @@ export const BoardMultiSelectToolbar: React.FC<BoardMultiSelectToolbarProps> = (
             <button type="button" onClick={(e) => { stopToolbarEvent(e); onExitMultiSelectToolbar(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} title="退出多选"><Undo2 size={16} /></button>
             <button ref={boardBrowseTagFilterButtonRef} type="button" onClick={(e) => { stopToolbarEvent(e); onOpenBrowseTagFilterPanel(); }} onPointerDown={stopToolbarEvent} className={browseTagFilterPanelOpen ? activeButtonClass : iconButtonClass} style={browseTagFilterPanelOpen ? { boxShadow: `inset 0 0 0 1px ${themeColor}` } : undefined} title="按标签筛选"><TagIcon size={16} /></button>
             <button ref={boardBrowseTimeFilterButtonRef} type="button" onClick={(e) => { stopToolbarEvent(e); onOpenBrowseTimeFilterPanel(); }} onPointerDown={stopToolbarEvent} className={browseTimeFilterPanelOpen ? activeButtonClass : iconButtonClass} style={browseTimeFilterPanelOpen ? { boxShadow: `inset 0 0 0 1px ${themeColor}` } : undefined} title="按起止年筛选"><Clock size={16} /></button>
+            {props.copyAction}
             {locateButtons}
             <button type="button" onClick={(e) => { stopToolbarEvent(e); onEnterEditModeFromBrowse(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} title="进入编辑模式"><Pencil size={16} /></button>
           </>

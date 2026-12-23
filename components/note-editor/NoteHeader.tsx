@@ -1,5 +1,7 @@
+import { PointShare } from './PointShare';
+import type { SharePoint } from '../../utils/clipboard/pointCode';
 import React from 'react';
-import { Star, ArrowUp, Check, Navigation, X, LayoutGrid } from 'lucide-react';
+import { Star, ArrowUp, Check, X, LayoutGrid } from 'lucide-react';
 import { NoteIconButton } from './NoteIconButton';
 import { NoteEditorAddPillLabel } from './addPillStyles';
 
@@ -17,6 +19,7 @@ interface NoteHeaderProps {
   onLocateBoard?: () => void;
 
   /** 有 GPS 时：在外部地图 App / 网页地图中查看点位 */
+  shareNote?: SharePoint;
   showNavigateGo?: boolean;
   onNavigateGo?: () => void;
 
@@ -37,6 +40,7 @@ export const NoteHeader: React.FC<NoteHeaderProps> = ({
   onUpgrade,
   showLocateBoard,
   onLocateBoard,
+  shareNote,
   showNavigateGo = false,
   onNavigateGo,
   onSave,
@@ -85,12 +89,7 @@ export const NoteHeader: React.FC<NoteHeaderProps> = ({
           </NoteIconButton>
         )}
 
-        {showNavigateGo && onNavigateGo && (
-          <NoteIconButton onClick={onNavigateGo} variant="neutral" label="地图" title="在地图中打开">
-            <Navigation size={22} strokeWidth={2} className="text-gray-700 hover:text-gray-900" />
-          </NoteIconButton>
-        )}
-
+        {shareNote && <PointShare note={shareNote} navigate={showNavigateGo ? onNavigateGo : undefined} />}
         <NoteIconButton
           disabled={saving}
           aria-busy={saving}

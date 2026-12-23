@@ -33,6 +33,7 @@ const result = await build({
         ({ path: args.path.split('/').pop(), namespace: 'control' }));
       build.onResolve({ filter: /\/(note-editor\/[A-Z]\w+|DeleteConfirmDialog|ExternalNavigationSheet|useTiptapEditor|featureResources)$|\.wasm\?url$/ }, args =>
         ({ path: args.path.split('/').pop(), namespace: 'control' }));
+build.onLoad({ filter: /^PointShare$/, namespace: "control" }, () => ({ contents: "export const PointShare = () => null, CopySelection = () => null, copyPoints = async () => true;" }));
       build.onLoad({ filter: /.*/, namespace: 'control' }, ({ path }) => {
         if (path === 'leaflet') return { contents: 'export default {};' };
         if (path === 'DeferredNoteEditor') return {

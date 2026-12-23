@@ -177,7 +177,28 @@ function parseUrl(url: URL): ParsedClipboardLocation | null {
  * 只接受包含明确经纬度的剪贴板内容，避免把普通地址误判后创建到错误位置。
  */
 export function parseClipboardLocation(rawText: string): ParsedClipboardLocation | null {
-  const text = normalizeSharedLocationText(rawText).trim();
+  const text = normalizeSharedLocationText(rawText)
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
+    .trim();
+  // Apple share sheets can insert line breaks, escape separators or omit the scheme.
+  const apple = text.match(/\bmaps\.apple\.com\/[^<>"']*/i)?.[0];
+  if (apple) {
+    const link = apple.split(/\s+https?:\/\//i)[0]
+      .replace(/[\r\n\t]/g, '').replace(/\s*([?&=,])\s*/g, '$1')
+      .replace(/%26(?=(?:coordinate|name|address|place-id|map|center)(?:=|%3d))/ig, '&')
+      .replace(/([?&](?:coordinate|name|address|center))%3d/ig, '$1=');
+    const explicit = link.match(/[?&]coordinate=([+-]?\d{1,2}(?:\.\d+)?)\s*(?:,|，|%2c)\s*([+-]?\d{1,3}(?:\.\d+)?)(?=$|[&\s#)])/i);
+    if (explicit) {
+      const point = coords(explicit[1], explicit[2]);
+      const params = new URLSearchParams(link.slice(link.indexOf('?') + 1));
+      if (point) return { coords: point, source: 'apple-maps', title: textParam(params, ['name']), body: textParam(params, ['address']) };
+    }
+    try {
+      const url = new URL('https://' + link);
+      const parsed = parseUrl(url);
+      if (parsed) return parsed;
+    } catch { /* Continue with other shared formats. */ }
+  }
   if (!text) return null;
 
   const geo = text.match(new RegExp(`(?:^|\\s)geo:(${DECIMAL}),(${DECIMAL})(?:[,;?\\s]|$)`, 'i'));

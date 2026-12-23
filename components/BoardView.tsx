@@ -1,3 +1,5 @@
+import { usePointClipboard } from './hooks/usePointClipboard';
+import { CopySelection } from './note-editor/PointShare';
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { Note, Frame, type Project } from '../types';
 import { useProjectLayers } from './layer/useProjectLayers';
@@ -308,6 +310,10 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
   }, [notes, showBoardMedia, filterSelection]);
 
   const projectFull = project as Project | undefined;
+  usePointClipboard(projectFull, onUpdateProject, !!editingNote, selectedNoteIds, undefined, () => ({
+    x: ((containerRef.current?.clientWidth ?? innerWidth) / 2 - transform.x) / transform.scale,
+    y: ((containerRef.current?.clientHeight ?? innerHeight) / 2 - transform.y) / transform.scale
+  }));
   const updateLayerSettings = useCallback((patch: Partial<Project>) => {
     if (projectFull) void onUpdateProject?.({ ...projectFull, ...patch });
   }, [onUpdateProject, projectFull]);
@@ -1139,6 +1145,7 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
                 onElementChange={setSelectionOverlayElement}
               >
                 {isSelectionToolbarReady ? <BoardMultiSelectToolbar
+                  copyAction={<CopySelection className="rounded-lg p-2 hover:bg-black/5" notes={notes.filter(n => selectedNoteIds.has(n.id))} />}
                   themeColor={themeColor}
                   panelChromeStyle={panelChromeStyle}
                   isDark={chromeAppearance === 'dark'}

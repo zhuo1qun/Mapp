@@ -10,6 +10,7 @@ const { TableView, NoteEditor, MapNoteSlot, useNoteEditorHost, useBoardNoteMotio
 let wide = false;
 const timers = new Map();
 globalThis.window = {
+addEventListener() {}, removeEventListener() {},
   matchMedia: query => ({ matches: query.includes('min-width') ? wide : !wide, addEventListener() {}, removeEventListener() {} }),
   setTimeout(fn, ms) { const id = Symbol(); timers.set(id, { fn, ms }); return id; },
   clearTimeout(id) { timers.delete(id); }
