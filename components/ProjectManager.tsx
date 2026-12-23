@@ -1,3 +1,4 @@
+import { UpdateSettings } from './AppUpdates';
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Project } from '../types';
@@ -1240,6 +1241,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                             : {})}
                         />
                       ) : null}
+                      <UpdateSettings />
                     </div>
           </ChromeWindow>
           <ChromeWindow

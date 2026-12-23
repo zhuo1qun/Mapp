@@ -112,6 +112,7 @@ export default defineConfig(({ mode }) => {
         }),
       ],
       define: {
+        __MAPP_BUILD__: JSON.stringify(new Date().toISOString().replace(/[-:]/g, '').slice(0, 15).replace('T', '.')),
         'process.env.API_KEY': JSON.stringify(env.GEMINI_API_KEY),
         'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY)
       },
