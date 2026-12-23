@@ -1,18 +1,18 @@
+import { desktopMarkdown } from '../utils/map/desktopMarkdown';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { MapContainer, Marker, GeoJSON } from 'react-leaflet';
 import L from 'leaflet';
 import { set } from 'idb-keyval';
 
-import { Note, Coordinates, Project, Frame, type GraphLayerState } from '../types';
-import { mergeNoteLayerState, type NoteLayerGroupStandard } from '../utils/layer/noteLayerState';
+import { Note, Project, Frame } from '../types';
+import { useProjectLayers } from './layer/useProjectLayers';
 import {
-  emojiLayerStateFromLegacyTagState,
   isNoteVisibleInUnifiedLayer,
   noteHasRenderableMapPosition,
   sortNotesByLayerStack
 } from '../utils/layer/unifiedNoteLayer';
 import { ProjectNotesLayerPanel } from './layer/ProjectNotesLayerPanel';
-import { MAP_TILE_URL, MAP_TILE_URL_FALLBACK, MAP_SATELLITE_URL, MAP_ATTRIBUTION, MAP_MAX_ZOOM, THEME_COLOR, THEME_COLOR_DARK, MAP_STYLE_OPTIONS, PROJECT_OPEN_SLIDE_DURATION_S } from '../constants';
+import { MAP_TILE_URL, MAP_TILE_URL_FALLBACK, MAP_SATELLITE_URL, MAP_ATTRIBUTION, MAP_MAX_ZOOM, THEME_COLOR, THEME_COLOR_DARK, MAP_STYLE_OPTIONS } from '../constants';
 import { useMapPosition } from '@/components/hooks/useMapPosition';
 import { useGeolocation } from '@/components/hooks/useGeolocation';
 import { useImageImport } from '@/components/hooks/useImageImport';
@@ -21,13 +21,15 @@ import { useMapStyling } from '@/components/hooks/useMapStyling';
 import { useBorderSearch } from '@/components/hooks/useBorderSearch';
 import { useMapClustering } from '@/components/hooks/useMapClustering';
 import { useMapInitialization } from '@/components/hooks/useMapInitialization';
-import { useMapNoteIntro } from '@/components/hooks/useMapNoteIntro';
+import { useMountedRef } from './hooks/useMountedRef';
+import { useMapNoteSession } from './hooks/useMapNoteSession';
+import { useMapNoteCreation } from './hooks/useMapNoteCreation';
 import { useMapMarkerDrag } from '@/components/hooks/useMapMarkerDrag';
+import { useMapNoteSelection } from './hooks/useMapNoteSelection';
 import { useMapMarkerSelection } from '@/components/hooks/useMapMarkerSelection';
 import { useDataImport } from '@/components/hooks/useDataImport';
 import { useFileDrop } from '@/components/hooks/useFileDrop';
 import { extractDroppedImageFiles } from '@/utils/media/dataTransferImages';
-import { parseClipboardLocation } from '@/utils/map/clipboardLocation';
 import { useCsvImport } from '@/components/hooks/useCsvImport';
 import { MapWorldMinZoom } from './map/MapWorldMinZoom';
 import { MapSmoothZoom } from './map/MapSmoothZoom';
@@ -45,15 +47,11 @@ import {
   getAdaptiveMapTileKeepBuffer
 } from './map/MapTileInfrastructure';
 import { MapControls, MapLocateCreateMenu } from './map/MapControls';
-import {
-  PENDING_MAP_LOCATE_EVENT,
-  applyReadyMapLocate,
-  beginPendingMapLocate,
-  cancelPendingMapLocate,
-  completePendingMapLocate,
-  getPendingMapLocate,
-  peekReadyMapLocate
-} from '../utils/map/pendingMapLocate';
+import { useMapLocationControls } from './hooks/useMapLocationControls';
+import { useMapDisplayControls, useMapLabelShortcut } from './hooks/useMapDisplayControls';
+import { useMapToolbar } from './hooks/useMapToolbar';
+import { useMapViewportSize } from './hooks/useMapViewportSize';
+import { useMapSpatialTransfer } from './hooks/useMapSpatialTransfer';
 import { MapSearchPanel, MapSearchPanelBody } from './map/controls/MapSearchPanel';
 import { MapLayerControl } from './map/controls/MapLayerControl';
 import { NotePreviewCard } from './map/overlays/NotePreviewCard';
@@ -67,26 +65,19 @@ import { MapClickHandler } from './map/MapClickHandler';
 import { MapShiftBoxSelect } from './map/MapShiftBoxSelect';
 import { MapUnplacedNoteDropHandler } from './map/MapUnplacedNoteDropHandler';
 import { UnplacedNotesSidebar } from './map/overlays/MapUnplacedNotesPanel';
-import { transferNotesSpatially } from '../utils/note/spatialTransfer';
-import { moveNoteToMapUnplaced, placeNoteOnMap } from '../utils/note/notePlacement';
 import { SettingsPanel } from './SettingsPanel';
 import { ChromeToolbarSlot, CHROME_TOOLBAR_WINDOW_CLASS } from './ui/ChromeToolbarSlot';
 import { ChromeIconButton } from './ui/ChromeIconButton';
 import { parseNoteContent } from '../utils';
-import type { NoteDraftOutcome } from '../utils/note/draftLifecycle';
 import { isPhotoTakenRecently } from '../utils/map/mapUtils';
 import { calculateImageFingerprint, calculateFingerprintFromBase64 } from '../utils/media/imageProcessing';
-import { loadImage, getViewPositionCache, setViewPositionCache } from '../utils/persistence/storage';
+import { loadImage } from '../utils/persistence/storage';
 import { useNotesWithResolvedMedia } from '../utils/persistence/useNotesWithResolvedMedia';
 import { noteIsMapMediaOnly } from '../utils/persistence/mediaDisplay';
 import { buildMapTabExportPayload } from '../utils/map/mapTabExportPayload';
 import { buildStandaloneMapTabHtml } from '../utils/map/mapTabExportHtml';
 import { downloadTextFile } from '../utils/builtinExamples/projectFromExport';
-import { WORKSPACE_TRANSIENT_DISMISS_EVENT } from '../utils/ui/workspaceTransientDismiss';
-import { WORKSPACE_PAGE_RESUME_EVENT } from '../utils/ui/workspacePageLifecycle';
 
-const UNPLACED_DROP_EDGE_TOLERANCE_PX = 20;
-import { useChromeMenuTop } from '../utils/ui/chromeMenuPosition';
 import { useCompactViewport } from '../utils/ui/useCompactViewport';
 import { useStickyValue } from '../utils/ui/useStickyValue';
 import {
@@ -111,14 +102,11 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
 });
 
-/** 空项目自动定位按项目只发起一次，切视图卸载 MapView 后不重跑。 */
-const MAP_NOTE_EXIT_MS = 220;
-
 interface MapViewProps {
   project: Project;
   onAddNote: (note: Note) => void | Promise<void>;
-  onUpdateNote: (note: Note) => void;
-  onDeleteNote?: (noteId: string) => void;
+  onUpdateNote: (note: Note) => void | Promise<void>;
+  onDeleteNote?: (noteId: string) => void | Promise<void>;
   onToggleEditor: (isOpen: boolean) => void;
   onUpdateProject?: (project: Project) => void;
   navigateToCoords?: { lat: number; lng: number; zoom?: number } | null;
@@ -170,7 +158,6 @@ interface MapViewProps {
   allowPhotoImport?: boolean;
 }
 
-type MapChromeId = 'settings' | 'layer' | 'search' | 'locate' | 'create';
 
 export const MapView: React.FC<MapViewProps> = ({
   project,
@@ -235,11 +222,7 @@ export const MapView: React.FC<MapViewProps> = ({
     (note: Note) => onEditDenied?.(note),
     [onEditDenied]
   );
-  const unplacedMapNotes = useMemo(
-    () => notes.filter((note) => !noteHasRenderableMapPosition(note)),
-    [notes]
-  );
-  const unplacedMapNotesWithMedia = useNotesWithResolvedMedia(unplacedMapNotes);
+
   const mapChromeSurface =
     panelChromeStyleProp ??
     mapChromeSurfaceStyle(mapUiChromeOpacity, mapUiChromeBlurPx, mapChromeTone);
@@ -254,117 +237,34 @@ export const MapView: React.FC<MapViewProps> = ({
     mapChromeTone
   );
   const mapChromeHoverBg = mapChromeControlHoverBackground(mapUiChromeOpacity, mapChromeTone);
-  const [pendingPersistedEditorNoteId, setPendingPersistedEditorNoteId] = useState<string | null>(null);
-  const mapNoteSaveRef = useRef<(() => Promise<NoteDraftOutcome>) | null>(null);
-  const mapNoteDirtyRef = useRef(false);
   const compactViewport = useCompactViewport();
-  // 所有退出路径（取消草稿、删除已有点）共用这一份状态，避免重复播放离场动画。
-  const [deletingNoteIds, setDeletingNoteIds] = useState<Set<string>>(() => new Set());
-  const deletingNoteIdsRef = useRef(new Set<string>());
-  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
-  const [selectedNoteIds, setSelectedNoteIds] = useState<Set<string>>(() => new Set());
+  const {
+    showTextLabels, setShowTextLabels, showMapMedia, setShowMapMedia, showMapScale, setShowMapScale,
+    pinSize, setPinSize, imageSize, setImageSize, labelSize, setLabelSize, clusterThreshold, setClusterThreshold
+  } = useMapDisplayControls();
+  const selection = useMapNoteSelection(notes, isUIVisible, showTextLabels);
+  const {
+    selectedNoteId, selectedNoteIds, preSelectedNotes, selectForDrag,
+    selectedNoteRaw, hoveredNoteRaw, hoveredNoteId, setHoveredNoteId, currentPreviewImageIndex, setCurrentPreviewImageIndex,
+    clearSelectionTimer, clearMapSelection, selectOnly, handleMapBoxSelectCommit
+  } = selection;
   const [pendingKeyboardDeleteIds, setPendingKeyboardDeleteIds] = useState<string[] | null>(null);
-  const [confirmOutsideClose, setConfirmOutsideClose] = useState(false);
-  const [savingOutsideClose, setSavingOutsideClose] = useState(false);
-  const [preSelectedNotes, setPreSelectedNotes] = useState<Note[] | null>(null);
-  const [currentPreviewImageIndex, setCurrentPreviewImageIndex] = useState(0);
   const [editorMediaPreviewRequest, setEditorMediaPreviewRequest] = useState<{ key: number; index: number } | null>(null);
   const editorMediaPreviewRequestKeyRef = useRef(0);
-  const selectionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [hoveredNoteId, setHoveredNoteId] = useState<string | null>(null);
-  // 拖拽时的乐观坐标覆盖：避免聚类重算延迟导致 marker 被 React 用旧 position 回弹
-  const [noteCoordOverrides, setNoteCoordOverrides] = useState<Record<string, Coordinates>>({});
+  const {
+    unplacedMapNotes, unplacedSidebarRef, isUnplacedSidebarDropTarget, unplacedSidebarDropCount,
+    noteCoordOverrides, placeUnlocatedNotes, deleteUnplacedMapNotes, drag: transferDrag
+  } = useMapSpatialTransfer({ project, selection, onUpdateNote, onUpdateProject, onDeleteNote });
+  const unplacedMapNotesWithMedia = useNotesWithResolvedMedia(unplacedMapNotes);
+
   const isMarkerDraggingRef = useRef(false);
   const ignoreNextMarkerClickRef = useRef(false);
   const {
-    editingNote,
-    setEditingNote,
-    isEditorOpen,
-    setIsEditorOpen,
-    editorAutoOpenCamera,
-    setEditorAutoOpenCamera,
-    introNote,
-    setIntroNote,
-    noteMotionById,
-    stageNewMapNote,
-    openNewNoteEditorAfterIntro,
-    stageLongPressNote,
-    finishLongPressNote,
-    cancelLongPressNote
-  } = useMapNoteIntro({
-    onToggleEditor,
-    onStageNote: (noteId) => {
-      setPreSelectedNotes(null);
-      setSelectedNoteIds(new Set([noteId]));
-      setSelectedNoteId(noteId);
-    }
-  });
-
-  /**
-   * 相册导入的点位先完成项目写入，再用实际已存在的 Note 打开编辑器。
-   * 这样用户一落地就能补标题和正文，也不会因异步写入让编辑器误判成草稿。
-   */
-  const queuePersistedNoteEditor = useCallback((note: Note) => {
-    setPendingPersistedEditorNoteId(note.id);
-  }, []);
-
-  useEffect(() => {
-    if (!pendingPersistedEditorNoteId) return;
-    const note = notes.find((item) => item.id === pendingPersistedEditorNoteId);
-    if (!note) return;
-
-    setPreSelectedNotes(null);
-    setSelectedNoteIds(new Set([note.id]));
-    setSelectedNoteId(note.id);
-    setEditingNote(note);
-    setIsEditorOpen(true);
-    onToggleEditor(true);
-    setPendingPersistedEditorNoteId(null);
-  }, [notes, onToggleEditor, pendingPersistedEditorNoteId]);
+    editingNote, isEditorOpen, introNote, noteMotionById, deletingNoteIds, forceSingleNoteIds,
+    queuePersistedNoteEditor, openStoredNote, acceptSavedNote, handleDeleteNoteWithExit,
+    handleLongPress, handleLongPressRelease, handleLongPressCancel, createMapNote, editorHost, closeMapNoteSlot
+  } = useMapNoteSession({ notes, selection, onToggleEditor, onDeleteNote, canModifyNote, denyEdit });
   const ignoreNextMapClickRef = useRef(false);
-
-  const selectedNoteRaw = useMemo(
-    () => (selectedNoteId ? notes.find((n) => n.id === selectedNoteId) : null),
-    [selectedNoteId, notes]
-  );
-  const hoveredNoteRaw = useMemo(
-    () => (hoveredNoteId ? notes.find((n) => n.id === hoveredNoteId) ?? null : null),
-    [hoveredNoteId, notes]
-  );
-
-  // Reset preview image index when selected or hovered note changes
-  useEffect(() => {
-    setCurrentPreviewImageIndex(0);
-  }, [selectedNoteId, hoveredNoteId]);
-
-  // 当前选中点与临时点保持为单个 pin，不能被聚合后“消失”。
-  const forceSingleNoteIds = useMemo(() => {
-    const seeds = new Set<string>(selectedNoteIds);
-    if (selectedNoteId) seeds.add(selectedNoteId);
-    // 临时点在确认前始终保持为单个图钉，不能被周围点合并成簇后“消失”。
-    if (introNote?.id) seeds.add(introNote.id);
-    return Array.from(seeds);
-  }, [selectedNoteIds, selectedNoteId, introNote?.id]);
-
-  // Clear selection and hover when exiting preview mode
-  useEffect(() => {
-    if (isUIVisible) {
-      setSelectedNoteId(null);
-      setSelectedNoteIds(new Set());
-      setPreSelectedNotes(null);
-      setCurrentPreviewImageIndex(0);
-      setHoveredNoteId(null);
-    }
-  }, [isUIVisible]);
-
-  // Clean up timer on unmount
-  useEffect(() => {
-    return () => {
-      if (selectionTimerRef.current) {
-        clearTimeout(selectionTimerRef.current);
-      }
-    };
-  }, []);
 
   const { mapInstance, mapRefCallback } = useMapInitialization();
   const mapInstanceRef = useRef(mapInstance);
@@ -384,118 +284,9 @@ export const MapView: React.FC<MapViewProps> = ({
     const point = mapInstance.latLngToContainerPoint([coords.lat, coords.lng]);
     return { x: mapRect.left + point.x, y: mapRect.top + point.y };
   }, [editingNote?.coords?.lat, editingNote?.coords?.lng, selectedNoteRaw?.coords?.lat, selectedNoteRaw?.coords?.lng, mapInstance]);
-  const navigateToCoordsRef = useRef(navigateToCoords);
-  navigateToCoordsRef.current = navigateToCoords;
-  const mapViewMountedRef = useRef(true);
-  const mapShellRef = useRef<HTMLDivElement | null>(null);
-  const unplacedSidebarRef = useRef<HTMLElement | null>(null);
-  const lastMarkerDragPointerRef = useRef<{ clientX: number; clientY: number } | null>(null);
-  const [isUnplacedSidebarDropTarget, setIsUnplacedSidebarDropTarget] = useState(false);
-  const [unplacedSidebarDropCount, setUnplacedSidebarDropCount] = useState(0);
 
-  const isOverUnplacedSidebar = useCallback((event?: { clientX?: number; clientY?: number }) => {
-    const x = event?.clientX;
-    const y = event?.clientY;
-    const rect = unplacedSidebarRef.current?.getBoundingClientRect();
-    return (
-      typeof x === 'number' &&
-      typeof y === 'number' &&
-      !!rect &&
-      x >= rect.left - UNPLACED_DROP_EDGE_TOLERANCE_PX &&
-      x <= rect.right + UNPLACED_DROP_EDGE_TOLERANCE_PX &&
-      y >= rect.top - UNPLACED_DROP_EDGE_TOLERANCE_PX &&
-      y <= rect.bottom + UNPLACED_DROP_EDGE_TOLERANCE_PX
-    );
-  }, []);
-
-  const draggedNoteIdsFor = useCallback(
-    (note: Note) => (selectedNoteIds.has(note.id) ? [...selectedNoteIds] : [note.id]),
-    [selectedNoteIds]
-  );
-
-  const updateUnplacedSidebarDropTarget = useCallback(
-    (note: Note, pointer?: { clientX?: number; clientY?: number }) => {
-      const isTarget = isOverUnplacedSidebar(pointer);
-      setIsUnplacedSidebarDropTarget(isTarget);
-      setUnplacedSidebarDropCount(isTarget ? draggedNoteIdsFor(note).length : 0);
-      return isTarget;
-    },
-    [draggedNoteIdsFor, isOverUnplacedSidebar]
-  );
-
-  useEffect(() => {
-    mapViewMountedRef.current = true;
-    return () => {
-      mapViewMountedRef.current = false;
-    };
-  }, []);
-
-  /** 侧栏宽度动画 / 容器尺寸变化后 Leaflet 需 invalidateSize，否则会偏左、与侧栏相对关系错位 */
-  useEffect(() => {
-    if (!mapInstance) return;
-    const map = mapInstance;
-    const shell = mapShellRef.current;
-    const inv = () => {
-      try {
-        map.invalidateSize({ animate: false });
-      } catch {
-        /* noop */
-      }
-    };
-    inv();
-    const tShort = window.setTimeout(inv, 60);
-    const tSidebarDone = window.setTimeout(
-      inv,
-      Math.round(PROJECT_OPEN_SLIDE_DURATION_S * 1000) + 80
-    );
-    const tLate = window.setTimeout(inv, 450);
-    let ro: ResizeObserver | undefined;
-    if (shell && typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(() => inv());
-      ro.observe(shell);
-    }
-    return () => {
-      window.clearTimeout(tShort);
-      window.clearTimeout(tSidebarDone);
-      window.clearTimeout(tLate);
-      ro?.disconnect();
-    };
-  }, [mapInstance, project.id]);
-
-  /** bfcache / 外部地图返回后 Leaflet 不一定收到容器 resize，保留相机状态只重测尺寸。 */
-  useEffect(() => {
-    if (!mapInstance) return;
-    let frame: number | null = null;
-    let settleTimer: number | null = null;
-    const invalidate = () => {
-      try {
-        mapInstance.invalidateSize({ animate: false, pan: false });
-      } catch {
-        /* 地图在卸载边缘不需要恢复。 */
-      }
-    };
-    const refreshAfterResume = () => {
-      if (frame !== null) window.cancelAnimationFrame(frame);
-      if (settleTimer !== null) window.clearTimeout(settleTimer);
-      frame = window.requestAnimationFrame(() => {
-        frame = null;
-        invalidate();
-        // iOS 从原生地图回浏览器时，底部工具栏常在下一拍才稳定。
-        settleTimer = window.setTimeout(() => {
-          settleTimer = null;
-          invalidate();
-        }, 140);
-      });
-    };
-    window.addEventListener(WORKSPACE_PAGE_RESUME_EVENT, refreshAfterResume);
-    return () => {
-      window.removeEventListener(WORKSPACE_PAGE_RESUME_EVENT, refreshAfterResume);
-      if (frame !== null) window.cancelAnimationFrame(frame);
-      if (settleTimer !== null) window.clearTimeout(settleTimer);
-    };
-  }, [mapInstance]);
-
-  // Marker clustering related state (reserved for future use)
+  const mapViewMountedRef = useMountedRef();
+  const mapShellRef = useMapViewportSize(mapInstance, project.id);
   
   // 读取已有图片（可能是存储的图片 ID），用于指纹对比
   const getImageDataForFingerprint = async (imageRef: string): Promise<string | null> => {
@@ -514,13 +305,6 @@ export const MapView: React.FC<MapViewProps> = ({
     return imageRef;
   };
   
-  // Text labels display mode
-  const [showTextLabels, setShowTextLabels] = useState(false);
-  const [showMapMedia, setShowMapMedia] = useState(true);
-  const [showMapScale, setShowMapScale] = useState(true);
-  /** 仅用于检测全局 label 是否从「开」变为「关」，避免选中态变化时误清簇展开列表 */
-  const prevShowTextLabelsRef = useRef(showTextLabels);
-
   /** 地图顶栏「编辑」与 Board/Graph 共用 App 级状态 */
   const isMapToolbarEditMode = workspaceEditMode;
 
@@ -528,106 +312,26 @@ export const MapView: React.FC<MapViewProps> = ({
     if (!isUIVisible) onWorkspaceEditModeChange(false);
   }, [isUIVisible, onWorkspaceEditModeChange]);
 
-  // Shortcut key T to toggle text labels
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't toggle if user is typing in an input or textarea
-      if (
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement ||
-        (e.target as HTMLElement).isContentEditable
-      ) {
-        return;
-      }
+  useMapLabelShortcut(isEditorOpen, setShowTextLabels);
 
-      if (e.key.toLowerCase() === 't' && !isEditorOpen) {
-        setShowTextLabels(prev => !prev);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isEditorOpen]);
-
-  // 关闭全局 label 时收起簇成员列表并清理 hover。
-  useEffect(() => {
-    if (!isUIVisible) return;
-
-    // 清理可能正在等待的选中延迟（避免在 label 切换瞬间出现竞态）
-    if (selectionTimerRef.current) {
-      clearTimeout(selectionTimerRef.current);
-      selectionTimerRef.current = null;
-    }
-
-    if (!showTextLabels) {
-      // 仅当用户关闭全局 label 开关时收起簇展开；不要在 selectedNoteId/Ids 变化时清空，
-      // 否则点击簇会先 setPreSelectedNotes 再被本 effect 立即清掉，表现为 label 组一闪即逝。
-      if (prevShowTextLabelsRef.current) {
-        setPreSelectedNotes(null);
-      }
-      prevShowTextLabelsRef.current = showTextLabels;
-      setHoveredNoteId(null);
-
-    } else {
-      prevShowTextLabelsRef.current = showTextLabels;
-    }
-  }, [showTextLabels, isUIVisible]);
-
-  // Pin size control
-  const [pinSize, setPinSize] = useState(1.0); // Scale factor for pin size
-  // 媒体型点位独立于普通泪滴图钉，默认以更易辨识的 96px 缩略图呈现。
-  const [imageSize, setImageSize] = useState(1.0);
-  // Label size control (independent)
-  const [labelSize, setLabelSize] = useState(1.0);
-
-  // Cluster threshold control
-  const [clusterThreshold, setClusterThreshold] = useState(40); // Distance threshold for clustering
-
-  // Settings panel
-  const [showSettingsPanel, setShowSettingsPanel] = useState(false);
-  const settingsButtonRef = useRef<HTMLButtonElement>(null);
-  const mapToolbarRef = useRef<HTMLDivElement>(null);
-  const [showLocateMenu, setShowLocateMenu] = useState(false);
-  const [showCreateMenu, setShowCreateMenu] = useState(false);
-
-  // Location request UI
-  const [isLocating, setIsLocating] = useState(false);
-  const [locateEpoch, setLocateEpoch] = useState(0);
-  const [isCreatingAtLocation, setIsCreatingAtLocation] = useState(false);
   const [photoImportNotice, setPhotoImportNotice] = useState<string | null>(null);
   const photoImportNoticeTimerRef = useRef<number | null>(null);
-  /** Empty-project geolocation arrived after fallback center — one-shot late recenter */
-  const [lateAutoCenter, setLateAutoCenter] = useState<[number, number] | null>(null);
 
-  // Current marker index being viewed
-
-  const locatingActive = useMemo(
-    () => isLocating || getPendingMapLocate(project.id)?.phase === 'requesting',
-    [isLocating, project.id, locateEpoch]
-  );
   const defaultCenter: [number, number] = [28.1847, 112.9467];
   /** 有有效地理坐标的便签（不含 0,0 占位），用于地图定位与空状态 */
   const mapGeoNotes = useMemo(() => notes.filter((n) => noteHasRenderableMapPosition(n)), [notes]);
 
-  // Geolocation management hook
+  const location = useGeolocation(true);
   const {
-    currentLocation,
-    deviceHeading,
-    hasLocationPermission,
-    permissionStatus,
-    isRequestingLocation,
-    isSecureContext,
-    locationError,
-    setLocationError,
-    requestLocation,
-    requestOrientationPermission
-  } = useGeolocation(true);
-
-  const [locationEnableDismissed, setLocationEnableDismissed] = useState(false);
-
-  useEffect(() => {
-    setLocationEnableDismissed(false);
-  }, [project.id]);
+    currentLocation, deviceHeading, hasLocationPermission, permissionStatus, isRequestingLocation,
+    isSecureContext, locationError, setLocationError, requestLocation
+  } = location;
+  const {
+    locatingActive, locationEnableDismissed, setLocationEnableDismissed,
+    handleLocateCurrentPosition, handleEnableLocation, dismissLocationError
+  } = useMapLocationControls({
+    projectId: project.id, mapInstance, mapInstanceRef, mapViewMountedRef, navigateToCoords, location
+  });
 
   const borderSearchState = useBorderSearch({
     mapInstance,
@@ -638,84 +342,6 @@ export const MapView: React.FC<MapViewProps> = ({
   });
   const { pendingPlaceNote, setPendingPlaceNote, handleConvertPendingToNote } = borderSearchState;
 
-  // Enhanced location request with auto-retry and navigation
-  const handleLocateCurrentPosition = useCallback(async () => {
-    const projectId = project.id;
-
-    // 已有实时定位时先立即飞入；watchPosition 会持续更新它，避免重复点击仍等待一轮 GPS 请求。
-    const liveMap = mapInstanceRef.current;
-    if (currentLocation && liveMap?.getContainer().isConnected) {
-      // Even when GPS is already warm, this click must still open/refresh the iOS direction prompt.
-      void requestOrientationPermission();
-      // 取消仍在跑的自动/旧请求，避免其延迟结果随后覆盖这次即时定位。
-      cancelPendingMapLocate(projectId);
-      setViewPositionCache(projectId, 'map', { center: [currentLocation.lat, currentLocation.lng], zoom: 16 });
-      liveMap.flyTo([currentLocation.lat, currentLocation.lng], 16, { duration: 0.9 });
-      return;
-    }
-
-    const gen = beginPendingMapLocate(projectId);
-    try {
-      // 必须在 click 栈里同步发起 getCurrentPosition（启用权限 / 冷启动定位）。
-      const locPromise = requestLocation({ requestOrientation: true });
-      if (mapViewMountedRef.current) {
-        setIsLocating(true);
-        setLocationError(null);
-      }
-
-      const loc = await locPromise;
-
-      if (!loc) {
-        cancelPendingMapLocate(projectId, gen);
-        return;
-      }
-
-      setLocationEnableDismissed(false);
-
-      // 当前地图仍在场时直接飞入，避免再经由全局事件转发一轮；切出视图后才保留 intent 给下次挂载。
-      const map = mapInstanceRef.current;
-      if (map?.getContainer().isConnected) {
-        cancelPendingMapLocate(projectId, gen);
-        setViewPositionCache(projectId, 'map', { center: [loc.lat, loc.lng], zoom: 16 });
-        map.flyTo([loc.lat, loc.lng], 16, { duration: 0.9 });
-        return;
-      }
-
-      if (!completePendingMapLocate(projectId, gen, loc.lat, loc.lng, 16)) return;
-      setViewPositionCache(projectId, 'map', { center: [loc.lat, loc.lng], zoom: 16 });
-    } catch (error) {
-      console.error('Location request failed:', error);
-      cancelPendingMapLocate(projectId, gen);
-    } finally {
-      if (mapViewMountedRef.current) setIsLocating(false);
-    }
-  }, [currentLocation, requestLocation, requestOrientationPermission, setLocationError, project.id]);
-
-  /** 冷启动门闸：click 第一行就发起 getCurrentPosition，专用于唤起系统权限。 */
-  const handleEnableLocation = useCallback(() => {
-    const locPromise = requestLocation({ requestOrientation: true });
-    if (mapViewMountedRef.current) {
-      setIsLocating(true);
-      setLocationError(null);
-    }
-    void locPromise
-      .then((loc) => {
-        if (!loc || !mapViewMountedRef.current) return;
-        setLocationEnableDismissed(false);
-        const map = mapInstanceRef.current;
-        if (map?.getContainer().isConnected) {
-          setViewPositionCache(project.id, 'map', {
-            center: [loc.lat, loc.lng],
-            zoom: 16
-          });
-          map.flyTo([loc.lat, loc.lng], 16, { duration: 0.9 });
-        }
-      })
-      .finally(() => {
-        if (mapViewMountedRef.current) setIsLocating(false);
-      });
-  }, [requestLocation, setLocationError, project.id]);
-
   // Map position management hook
   const { initialMapPosition, handleMapPositionChange } = useMapPosition({
     isMapMode: true,
@@ -725,27 +351,6 @@ export const MapView: React.FC<MapViewProps> = ({
     currentLocation,
     defaultCenter
   });
-
-  // 空项目不自动申请定位：权限只在用户点击「定位 / 当前位置新建 / 拍照新建」时申请。
-  useEffect(() => {
-    setLateAutoCenter(null);
-  }, [project.id]);
-
-  useEffect(() => {
-    const onPending = () => {
-      setLocateEpoch((n) => n + 1);
-      if (navigateToCoordsRef.current) return;
-      const map = mapInstanceRef.current;
-      if (map) applyReadyMapLocate(map, project.id, true);
-    };
-    window.addEventListener(PENDING_MAP_LOCATE_EVENT, onPending);
-    return () => window.removeEventListener(PENDING_MAP_LOCATE_EVENT, onPending);
-  }, [project.id]);
-
-  useEffect(() => {
-    if (!mapInstance || navigateToCoords) return;
-    applyReadyMapLocate(mapInstance, project.id, true);
-  }, [mapInstance, project.id, navigateToCoords]);
 
   // Image import management hook
   const {
@@ -835,115 +440,35 @@ export const MapView: React.FC<MapViewProps> = ({
     setFrameLayerVisibility,
     showAllFrames,
     setShowAllFrames,
-    showFrameLayerPanel,
-    setShowFrameLayerPanel,
-    frameLayerRef,
     getFilteredNotes
   } = useMapLayers({
     notes,
     projectFrames: project.frames
   });
 
-  const closeMapChromeExcept = useCallback((keep?: MapChromeId) => {
-    if (keep !== 'settings') setShowSettingsPanel(false);
-    if (keep !== 'layer') setShowFrameLayerPanel(false);
-    if (keep !== 'search') setShowBorderPanel?.(false);
-    if (keep !== 'locate') setShowLocateMenu(false);
-    if (keep !== 'create') setShowCreateMenu(false);
-  }, [setShowBorderPanel, setShowFrameLayerPanel]);
-
-  useEffect(() => {
-    const dismiss = () => {
-      closeMapChromeExcept();
-      setShowImportMenu?.(false);
-    };
-    window.addEventListener(WORKSPACE_TRANSIENT_DISMISS_EVENT, dismiss);
-    return () => window.removeEventListener(WORKSPACE_TRANSIENT_DISMISS_EVENT, dismiss);
-  }, [closeMapChromeExcept, setShowImportMenu]);
-
-  const handleToggleSettings = useCallback(() => {
-    closeMapChromeExcept('settings');
-    setShowSettingsPanel((v) => !v);
-  }, [closeMapChromeExcept]);
-
-  const handleToggleLayerPanel = useCallback(() => {
-    closeMapChromeExcept('layer');
-    setShowFrameLayerPanel((v) => !v);
-  }, [closeMapChromeExcept, setShowFrameLayerPanel]);
-
-  const handleCloseLayerPanel = useCallback(() => {
-    setShowFrameLayerPanel(false);
-  }, [setShowFrameLayerPanel]);
-
-  const handleToggleBorderPanel = useCallback(() => {
-    closeMapChromeExcept('search');
-    setShowBorderPanel?.(!showBorderPanel);
-  }, [closeMapChromeExcept, setShowBorderPanel, showBorderPanel]);
-
-  const handleToggleLocateMenu = useCallback(() => {
-    closeMapChromeExcept('locate');
-    setShowLocateMenu((v) => !v);
-  }, [closeMapChromeExcept]);
-
-  const handleToggleCreateMenu = useCallback(() => {
-    closeMapChromeExcept('create');
-    setShowCreateMenu((v) => !v);
-  }, [closeMapChromeExcept]);
-
-  const handleCloseLocateAndCreateMenus = useCallback(() => {
-    setShowLocateMenu(false);
-    setShowCreateMenu(false);
-  }, []);
-
-  const mapToolbarKind: MapChromeId | null = showSettingsPanel
-    ? 'settings'
-    : showFrameLayerPanel
-      ? 'layer'
-      : showBorderPanel
-        ? 'search'
-        : showLocateMenu
-          ? 'locate'
-          : showCreateMenu
-            ? 'create'
-            : null;
-  // 窄屏的新建节点已由 MapControls 的扇形菜单承载，不应再同步打开底部 sheet。
-  const toolbarSlotKind = compactViewport && mapToolbarKind === 'create' ? null : mapToolbarKind;
   const mapNoteKind: 'preview' | 'editor' | null = isEditorOpen
     ? 'editor'
     : isUIVisible && selectedNoteId && selectedNoteRaw
       ? 'preview'
       : null;
-  const mapToolbarMenuTop = useChromeMenuTop(
-    mapToolbarKind != null || mapNoteKind != null,
-    mapToolbarRef,
-    8
-  );
+  const {
+    mapToolbarRef, settingsButtonRef, frameLayerRef, toolbarSlotKind, mapToolbarMenuTop,
+    showSettingsPanel, showFrameLayerPanel, showLocateMenu, showCreateMenu,
+    handleToggleSettings, handleToggleLayerPanel, handleToggleLocateMenu, handleToggleCreateMenu,
+    handleToggleBorderPanel, handleCloseLocateAndCreateMenus, handleCloseLayerPanel, handleCloseSettings,
+    closeMapChrome, closePanelsForPreview
+  } = useMapToolbar({
+    compactViewport, noteSlotOpen: mapNoteKind != null, showBorderPanel, setShowBorderPanel, setShowImportMenu
+  });
 
-  /** 打开详情预览时收起其它地图浮层，保证单一工作焦点。 */
-  const closePanelsForPreview = useCallback(() => {
-    closeMapChromeExcept();
-    setShowImportMenu?.(false);
-  }, [closeMapChromeExcept, setShowImportMenu]);
-
-  const graphLayerStandard = (project.graphLayerStandard ?? 'tag') as NoteLayerGroupStandard;
-  const mergedTagMapLayers = useMemo(
-    () => mergeNoteLayerState(notes, project.graphLayers ?? null, 'tag'),
-    [notes, project.graphLayers]
-  );
-  const mergedFrameMapLayers = useMemo(
-    () => mergeNoteLayerState(notes, project.graphFrameLayers ?? null, 'frame'),
-    [notes, project.graphFrameLayers]
-  );
-  const mergedEmojiMapLayers = useMemo(
-    () => mergeNoteLayerState(notes, project.graphEmojiLayers ?? emojiLayerStateFromLegacyTagState(project.graphLayers), 'emoji'),
-    [notes, project.graphEmojiLayers, project.graphLayers]
-  );
-  const mergedMapProjectLayers =
-    graphLayerStandard === 'frame'
-      ? mergedFrameMapLayers
-      : graphLayerStandard === 'emoji'
-        ? mergedEmojiMapLayers
-        : mergedTagMapLayers;
+  const updateLayerSettings = useCallback((patch: Partial<Project>) => {
+    if (project) void onUpdateProject?.({ ...project, ...patch });
+  }, [onUpdateProject, project]);
+  const {
+    standard: graphLayerStandard, layers: mergedMapProjectLayers,
+    changeLayers: handleMapGraphLayersChange,
+    changeStandard: handleMapLayerStandardChange
+  } = useProjectLayers(notes, project, updateLayerSettings);
 
   const mapCanvasNotes = useMemo(
     () =>
@@ -972,70 +497,6 @@ export const MapView: React.FC<MapViewProps> = ({
     return showMapMedia ? withIntro : withIntro.filter((note) => !noteIsMapMediaOnly(note));
   }, [introNote, mapRenderedNotes, showMapMedia]);
 
-  const placeUnlocatedNotes = useCallback(
-    (noteIds: string[], coords: Coordinates) => {
-      const ids = new Set(noteIds);
-      const targetNotes = notes.filter((note) => ids.has(note.id));
-      if (targetNotes.length === 0) {
-        return;
-      }
-      const nextNotes = transferNotesSpatially(notes, ids, { kind: 'map', coords });
-      if (onUpdateProject) {
-        void onUpdateProject({ ...project, notes: nextNotes });
-      } else {
-        targetNotes.forEach((note) => onUpdateNote(placeNoteOnMap(note, coords)));
-      }
-      setSelectedNoteId(targetNotes[0].id);
-      setSelectedNoteIds(new Set(targetNotes.map((note) => note.id)));
-      setPreSelectedNotes(null);
-    },
-    [notes, onUpdateNote, onUpdateProject, project]
-  );
-
-  /** 图钉移入待定位箱即清除地图位置；多选后拖动其中任意一个会一起转移。 */
-  const moveMapNotesToUnplaced = useCallback(
-    (noteIds: string[]) => {
-      const ids = new Set(noteIds);
-      const targetNotes = notes.filter((note) => ids.has(note.id));
-      if (targetNotes.length === 0) return;
-
-      const transferOrder = Date.now();
-      const nextNotes = transferNotesSpatially(notes, ids, { kind: 'unplaced' }).map((note) =>
-        ids.has(note.id) ? { ...note, unplacedOrder: transferOrder } : note
-      );
-      if (onUpdateProject) {
-        void onUpdateProject({ ...project, notes: nextNotes });
-      } else {
-        targetNotes.forEach((note) => onUpdateNote(moveNoteToMapUnplaced(note, transferOrder)));
-      }
-      setNoteCoordOverrides((current) => {
-        const next = { ...current };
-        targetNotes.forEach((note) => delete next[note.id]);
-        return next;
-      });
-      setSelectedNoteId(null);
-      setSelectedNoteIds(new Set());
-      setPreSelectedNotes(null);
-    },
-    [notes, onUpdateNote, onUpdateProject, project]
-  );
-
-  const deleteUnplacedMapNotes = useCallback(
-    (noteIds: string[]) => {
-      const ids = new Set(noteIds);
-      const targets = notes.filter((note) => ids.has(note.id));
-      if (!targets.length) return;
-      const wording = targets.length === 1 ? '永久删除这个待定位记录吗？' : `永久删除这 ${targets.length} 个待定位记录吗？`;
-      if (!window.confirm(wording)) return;
-      if (onUpdateProject) {
-        void onUpdateProject({ ...project, notes: notes.filter((note) => !ids.has(note.id)) });
-      } else {
-        targets.forEach((note) => onDeleteNote?.(note.id));
-      }
-    },
-    [notes, onDeleteNote, onUpdateProject, project]
-  );
-
   /** 详情卡优先用已解析像素的 note，避免再次卡在「加载中」 */
   const selectedNote = useMemo(() => {
     if (!selectedNoteId) return null;
@@ -1062,28 +523,6 @@ export const MapView: React.FC<MapViewProps> = ({
     sorted.forEach((n, i) => m.set(n.id, i));
     return m;
   }, [mapMarkerNotes]);
-
-  const handleMapGraphLayersChange = useCallback(
-    (next: GraphLayerState) => {
-      if (!onUpdateProject) return;
-      if (graphLayerStandard === 'frame') {
-        void onUpdateProject({ ...project, graphFrameLayers: next });
-      } else if (graphLayerStandard === 'emoji') {
-        void onUpdateProject({ ...project, graphEmojiLayers: next });
-      } else {
-        void onUpdateProject({ ...project, graphLayers: next });
-      }
-    },
-    [onUpdateProject, project, graphLayerStandard]
-  );
-
-  const handleMapLayerStandardChange = useCallback(
-    (standard: NoteLayerGroupStandard) => {
-      if (!onUpdateProject) return;
-      void onUpdateProject({ ...project, graphLayerStandard: standard });
-    },
-    [onUpdateProject, project]
-  );
 
   const handleMapBatchNotes = useCallback(
     async (nextNotes: Note[]) => {
@@ -1113,17 +552,11 @@ export const MapView: React.FC<MapViewProps> = ({
   const { handleMarkerClick, handleClusterClick } = useMapMarkerSelection({
     mapInstance,
     isUIVisible,
-    selectedNoteId,
-    selectedNoteIds,
-    preSelectedNotes,
+    selection,
     ignoreNextMarkerClickRef,
     isMarkerDraggingRef,
-    selectionTimerRef,
     closePanelsForPreview,
-    sortNotes,
-    setSelectedNoteId,
-    setSelectedNoteIds,
-    setPreSelectedNotes
+    sortNotes
   });
   const {
     handleMarkerDrag,
@@ -1135,183 +568,28 @@ export const MapView: React.FC<MapViewProps> = ({
     canModifyNote,
     denyEdit,
     onUpdateNote,
-    moveMapNotesToUnplaced,
-    draggedNoteIdsFor,
-    updateUnplacedSidebarDropTarget,
-    closeMapChromeExcept,
+    ...transferDrag,
+    closeMapChrome,
     onWorkspaceEditModeChange,
     isMarkerDraggingRef,
     ignoreNextMarkerClickRef,
-    lastMarkerDragPointerRef,
-    setNoteCoordOverrides,
-    setIsUnplacedSidebarDropTarget,
-    setUnplacedSidebarDropCount,
-    setPreSelectedNotes,
-    setSelectedNoteIds,
-    setSelectedNoteId
+    selectForDrag
   });
 
   // Map styling management hook
-  const {
-    mapStyle,
-    effectiveMapStyle,
-    localMapStyle,
-    setLocalMapStyle,
-    handleLocalMapStyleChange,
-    handleMapStyleChange,
-    tileLayerConfig
-  } = useMapStyling({
+  const { effectiveMapStyle, handleMapStyleChange, tileLayerConfig } = useMapStyling({
     mapStyleId,
     onMapStyleChange
   });
 
   const mapTileKeepBuffer = useMemo(() => getAdaptiveMapTileKeepBuffer(), []);
 
-  /**
-   * 地图点位唯一的离场路径：先让图钉完成一次 exit，再移除临时点或提交持久化删除。
-   * `deletingNoteIdsRef` 同时充当去重锁，避免取消、关闭面板、删除按钮重复启动动画。
-   */
-  const exitMapNote = useCallback(
-    async (noteId: string, persistDelete: boolean) => {
-      if (!noteId || deletingNoteIdsRef.current.has(noteId)) return;
-      deletingNoteIdsRef.current.add(noteId);
-      setDeletingNoteIds(new Set(deletingNoteIdsRef.current));
-      setSelectedNoteId((current) => (current === noteId ? null : current));
-      setSelectedNoteIds((current) => {
-        if (!current.has(noteId)) return current;
-        const next = new Set(current);
-        next.delete(noteId);
-        return next;
-      });
-      setHoveredNoteId((current) => (current === noteId ? null : current));
-      setPreSelectedNotes(null);
-
-      try {
-        await new Promise<void>((resolve) => window.setTimeout(resolve, MAP_NOTE_EXIT_MS));
-        setIntroNote((current) => (current?.id === noteId ? null : current));
-        if (persistDelete) await Promise.resolve(onDeleteNote?.(noteId));
-      } finally {
-        deletingNoteIdsRef.current.delete(noteId);
-        setDeletingNoteIds(new Set(deletingNoteIdsRef.current));
-      }
-    },
-    [onDeleteNote]
-  );
-
-  /**
-   * 地图新建统一入口：有实时定位则直接用（与长按同路径）；否则再在手势内请求 GPS。
-   * 拍照仅多一步 autoOpenCamera。
-   */
-  const createNoteAtCurrentLocation = useCallback(
-    async (opts?: { autoOpenCamera?: boolean }) => {
-      try {
-        // 已有 watch / 定位结果时直接建点，避免再冷启动 getCurrentPosition
-        //（Safari 上常在「定位成功」后仍报 POSITION_UNAVAILABLE）。
-        const locPromise = currentLocation
-          ? Promise.resolve(currentLocation)
-          : requestLocation({ requestOrientation: false });
-        setIsCreatingAtLocation(true);
-        setLocationError(null);
-        const loc = await locPromise;
-        if (!loc) return;
-        const map = mapInstanceRef.current;
-        if (map) {
-          map.flyTo([loc.lat, loc.lng], 16, { duration: 1.5 });
-        }
-        const newNote = stageNewMapNote({ lat: loc.lat, lng: loc.lng });
-        setEditorAutoOpenCamera(!!opts?.autoOpenCamera);
-        openNewNoteEditorAfterIntro(newNote);
-      } catch (error) {
-        console.error('Create note at current location failed:', error);
-        setEditorAutoOpenCamera(false);
-      } finally {
-        setIsCreatingAtLocation(false);
-      }
-    },
-    [
-      currentLocation,
-      requestLocation,
-      setLocationError,
-      stageNewMapNote,
-      openNewNoteEditorAfterIntro
-    ]
-  );
-
-  const handleCreateAtCurrentLocation = useCallback(() => {
-    void createNoteAtCurrentLocation();
-  }, [createNoteAtCurrentLocation]);
-
-  const createNoteFromClipboardText = useCallback(
-    (text: string) => {
-      const parsed = parseClipboardLocation(text);
-      if (!parsed) return false;
-      mapInstanceRef.current?.flyTo(
-        [parsed.coords.lat, parsed.coords.lng],
-        16,
-        { duration: 1.5 }
-      );
-      const importedText = [
-        parsed.title ? `# ${parsed.title}` : '',
-        parsed.body || ''
-      ].filter(Boolean).join('\n\n');
-      const newNote = stageNewMapNote(
-        parsed.coords,
-        importedText ? { text: importedText } : undefined
-      );
-      setEditorAutoOpenCamera(false);
-      openNewNoteEditorAfterIntro(newNote);
-      return true;
-    },
-    [openNewNoteEditorAfterIntro, stageNewMapNote]
-  );
-
-  const handleCreateFromClipboard = useCallback(async () => {
-    if (!navigator.clipboard?.readText) {
-      window.alert('当前浏览器不能直接读取剪贴板，请复制位置信息后在地图上按 Cmd/Ctrl + V。');
-      return;
-    }
-    try {
-      const text = await navigator.clipboard.readText();
-      if (!createNoteFromClipboardText(text)) {
-        window.alert('没有识别到明确位置。可粘贴经纬度、geo: 链接，或 Google、Apple、高德、百度、OpenStreetMap 的完整点位链接。');
-      }
-    } catch (error) {
-      console.warn('Read location from clipboard failed:', error);
-      window.alert('无法读取剪贴板，请允许剪贴板权限，或在地图上按 Cmd/Ctrl + V。');
-    }
-  }, [createNoteFromClipboardText]);
-
-  useEffect(() => {
-    const handlePaste = (event: ClipboardEvent) => {
-      const target = event.target;
-      if (
-        isEditorOpen ||
-        (target instanceof Element &&
-          !!target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]'))
-      ) return;
-      const text = event.clipboardData?.getData('text/plain') ?? '';
-      if (!createNoteFromClipboardText(text)) return;
-      event.preventDefault();
-      handleCloseLocateAndCreateMenus();
-    };
-    document.addEventListener('paste', handlePaste);
-    return () => document.removeEventListener('paste', handlePaste);
-  }, [createNoteFromClipboardText, handleCloseLocateAndCreateMenus, isEditorOpen]);
-
-  /** 与当前位置新建同一套流程，编辑器内自动打开 +拍照 overlay */
-  const handleImportFromCamera = useCallback(() => {
-    void createNoteAtCurrentLocation({ autoOpenCamera: true });
-  }, [createNoteAtCurrentLocation]);
-
-  const handleLongPress = stageLongPressNote;
-  const handleLongPressRelease = finishLongPressNote;
-
-  const handleLongPressCancel = useCallback(() => {
-    const cancelledNoteId = cancelLongPressNote();
-    if (cancelledNoteId) {
-      void exitMapNote(cancelledNoteId, false);
-    }
-  }, [cancelLongPressNote, exitMapNote]);
+  const {
+    editorAutoOpenCamera, isCreatingAtLocation, handleCreateAtCurrentLocation, handleCreateFromClipboard, handleImportFromCamera
+  } = useMapNoteCreation({
+    currentLocation, requestLocation, setLocationError, mapInstanceRef,
+    createMapNote, mapViewMountedRef, isEditorOpen, handleCloseLocateAndCreateMenus
+  });
 
   const handleImportFromPhotos = useCallback(() => {
     fileInputRef.current?.click();
@@ -1329,10 +607,10 @@ export const MapView: React.FC<MapViewProps> = ({
       } as Note;
       if (!canModifyNote(fullNote)) {
         denyEdit(fullNote);
-        return;
+        throw new Error('没有修改这条便签的权限');
       }
       await onUpdateNote(fullNote);
-      setIntroNote((current) => (current?.id === fullNote.id ? fullNote : current));
+      acceptSavedNote(fullNote, false);
     } else {
       // Mapping 新建记录永远先进入 Board 待定箱。NoteEditor 会重新组装保存值，
       // 因此在最终落库边界再次固定这个跨视图状态，避免草稿字段被遗漏。
@@ -1345,70 +623,9 @@ export const MapView: React.FC<MapViewProps> = ({
         isInitialPosition: directMapPlacement ? false : true
       } as Note;
       await onAddNote(fullNote);
-      // For new notes, update editingNote as well
-      setEditingNote(fullNote);
-      setIntroNote((current) => (current?.id === fullNote.id ? fullNote : current));
+      acceptSavedNote(fullNote, true);
     }
   };
-
-  const closeEditor = useCallback((reason: 'saved' | 'discarded' | 'deleted' = 'discarded') => {
-    setIsEditorOpen(false);
-    onToggleEditor(false);
-    if (!introNote) return;
-
-    if (reason === 'saved') {
-      // 保留 intro 占位针，等 notes 写入同 id 后再无缝交接（见下方 effect）。
-      // 若此处立刻 setIntroNote(null)，会在异步 onAddNote 落地前出现空窗闪烁。
-      return;
-    }
-    if (reason === 'discarded') void exitMapNote(introNote.id, false);
-  }, [exitMapNote, introNote, onToggleEditor]);
-
-  /** 编辑器关闭是一个终态，不回退成仍被选中的预览卡。 */
-  const closeEditorAndDismissNoteSlot = useCallback(
-    (reason: 'saved' | 'discarded' | 'deleted' = 'discarded') => {
-      closeEditor(reason);
-      setSelectedNoteId(null);
-      setSelectedNoteIds(new Set());
-      setPreSelectedNotes(null);
-      setHoveredNoteId(null);
-    },
-    [closeEditor]
-  );
-
-  /** 保存关闭后：正式图钉已进项目时卸下 intro，完成无缝交接 */
-  useEffect(() => {
-    if (!introNote?.id || isEditorOpen) return;
-    if (!notes.some((n) => n.id === introNote.id)) return;
-    setIntroNote(null);
-  }, [notes, introNote?.id, isEditorOpen]);
-
-  const closeMapNoteSlot = useCallback(() => {
-    if (isEditorOpen) {
-      if (mapNoteDirtyRef.current) setConfirmOutsideClose(true);
-      else closeEditorAndDismissNoteSlot('discarded');
-      return;
-    }
-    setSelectedNoteId(null);
-    setSelectedNoteIds(new Set());
-    setPreSelectedNotes(null);
-  }, [closeEditorAndDismissNoteSlot, isEditorOpen]);
-
-  const handleDeleteNoteWithExit = useCallback(
-    async (noteId: string) => {
-      if (!onDeleteNote || deletingNoteIdsRef.current.has(noteId)) return;
-      const note = notes.find((item) => item.id === noteId);
-      if (note && !canModifyNote(note)) {
-        denyEdit(note);
-        return;
-      }
-      setEditingNote(null);
-      setIsEditorOpen(false);
-      onToggleEditor(false);
-      await exitMapNote(noteId, true);
-    },
-    [canModifyNote, denyEdit, exitMapNote, notes, onDeleteNote, onToggleEditor]
-  );
 
   useEffect(() => {
     const handleSelectedNoteDeleteKey = (event: KeyboardEvent) => {
@@ -1449,14 +666,9 @@ export const MapView: React.FC<MapViewProps> = ({
       return;
     }
 
-    setPreSelectedNotes(null);
-    setSelectedNoteIds(new Set([noteId]));
-    setSelectedNoteId(noteId);
-    setEditingNote(note);
-    setIsEditorOpen(true);
-    onToggleEditor(true);
-    closeMapChromeExcept();
-  }, [canModifyNote, closeMapChromeExcept, denyEdit, isUIVisible, notes, onToggleEditor]);
+    openStoredNote(note);
+    closeMapChrome();
+  }, [canModifyNote, closeMapChrome, denyEdit, isUIVisible, notes, openStoredNote]);
 
   const handleOpenMediaFromPreview = useCallback((noteId: string, mediaIndex: number) => {
     editorMediaPreviewRequestKeyRef.current += 1;
@@ -1501,25 +713,6 @@ export const MapView: React.FC<MapViewProps> = ({
     ignoreNextMapClickRef.current = true;
   }, []);
 
-  const handleMapBoxSelectCommit = useCallback(
-    ({ ids, additive }: { ids: string[]; additive: boolean }) => {
-      const next = additive
-        ? (() => {
-            const n = new Set(selectedNoteIds);
-            ids.forEach((id) => n.add(id));
-            return n;
-          })()
-        : new Set(ids);
-
-      const primary =
-        next.size === 0 ? null : ids.length > 0 ? ids[ids.length - 1] : Array.from(next)[0];
-
-      setSelectedNoteIds(next);
-      setSelectedNoteId(primary);
-    },
-    [selectedNoteIds]
-  );
-
   const handleMapClickInternal = useCallback((e: L.LeafletMouseEvent) => {
     // 若点击的是展开的 label（或 label 组），不要清空选择，让 TextLabelsLayer 的 onSelectNote 处理
     const target = e.originalEvent?.target as HTMLElement;
@@ -1549,28 +742,16 @@ export const MapView: React.FC<MapViewProps> = ({
       }
       return;
     }
-    if (!isUIVisible) {
-      if (selectionTimerRef.current) {
-        clearTimeout(selectionTimerRef.current);
-        selectionTimerRef.current = null;
-      }
-      setSelectedNoteId(null);
-      setSelectedNoteIds(new Set());
-      setPreSelectedNotes(null);
-      setHoveredNoteId(null);
-    } else {
-      setPreSelectedNotes(null);
-      setSelectedNoteId(null);
-      setSelectedNoteIds(new Set());
-      setHoveredNoteId(null);
-    }
+    if (!isUIVisible) clearSelectionTimer();
+    clearMapSelection();
+    setHoveredNoteId(null);
     if (pendingPlaceNote) {
       setPendingPlaceNote(null);
     }
     if (onMapClick) {
       onMapClick();
     }
-  }, [pendingPlaceNote, onMapClick, isUIVisible]);
+  }, [pendingPlaceNote, onMapClick, isUIVisible, clearSelectionTimer, clearMapSelection]);
 
   const exportStandaloneMapTab = useCallback(async () => {
     if (!mapInstance) return;
@@ -1612,7 +793,25 @@ export const MapView: React.FC<MapViewProps> = ({
       onDragEnter={rootProps.onDragEnter}
       onDragOver={rootProps.onDragOver}
       onDragLeave={rootProps.onDragLeave}
-      onDrop={handleMapShellDrop}
+      onDragOverCapture={event => {
+        if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+      }}
+      onDrop={async event => {
+        const files = Array.from(event.dataTransfer.files);
+        if (!files.length || !files.every(file => /\.md$/i.test(file.name))) return handleMapShellDrop(event);
+        event.preventDefault();
+        event.stopPropagation();
+        const leaflet = mapInstance;
+        if (!leaflet) return;
+        const position = leaflet.mouseEventToLatLng(event.nativeEvent);
+        try {
+          for (const file of files) {
+            const note = desktopMarkdown(await file.text(), file.name, position);
+            await onAddNote(note);
+            leaflet.panTo(note.coords);
+          }
+        } catch (error) { console.error(error); window.alert('Markdown 便签导入失败，请检查项目是否可写'); }
+      }}
       onDragEnd={rootProps.onDragEnd}
     >
       <MapContainer 
@@ -1760,8 +959,8 @@ export const MapView: React.FC<MapViewProps> = ({
         <MapCenterHandler 
           center={initialMapPosition?.center || defaultCenter}
           zoom={initialMapPosition?.zoom ?? 16}
-          allowLateCenterUpdate={lateAutoCenter != null}
-          lateCenter={lateAutoCenter}
+          allowLateCenterUpdate={false}
+          lateCenter={null}
           lateZoom={16}
         />
         
@@ -1801,14 +1000,9 @@ export const MapView: React.FC<MapViewProps> = ({
               return;
             }
             closePanelsForPreview();
-            setSelectedNoteIds(new Set([noteId]));
-            setSelectedNoteId(noteId);
+            selectOnly(noteId);
           }}
-          onClearSelection={() => {
-            setPreSelectedNotes(null);
-            setSelectedNoteId(null);
-            setSelectedNoteIds(new Set());
-          }}
+          onClearSelection={clearMapSelection}
         />
 
         {/* User Location Indicator - visual only; must not block long-press / map gestures */}
@@ -1889,10 +1083,7 @@ export const MapView: React.FC<MapViewProps> = ({
           chromeSurfaceStyle={mapChromeContentSurface}
           chromeAppearance={mapChromeTone}
           onRetry={handleEnableLocation}
-          onClose={() => {
-            setLocationError(null);
-            setIsLocating(false);
-          }}
+          onClose={dismissLocationError}
         />
         
         <ClusterMarkerLayer
@@ -2023,7 +1214,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
               <ChromeToolbarSlot
                 kind={toolbarSlotKind}
-                onClose={() => closeMapChromeExcept()}
+                onClose={() => closeMapChrome()}
                 appearance={mapChromeTone}
                 top={mapToolbarMenuTop}
                 dismissIgnoreRefs={[mapToolbarRef]}
@@ -2042,7 +1233,7 @@ export const MapView: React.FC<MapViewProps> = ({
                         <SettingsPanel
                           shell={false}
                           isOpen={showSettingsPanel}
-                          onClose={() => setShowSettingsPanel(false)}
+                          onClose={handleCloseSettings}
                           anchorRef={settingsButtonRef}
                           settingsContextView="map"
                           themeColor={themeColor}
@@ -2242,10 +1433,7 @@ export const MapView: React.FC<MapViewProps> = ({
           compactViewport={compactViewport}
           contentSurfaceStyle={mapChromeContentSurface}
           menuTop={mapToolbarMenuTop}
-          saveDraftRef={mapNoteSaveRef}
-          hasUnsavedChangesRef={mapNoteDirtyRef}
-          onDiscard={() => closeEditorAndDismissNoteSlot('discarded')}
-          onSaveClose={() => closeEditorAndDismissNoteSlot('saved')}
+          editorControls={editorHost.editorProps}
           onSave={handleSaveNote}
           onDelete={handleDeleteNoteWithExit}
           editingNote={editingNote}
@@ -2269,27 +1457,9 @@ export const MapView: React.FC<MapViewProps> = ({
       ) : null}
 
       <SaveBeforeCloseDialog
-        open={confirmOutsideClose && isEditorOpen}
-        saving={savingOutsideClose}
+        {...editorHost.dialogProps}
         themeColor={themeColor}
         panelChromeStyle={mapChromeContentSurface}
-        onCancel={() => setConfirmOutsideClose(false)}
-        onDiscard={() => {
-          setConfirmOutsideClose(false);
-          closeEditorAndDismissNoteSlot('discarded');
-        }}
-        onSave={async () => {
-          const save = mapNoteSaveRef.current;
-          if (!save) return;
-          setSavingOutsideClose(true);
-          try {
-            const outcome = await save();
-            setConfirmOutsideClose(false);
-            closeEditorAndDismissNoteSlot(outcome);
-          } finally {
-            setSavingOutsideClose(false);
-          }
-        }}
       />
 
       <DeleteConfirmDialog

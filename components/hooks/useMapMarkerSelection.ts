@@ -1,4 +1,5 @@
-import { useCallback, useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { useCallback, useEffect, type MutableRefObject } from 'react';
+import type { useMapNoteSelection } from './useMapNoteSelection';
 import L, { type Map as LeafletMap } from 'leaflet';
 import type { Note } from '../../types';
 import { clusterFocusViewportPadding, resolveClusterFocusZoom } from '../../utils/map/clusterFocusZoom';
@@ -6,17 +7,11 @@ import { clusterFocusViewportPadding, resolveClusterFocusZoom } from '../../util
 type Options = {
   mapInstance: LeafletMap | null;
   isUIVisible: boolean;
-  selectedNoteId: string | null;
-  selectedNoteIds: Set<string>;
-  preSelectedNotes: Note[] | null;
+  selection: ReturnType<typeof useMapNoteSelection>;
   ignoreNextMarkerClickRef: MutableRefObject<boolean>;
   isMarkerDraggingRef: MutableRefObject<boolean>;
-  selectionTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>;
   closePanelsForPreview: () => void;
   sortNotes: (notes: Note[]) => Note[];
-  setSelectedNoteId: Dispatch<SetStateAction<string | null>>;
-  setSelectedNoteIds: Dispatch<SetStateAction<Set<string>>>;
-  setPreSelectedNotes: Dispatch<SetStateAction<Note[] | null>>;
 };
 
 function stopMarkerEvent(event?: L.LeafletMouseEvent) {
@@ -28,17 +23,14 @@ function stopMarkerEvent(event?: L.LeafletMouseEvent) {
 export function useMapMarkerSelection({
   mapInstance,
   isUIVisible,
-  selectedNoteId,
-  selectedNoteIds,
-  preSelectedNotes,
+  selection: {
+    selectedNoteId, selectedNoteIds, setSelectedNoteId, selectOnly, toggleSelection, clearSelection,
+    preSelectedNotes, setPreSelectedNotes, selectionTimerRef, clearSelectionTimer
+  },
   ignoreNextMarkerClickRef,
   isMarkerDraggingRef,
-  selectionTimerRef,
   closePanelsForPreview,
-  sortNotes,
-  setSelectedNoteId,
-  setSelectedNoteIds,
-  setPreSelectedNotes
+  sortNotes
 }: Options) {
   useEffect(() => {
     if (!mapInstance) return;
@@ -48,12 +40,6 @@ export function useMapMarkerSelection({
       mapInstance.off('zoomstart', clearTransientClusterList);
     };
   }, [mapInstance, setPreSelectedNotes]);
-
-  const clearSelectionTimer = useCallback(() => {
-    if (!selectionTimerRef.current) return;
-    clearTimeout(selectionTimerRef.current);
-    selectionTimerRef.current = null;
-  }, [selectionTimerRef]);
 
   const handleMarkerClick = useCallback(
     (note: Note, event?: L.LeafletMouseEvent) => {
@@ -90,22 +76,8 @@ export function useMapMarkerSelection({
 
       if (!additive) closePanelsForPreview();
       setPreSelectedNotes(null);
-      const nextSelectedIds = new Set(selectedNoteIds);
-      if (additive) {
-        if (nextSelectedIds.has(note.id)) nextSelectedIds.delete(note.id);
-        else nextSelectedIds.add(note.id);
-      } else {
-        nextSelectedIds.clear();
-        nextSelectedIds.add(note.id);
-      }
-      setSelectedNoteIds(nextSelectedIds);
-      setSelectedNoteId(
-        nextSelectedIds.size === 0
-          ? null
-          : nextSelectedIds.has(note.id)
-            ? note.id
-            : Array.from(nextSelectedIds)[0]
-      );
+      if (additive) toggleSelection(note.id);
+      else selectOnly(note.id);
     },
     [
       clearSelectionTimer,
@@ -119,7 +91,8 @@ export function useMapMarkerSelection({
       selectionTimerRef,
       setPreSelectedNotes,
       setSelectedNoteId,
-      setSelectedNoteIds
+      selectOnly,
+      toggleSelection
     ]
   );
 
@@ -151,8 +124,7 @@ export function useMapMarkerSelection({
       // 已到最大缩放仍重叠：只展示成员列表，不把聚合本身变成选中对象。
       const sortedClusterNotes = sortNotes(clusterNotes);
       if (!isUIVisible) clearSelectionTimer();
-      setSelectedNoteId(null);
-      setSelectedNoteIds(new Set());
+      clearSelection();
       setPreSelectedNotes(sortedClusterNotes);
     },
     [
@@ -160,8 +132,7 @@ export function useMapMarkerSelection({
       isUIVisible,
       mapInstance,
       setPreSelectedNotes,
-      setSelectedNoteId,
-      setSelectedNoteIds,
+      clearSelection,
       sortNotes
     ]
   );

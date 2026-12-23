@@ -3,7 +3,7 @@ import { Note, Project, ProjectKind } from '../../types';
 import {
   loadAllProjects,
   loadProjectSummaries,
-  saveProject,
+  saveUserProject,
   deleteProject as deleteProjectStorage,
   loadProject,
   cleanBrokenReferences,
@@ -141,7 +141,7 @@ export const useProjectState = (): UseProjectStateReturn => {
       storageVersion: 3
     };
 
-    await saveProject(newProject);
+    await saveUserProject(newProject);
 
     // Update state
     setProjects(prev => [...prev, newProject]);
@@ -184,7 +184,7 @@ export const useProjectState = (): UseProjectStateReturn => {
     // saveProject converts inline camera/photo data into IndexedDB media asset
     // ids. Keep that returned form in React state too; otherwise the UI holds
     // a pre-migration note while storage holds a different one.
-    const persistedProject = await saveProject(updatedProject);
+    const persistedProject = await saveUserProject(updatedProject);
     setActiveProject(persistedProject);
     setProjects(prev => prev.map(p => p.id === persistedProject.id ? persistedProject : p));
 
@@ -250,7 +250,7 @@ export const useProjectState = (): UseProjectStateReturn => {
       graphDefaultLayoutMode: project.graphDefaultLayoutMode
     };
 
-    await saveProject(duplicatedProject);
+    await saveUserProject(duplicatedProject);
 
     // Update state
     setProjects(prev => [...prev, duplicatedProject]);

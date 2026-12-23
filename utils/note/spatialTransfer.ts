@@ -13,7 +13,7 @@ export const UNPLACED_NOTE_COORDS: Readonly<Coordinates> = LEGACY_UNPLACED_MAP_C
 
 export type NoteSpatialTarget =
   | { kind: 'map'; coords: Coordinates }
-  | { kind: 'unplaced' };
+  | { kind: 'unplaced'; order?: number };
 
 /**
  * 在地图位置与待定位箱之间批量移动记录。以后 Board 接入时只需扩展目标类型，
@@ -29,6 +29,6 @@ export function transferNotesSpatially(
     if (!ids.has(note.id)) return note;
     return target.kind === 'map'
       ? placeNoteOnMap(note, target.coords)
-      : moveNoteToMapUnplaced(note);
+      : moveNoteToMapUnplaced(note, target.order);
   });
 }

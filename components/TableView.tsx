@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect } from 'react';
-import { Note, Project, Frame, type GraphLayerState } from '../types';
+import { Note, Project, Frame } from '../types';
 import {
   buildTableCsv,
   formatTableNoteYearRange,
@@ -7,10 +7,10 @@ import {
   sanitizeTableExportFilenamePart,
   triggerTableCsvDownload
 } from '../utils/table/tableExport';
-import { mergeNoteLayerState, type NoteLayerGroupStandard } from '../utils/layer/noteLayerState';
-import { emojiLayerStateFromLegacyTagState, groupDisplayLabel, noteBelongsToLayerGroupKey } from '../utils/layer/unifiedNoteLayer';
+import { useProjectLayers } from './layer/useProjectLayers';
+import { groupDisplayLabel, noteBelongsToLayerGroupKey } from '../utils/layer/unifiedNoteLayer';
 import { DeferredNoteEditor } from './note-editor/DeferredNoteEditor';
-import type { NoteDraftOutcome } from '../utils/note/draftLifecycle';
+import { useNoteEditorHost } from './hooks/useNoteEditorHost';
 import { ProjectNotesLayerPanel } from './layer/ProjectNotesLayerPanel';
 import { WorkspaceWindowLinkOverlay } from './ui/WorkspaceWindowLinkOverlay';
 import { DeleteConfirmDialog } from './ui/DeleteConfirmDialog';
@@ -26,7 +26,7 @@ interface TableViewProps {
   /** 写入 Graph Style 等到项目 */
   projectId?: string;
   onUpdateProject?: (projectOrId: Project | string, updates?: Partial<Project>) => void | Promise<void>;
-  onUpdateNote: (note: Note) => void;
+  onUpdateNote: (note: Note) => void | Promise<void>;
   onDeleteNote?: (noteId: string) => void | Promise<void>;
   onUpdateFrames?: (frames: Frame[]) => void;
   onSwitchToBoardView?: (coords?: { x: number; y: number }) => void;
@@ -96,10 +96,7 @@ export const TableView: React.FC<TableViewProps> = ({
   const [pendingDelete, setPendingDelete] = useState<PendingTableDelete | null>(null);
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
   const [editorNoteId, setEditorNoteId] = useState<string | null>(null);
-  const editorSaveDraftRef = useRef<(() => Promise<NoteDraftOutcome>) | null>(null);
-  const editorDirtyRef = useRef(false);
-  const [confirmOutsideClose, setConfirmOutsideClose] = useState(false);
-  const [savingOutsideClose, setSavingOutsideClose] = useState(false);
+  const editorHost = useNoteEditorHost(!!editorNoteId, editorNoteId ?? undefined, () => setEditorNoteId(null));
   const canvasViewportRef = useRef<HTMLDivElement>(null);
   const canvasStageRef = useRef<HTMLDivElement>(null);
   const listWindowRef = useRef<HTMLDivElement>(null);
@@ -443,47 +440,14 @@ export const TableView: React.FC<TableViewProps> = ({
     [project.notes]
   );
 
-  const tableGraphLayerStandard = (project.graphLayerStandard ?? 'tag') as NoteLayerGroupStandard;
-  const mergedTagTableLayers = useMemo(
-    () => mergeNoteLayerState(textNotes, project.graphLayers ?? null, 'tag'),
-    [textNotes, project.graphLayers]
-  );
-  const mergedFrameTableLayers = useMemo(
-    () => mergeNoteLayerState(textNotes, project.graphFrameLayers ?? null, 'frame'),
-    [textNotes, project.graphFrameLayers]
-  );
-  const mergedEmojiTableLayers = useMemo(
-    () => mergeNoteLayerState(textNotes, project.graphEmojiLayers ?? emojiLayerStateFromLegacyTagState(project.graphLayers), 'emoji'),
-    [textNotes, project.graphEmojiLayers, project.graphLayers]
-  );
-  const mergedTableLayers =
-    tableGraphLayerStandard === 'frame'
-      ? mergedFrameTableLayers
-      : tableGraphLayerStandard === 'emoji'
-        ? mergedEmojiTableLayers
-        : mergedTagTableLayers;
-
-  const handleTableGraphLayersChange = useCallback(
-    (next: GraphLayerState) => {
-      if (!onUpdateProject) return;
-      if (tableGraphLayerStandard === 'frame') {
-        void onUpdateProject(project, { graphFrameLayers: next });
-      } else if (tableGraphLayerStandard === 'emoji') {
-        void onUpdateProject(project, { graphEmojiLayers: next });
-      } else {
-        void onUpdateProject(project, { graphLayers: next });
-      }
-    },
-    [onUpdateProject, project, tableGraphLayerStandard]
-  );
-
-  const handleTableLayerStandardChange = useCallback(
-    (standard: NoteLayerGroupStandard) => {
-      if (!onUpdateProject) return;
-      void onUpdateProject(project, { graphLayerStandard: standard });
-    },
-    [onUpdateProject, project]
-  );
+  const updateLayerSettings = useCallback((patch: Partial<Project>) => {
+    void onUpdateProject?.(project, patch);
+  }, [onUpdateProject, project]);
+  const {
+    standard: tableGraphLayerStandard, layers: mergedTableLayers,
+    changeLayers: handleTableGraphLayersChange,
+    changeStandard: handleTableLayerStandardChange
+  } = useProjectLayers(textNotes, project, updateLayerSettings);
 
   const handleTableBatchNotes = useCallback(
     async (nextSubset: Note[]) => {
@@ -522,13 +486,8 @@ export const TableView: React.FC<TableViewProps> = ({
     const ts = new Date().toISOString().slice(0, 19).replace(/[:-]/g, '').replace('T', '_');
     const header = ['分组', '节点ID', '标题', '正文', '时间段', '标签'];
     const rows: (string | number | undefined | null)[][] = [header];
-    const std = (project.graphLayerStandard ?? 'tag') as NoteLayerGroupStandard;
-    const merged =
-      std === 'frame'
-        ? mergeNoteLayerState(textNotes, project.graphFrameLayers ?? null, 'frame')
-        : std === 'emoji'
-          ? mergeNoteLayerState(textNotes, project.graphEmojiLayers ?? emojiLayerStateFromLegacyTagState(project.graphLayers), 'emoji')
-          : mergeNoteLayerState(textNotes, project.graphLayers ?? null, 'tag');
+    const std = tableGraphLayerStandard;
+    const merged = mergedTableLayers;
     const fm = new Map((project.frames ?? []).map((f) => [String(f.id).trim(), f]));
     for (const key of merged.order) {
       const gl = groupDisplayLabel(String(key).trim(), std, fm);
@@ -545,20 +504,16 @@ export const TableView: React.FC<TableViewProps> = ({
       }
     }
     triggerTableCsvDownload(`${base}_节点表_${ts}.csv`, buildTableCsv(rows));
-  }, [textNotes, project.name, project.graphLayerStandard, project.graphLayers, project.graphEmojiLayers, project.graphFrameLayers, project.frames]);
+  }, [textNotes, project.name, tableGraphLayerStandard, mergedTableLayers, project.frames]);
 
   /** 与左上角设置、系统状态栏错开，避免分组标题紧贴视口顶 */
   const tableScrollTopPad =
     'max(5.5rem, calc(var(--app-safe-top, 0px) + 3.25rem))';
 
-  const activateTableNote = useCallback(
-    async (note: Note) => {
-      if (note.id === editorNoteId) return;
-      await editorSaveDraftRef.current?.();
-      setEditorNoteId(note.id);
-    },
-    [editorNoteId]
-  );
+  const activateTableNote = (note: Note) => {
+    if (note.id === editorNoteId) return;
+    return editorHost.switchRecord(() => setEditorNoteId(note.id));
+  };
 
   return (
     <div className={`workspace-canvas workspace-canvas--table relative h-full flex flex-col min-h-0 ${
@@ -676,21 +631,12 @@ export const TableView: React.FC<TableViewProps> = ({
         <DeferredNoteEditor
           initialNote={project.notes.find(n => n.id === editorNoteId)}
           isOpen={!!editorNoteId}
-          onClose={() => setEditorNoteId(null)}
-          onRequestOutsideClose={() => {
-            if (editorDirtyRef.current) setConfirmOutsideClose(true);
-            else setEditorNoteId(null);
-          }}
-          saveDraftRef={editorSaveDraftRef}
-          hasUnsavedChangesRef={editorDirtyRef}
+          {...editorHost.editorProps}
           onDelete={onDeleteNote}
-          onSave={(updatedNote) => {
-            if (editorNoteId) {
-              const existingNote = project.notes.find(n => n.id === editorNoteId);
-              if (existingNote) {
-                onUpdateNote({ ...existingNote, ...updatedNote });
-              }
-            }
+          onSave={patch => {
+            const stored = project.notes.find(note => note.id === editorNoteId);
+            if (!stored) throw new Error('便签已不存在');
+            return onUpdateNote({ ...stored, ...patch });
           }}
           onSwitchToBoardView={onSwitchToBoardView}
           onSwitchToMapView={onSwitchToMapView}
@@ -704,27 +650,9 @@ export const TableView: React.FC<TableViewProps> = ({
         </div>
 
       <SaveBeforeCloseDialog
-        open={confirmOutsideClose && !!editorNoteId}
-        saving={savingOutsideClose}
+        {...editorHost.dialogProps}
         themeColor={themeColor}
         panelChromeStyle={panelChromeStyle}
-        onCancel={() => setConfirmOutsideClose(false)}
-        onDiscard={() => {
-          setConfirmOutsideClose(false);
-          setEditorNoteId(null);
-        }}
-        onSave={async () => {
-          const save = editorSaveDraftRef.current;
-          if (!save) return;
-          setSavingOutsideClose(true);
-          try {
-            await save();
-            setConfirmOutsideClose(false);
-            setEditorNoteId(null);
-          } finally {
-            setSavingOutsideClose(false);
-          }
-        }}
       />
 
       </div>

@@ -1,3 +1,7 @@
+import { inspectModuleCache, persistModuleResource, resetManifest } from './moduleCache';
+import type { ConfirmDownload } from './downloadRequest';
+import { CutoutCancelled, ensureCutoutAssets, hasCutoutAssets } from './cutoutAssets';
+
 export type FeatureResourceId = 'map' | 'board' | 'table' | 'editor' | 'media' | 'cutout';
 export type FeatureResourceState = 'idle' | 'loading' | 'downloaded' | 'ready' | 'error';
 export type FeatureResourceStage = 'waiting' | 'downloading' | 'loading' | 'initializing' | 'processing' | 'ready' | 'error';
@@ -10,13 +14,6 @@ const listeners = new Set<() => void>();
 const pending = new Map<FeatureResourceId, Promise<unknown>>();
 const progressTimers = new Map<FeatureResourceId, ReturnType<typeof setInterval>>();
 const RESOURCE_INTENT_KEY = 'mapp-resource-download-intents-v1';
-const CUTOUT_MODEL_URL = '/models/BritishWerewolf/U-2-Netp/onnx/model.onnx';
-// 本地随构建发布的模型字节数；部分 iOS/PWA 响应不会暴露 Content-Length。
-const CUTOUT_MODEL_EXPECTED_BYTES = 4_574_861;
-
-type ViteManifestEntry = { file: string; imports?: string[]; dynamicImports?: string[] };
-type ViteManifest = Record<string, ViteManifestEntry>;
-
 function downloadIntents(): Set<FeatureResourceId> {
   try {
     const parsed = JSON.parse(localStorage.getItem(RESOURCE_INTENT_KEY) || '[]');
@@ -28,7 +25,7 @@ function setDownloadIntent(id: FeatureResourceId, active: boolean) {
   if (typeof localStorage === 'undefined') return;
   const intents = downloadIntents();
   if (active) intents.add(id); else intents.delete(id);
-  localStorage.setItem(RESOURCE_INTENT_KEY, JSON.stringify([...intents]));
+  try { localStorage.setItem(RESOURCE_INTENT_KEY, JSON.stringify([...intents])); } catch { /* Session only. */ }
 }
 
 function publish(id: FeatureResourceId, patch: Partial<FeatureResourceTask>) {
@@ -87,62 +84,21 @@ export const loadCameraResource = () => import('../../components/map/overlays/Ca
 export const loadMediaDetailResource = () => import('../../components/note-editor/MediaDetailWindow');
 export const loadMediaToolsResource = () => tracked('media', () => Promise.all([import('../../components/DrawingCanvas'), import('../../components/map/overlays/CameraCaptureDialog'), import('../../components/note-editor/MediaDetailWindow')]));
 
-export function loadCutoutResource(): Promise<void> {
-  const existing = pending.get('cutout') as Promise<void> | undefined;
-  if (existing) return existing;
-  setDownloadIntent('cutout', true);
-  publish('cutout', { state: 'loading', stage: 'downloading', progress: 0 });
-  const request = (async () => {
-    const response = await fetch(CUTOUT_MODEL_URL, { cache: 'force-cache' });
-    if (!response.ok) throw new Error('模型下载失败');
-    const declaredTotal = Number(response.headers.get('content-length')) || 0;
-    const total = declaredTotal || CUTOUT_MODEL_EXPECTED_BYTES;
-    let modelBytes: ArrayBuffer;
-    if (!response.body) {
-      modelBytes = await response.arrayBuffer();
-      publish('cutout', { progress: 99 });
-    } else {
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let loaded = 0;
-      while (true) {
-        const chunk = await reader.read();
-        if (chunk.done) break;
-        chunks.push(chunk.value);
-        loaded += chunk.value.byteLength;
-        publish('cutout', { progress: Math.min(99, Math.round((loaded / total) * 100)) });
-      }
-      const joined = new Uint8Array(loaded);
-      let offset = 0;
-      for (const chunk of chunks) {
-        joined.set(chunk, offset);
-        offset += chunk.byteLength;
-      }
-      modelBytes = joined.buffer;
-    }
-    // iPhone 的 Cache Storage 写入可能要等完整响应落盘。必须在流读取和进度
-    // 上报完成后再 await，不能让缓存阶段把下载 UI 长时间锁在 0%。
-    if ('caches' in window) {
-      const cache = await caches.open('ai-models');
-      await cache.put(
-        CUTOUT_MODEL_URL,
-        new Response(modelBytes.slice(0), {
-          headers: {
-            'content-type': response.headers.get('content-type') || 'application/octet-stream',
-            'content-length': String(modelBytes.byteLength)
-          }
-        })
-      );
-    }
-    publish('cutout', { state: 'downloaded', stage: 'waiting', progress: 100 });
-    setDownloadIntent('cutout', false);
-  })().catch((error) => {
-    pending.delete('cutout');
-    publish('cutout', { state: 'error', stage: 'error' });
+export async function prepareCutout(confirmDownload?: ConfirmDownload) {
+  try {
+    const files = await ensureCutoutAssets(progress => {
+      publish('cutout', { state: 'loading', stage: 'downloading', progress });
+    }, confirmDownload);
+    if (tasks.cutout.state !== 'ready') publish('cutout', { state: 'downloaded', stage: 'waiting', progress: 100 });
+    return files;
+  } catch (error) {
+    if (!(error instanceof CutoutCancelled)) publish('cutout', { state: 'error', stage: 'error' });
     throw error;
-  });
-  pending.set('cutout', request);
-  return request;
+  }
+}
+
+export async function loadCutoutResource() {
+  await prepareCutout();
 }
 
 export function reportCutoutRuntime(stage: 'initializing' | 'processing' | 'ready' | 'error', progress?: number) {
@@ -153,93 +109,20 @@ export function reportCutoutRuntime(stage: 'initializing' | 'processing' | 'read
   });
 }
 
-function manifestFile(manifest: ViteManifest, sourceSuffix: string): string | null {
-  const key = Object.keys(manifest).find((candidate) => candidate.endsWith(sourceSuffix));
-  return key ? manifest[key]?.file ?? null : null;
-}
-
-const moduleSources: Partial<Record<FeatureResourceId, string[]>> = {
-  map: ['components/MapView.tsx'],
-  board: ['components/BoardView.tsx'],
-  table: ['components/TableView.tsx'],
-  editor: ['components/NoteEditor.tsx'],
-  media: ['components/DrawingCanvas.tsx', 'components/map/overlays/CameraCaptureDialog.tsx', 'components/note-editor/MediaDetailWindow.tsx']
-};
-
-let manifestRequest: Promise<ViteManifest | null> | null = null;
-function currentManifest(): Promise<ViteManifest | null> {
-  manifestRequest ??= fetch('/.vite/manifest.json', { cache: 'no-cache' })
-    .then((response) => response.ok ? response.json() as Promise<ViteManifest> : null)
-    .catch(() => null);
-  return manifestRequest;
-}
-
-function collectManifestFiles(manifest: ViteManifest, key: string, files: Set<string>) {
-  const entry = manifest[key];
-  if (!entry || files.has(entry.file)) return;
-  files.add(entry.file);
-  for (const importedKey of entry.imports || []) collectManifestFiles(manifest, importedKey, files);
-}
-
-async function persistModuleResource(id: FeatureResourceId) {
-  const sources = moduleSources[id];
-  if (!sources || !('caches' in window)) return;
-  const manifest = await currentManifest();
-  if (!manifest) return;
-  const files = new Set<string>();
-  for (const source of sources) {
-    const key = Object.keys(manifest).find((candidate) => candidate.endsWith(source));
-    if (key) collectManifestFiles(manifest, key, files);
-  }
-  const cache = await caches.open('app-modules');
-  await Promise.all([...files].map(async (file) => {
-    const url = new URL(file, window.location.origin).href;
-    if (!(await cache.match(url))) await cache.add(url);
-  }));
-}
-
-async function cacheContains(cache: Cache, file: string | null): Promise<boolean> {
-  if (!file) return false;
-  return !!(await cache.match(new URL(file, window.location.origin).href));
-}
-
 /** 刷新后按当前构建的哈希清单恢复“已下载”；旧版本同名前缀不会被误判。 */
 async function hydratePersistedResourceState() {
+  if (typeof window !== 'undefined') {
+    try { if (downloadIntents().has('cutout')) setDownloadIntent('cutout', false); } catch { /* Storage unavailable. */ }
+    const found = await hasCutoutAssets();
+    if (found && tasks.cutout.state === 'idle') publish('cutout', { state: 'downloaded', stage: 'waiting', progress: 100 });
+    if (!found && tasks.cutout.state === 'downloaded') publish('cutout', { state: 'idle', stage: 'waiting', progress: 0 });
+  }
   if (typeof window === 'undefined' || !('caches' in window)) return;
   try {
-    const manifest = await currentManifest();
-    if (!manifest) return;
-    const moduleCache = await caches.open('app-modules');
-    const sourceById: Record<'map' | 'board' | 'table' | 'editor', string> = {
-      map: 'components/MapView.tsx',
-      board: 'components/BoardView.tsx',
-      table: 'components/TableView.tsx',
-      editor: 'components/NoteEditor.tsx'
-    };
-    await Promise.all(Object.entries(sourceById).map(async ([rawId, source]) => {
-      const id = rawId as keyof typeof sourceById;
-      if (tasks[id].state !== 'idle') return;
-      if (await cacheContains(moduleCache, manifestFile(manifest, source))) {
-        publish(id, { state: 'downloaded', stage: 'waiting', progress: 100 });
-      }
-    }));
-
-    if (tasks.media.state === 'idle') {
-      const mediaFiles = [
-        manifestFile(manifest, 'components/DrawingCanvas.tsx'),
-        manifestFile(manifest, 'components/map/overlays/CameraCaptureDialog.tsx'),
-        manifestFile(manifest, 'components/note-editor/MediaDetailWindow.tsx')
-      ];
-      const mediaReady = mediaFiles.every(Boolean) && (await Promise.all(mediaFiles.map((file) => cacheContains(moduleCache, file)))).every(Boolean);
-      if (mediaReady) publish('media', { state: 'downloaded', stage: 'waiting', progress: 100 });
-    }
-
-    if (tasks.cutout.state === 'idle') {
-      const modelCache = await caches.open('ai-models');
-      if (await cacheContains(modelCache, CUTOUT_MODEL_URL)) {
-        publish('cutout', { state: 'downloaded', stage: 'waiting', progress: 100 });
-      }
-    }
+    await inspectModuleCache((id, found) => {
+      if (found && tasks[id].state === 'idle') publish(id, { state: 'downloaded', stage: 'waiting', progress: 100 });
+      if (!found && tasks[id].state === 'downloaded') publish(id, { state: 'idle', stage: 'waiting', progress: 0 });
+    });
 
     // 页面或浏览器在下载中被关闭时，下次启动自动恢复未完成的用户请求。
     const resumeLoaders: Record<FeatureResourceId, () => Promise<unknown>> = {
@@ -251,6 +134,7 @@ async function hydratePersistedResourceState() {
       cutout: loadCutoutResource
     };
     for (const id of downloadIntents()) {
+      if (id === 'cutout') continue;
       if (tasks[id].state === 'downloaded' || tasks[id].state === 'ready') {
         setDownloadIntent(id, false);
         continue;
@@ -267,7 +151,7 @@ export function subscribeFeatureResources(listener: () => void): () => void { li
 
 /** Re-check actual Cache Storage whenever the resource window is opened or restored. */
 export async function refreshFeatureResourceState() {
-  manifestRequest = null;
+  resetManifest();
   await hydratePersistedResourceState();
 }
 

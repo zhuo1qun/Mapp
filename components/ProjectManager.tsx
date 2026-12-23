@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Project } from '../types';
 import { Plus, MoreHorizontal, Trash2, Map as MapIcon, Download, LayoutGrid, X, Home, Cloud, Edit2, Check, Upload, Palette, Sparkles, ZoomIn, PackageCheck } from 'lucide-react';
 import { generateId, formatDate } from '../utils';
-import { estimateProjectStorageUsage, loadProject, saveProject, loadAllProjects } from '../utils/persistence/storage';
+import { estimateProjectStorageUsage, loadProject, saveUserProject, loadAllProjects } from '../utils/persistence/storage';
 import { getLastSyncTime, type SyncStatus } from '../utils/persistence/sync';
 import { isSupabaseEnabled } from '../utils/supabaseEnv';
 import {
@@ -343,14 +343,14 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
     project: pointImportTarget,
     onUpdateProject: async (project) => {
       if (onUpdateProject && activeProject?.id === project.id) await onUpdateProject(project);
-      else await saveProject(project);
+      else await saveUserProject(project);
     }
   });
   const { handleCsvImport: handlePointCsvImport } = useCsvImport({
     project: pointImportTarget,
     onUpdateProject: async (project) => {
       if (onUpdateProject && activeProject?.id === project.id) await onUpdateProject(project);
-      else await saveProject(project);
+      else await saveUserProject(project);
     }
   });
 
@@ -743,7 +743,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
         });
 
         // Save project using new storage system (this will handle image separation)
-        await saveProject(mergedImport.project);
+        await saveUserProject(mergedImport.project);
 
         // Reload the project to get the version with image IDs (not Base64)
         const savedProject = await loadProject(mergedImport.project.id, false);
@@ -774,7 +774,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
         // Save project using new storage system (this will handle image separation)
         // This will convert Base64 images to image IDs
         try {
-          await saveProject(projectToCreate);
+          await saveUserProject(projectToCreate);
           console.log('Project saved successfully');
         } catch (error) {
           console.error('Error saving project:', error);

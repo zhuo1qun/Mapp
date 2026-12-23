@@ -1,5 +1,6 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { Note } from '../../types';
+import type { NoteSelection } from './useNoteSelection';
 
 const CLICK_DEFER_MS = 300;
 
@@ -8,8 +9,7 @@ export interface UseBoardNoteInteractionArgs {
   isZoomingRef: React.MutableRefObject<boolean>;
   isShiftPressed: boolean;
   notes: Note[];
-  setSelectedNoteId: (id: string | null) => void;
-  setSelectedNoteIds: React.Dispatch<React.SetStateAction<Set<string>>>;
+  selection: Pick<NoteSelection, 'selectOnly' | 'toggleSelection' | 'replaceSelection'>;
   setSelectedFrameId: (id: string | null) => void;
   onOpenNoteEditor: (note: Note) => void;
 }
@@ -23,14 +23,11 @@ export function useBoardNoteInteraction({
   isZoomingRef,
   isShiftPressed,
   notes,
-  setSelectedNoteId,
-  setSelectedNoteIds,
+  selection: { selectOnly, toggleSelection, replaceSelection },
   setSelectedFrameId,
   onOpenNoteEditor
 }: UseBoardNoteInteractionArgs) {
   const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastClickNoteIdRef = useRef<string | null>(null);
-  const lastClickTimeRef = useRef(0);
 
   const clearDeferredClick = useCallback(() => {
     if (clickTimerRef.current) {
@@ -39,32 +36,15 @@ export function useBoardNoteInteraction({
     }
   }, []);
 
+  useEffect(() => clearDeferredClick, [clearDeferredClick]);
+
   const applyEditModeSelection = useCallback(
     (noteId: string, shift: boolean) => {
-      if (shift) {
-        setSelectedNoteIds((prev) => {
-          const next = new Set(prev);
-          if (next.has(noteId)) {
-            next.delete(noteId);
-            if (next.size === 0) setSelectedNoteId(null);
-            else setSelectedNoteId(Array.from(next)[0]);
-          } else {
-            next.add(noteId);
-            setSelectedNoteId(noteId);
-          }
-          return next;
-        });
-      } else {
-        setSelectedNoteId(noteId);
-        setSelectedNoteIds(new Set([noteId]));
-        setSelectedFrameId(null);
-      }
+      if (shift) return toggleSelection(noteId);
+      selectOnly(noteId);
+      setSelectedFrameId(null);
     },
-    [
-      setSelectedNoteId,
-      setSelectedNoteIds,
-      setSelectedFrameId
-    ]
+    [selectOnly, toggleSelection, setSelectedFrameId]
   );
 
   const handleNoteClick = useCallback(
@@ -88,47 +68,32 @@ export function useBoardNoteInteraction({
         const groupMemberIds = new Set(
           notes.filter((n) => n.noteGroupId === latestNote.noteGroupId).map((n) => n.id)
         );
-        setSelectedNoteIds(groupMemberIds);
-        setSelectedNoteId(note.id);
+        replaceSelection(groupMemberIds, note.id);
         return;
       }
 
       if (!workspaceEditMode) {
         if (isShiftPressed || e.shiftKey) {
-          setSelectedNoteIds((prev) => {
-            const next = new Set(prev);
-            if (next.has(note.id)) {
-              next.delete(note.id);
-              if (next.size === 0) setSelectedNoteId(null);
-              else setSelectedNoteId(Array.from(next)[0]);
-            } else {
-              next.add(note.id);
-              setSelectedNoteId(note.id);
-            }
-            return next;
-          });
+          toggleSelection(note.id);
           return;
         }
         onOpenNoteEditor(latestNote);
         return;
       }
 
-      const now = Date.now();
       const shift = isShiftPressed || e.shiftKey;
       clearDeferredClick();
       clickTimerRef.current = setTimeout(() => {
         applyEditModeSelection(note.id, shift);
       }, CLICK_DEFER_MS);
-      lastClickNoteIdRef.current = note.id;
-      lastClickTimeRef.current = now;
     },
     [
       isZoomingRef,
       notes,
       isShiftPressed,
       workspaceEditMode,
-      setSelectedNoteIds,
-      setSelectedNoteId,
+      replaceSelection,
+      toggleSelection,
       onOpenNoteEditor,
       clearDeferredClick,
       applyEditModeSelection

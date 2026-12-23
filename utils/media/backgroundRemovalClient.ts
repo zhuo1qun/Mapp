@@ -1,3 +1,4 @@
+import type { CutoutAssets } from '../resources/cutoutAssets';
 import { reportCutoutRuntime } from '../resources/featureResources';
 
 export type BackgroundRemovalProgress = {
@@ -23,6 +24,7 @@ type PendingRequest = {
   onProgress?: (progress: BackgroundRemovalProgress) => void;
   image: ArrayBuffer;
   mimeType: string;
+  files: CutoutAssets;
   retries: number;
 };
 
@@ -43,7 +45,7 @@ function terminateIdleWorker(target: Worker | null) {
 function postWorkerRequest(target: Worker, id: number, request: PendingRequest) {
   const image = request.image.slice(0);
   target.postMessage(
-    { type: 'remove', id, image, mimeType: request.mimeType },
+    { type: 'remove', id, image, files: request.files, mimeType: request.mimeType },
     [image]
   );
 }
@@ -200,6 +202,7 @@ async function normalizeImageSource(source: string) {
 
 export async function removeImageBackground(
   source: string,
+  files: CutoutAssets,
   onProgress?: (progress: BackgroundRemovalProgress) => void
 ) {
   const blob = await normalizeImageSource(source);
@@ -212,6 +215,7 @@ export async function removeImageBackground(
       onProgress,
       image,
       mimeType: blob.type || 'image/png',
+      files,
       retries: 0
     };
     pending.set(id, request);

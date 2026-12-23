@@ -11,7 +11,7 @@ type Options = {
   moveMapNotesToUnplaced: (noteIds: string[]) => void;
   draggedNoteIdsFor: (note: Note) => string[];
   updateUnplacedSidebarDropTarget: (note: Note, pointer?: Partial<PointerPosition>) => boolean;
-  closeMapChromeExcept: () => void;
+  closeMapChrome: () => void;
   onWorkspaceEditModeChange: (edit: boolean) => void;
   isMarkerDraggingRef: MutableRefObject<boolean>;
   ignoreNextMarkerClickRef: MutableRefObject<boolean>;
@@ -19,9 +19,7 @@ type Options = {
   setNoteCoordOverrides: Dispatch<SetStateAction<Record<string, Coordinates>>>;
   setIsUnplacedSidebarDropTarget: Dispatch<SetStateAction<boolean>>;
   setUnplacedSidebarDropCount: Dispatch<SetStateAction<number>>;
-  setPreSelectedNotes: Dispatch<SetStateAction<Note[] | null>>;
-  setSelectedNoteIds: Dispatch<SetStateAction<Set<string>>>;
-  setSelectedNoteId: Dispatch<SetStateAction<string | null>>;
+  selectForDrag: (id: string) => void;
 };
 
 /** Owns only marker drag lifecycle; selection and clustering remain separate. */
@@ -32,7 +30,7 @@ export function useMapMarkerDrag({
   moveMapNotesToUnplaced,
   draggedNoteIdsFor,
   updateUnplacedSidebarDropTarget,
-  closeMapChromeExcept,
+  closeMapChrome,
   onWorkspaceEditModeChange,
   isMarkerDraggingRef,
   ignoreNextMarkerClickRef,
@@ -40,9 +38,7 @@ export function useMapMarkerDrag({
   setNoteCoordOverrides,
   setIsUnplacedSidebarDropTarget,
   setUnplacedSidebarDropCount,
-  setPreSelectedNotes,
-  setSelectedNoteIds,
-  setSelectedNoteId
+  selectForDrag
 }: Options) {
   const setCoordinateOverride = useCallback(
     (note: Note, latLng: L.LatLng) => {
@@ -137,22 +133,18 @@ export function useMapMarkerDrag({
       }
       isMarkerDraggingRef.current = true;
       lastMarkerDragPointerRef.current = null;
-      setPreSelectedNotes(null);
-      setSelectedNoteIds((current) => (current.has(note.id) ? current : new Set([note.id])));
-      setSelectedNoteId(note.id);
-      closeMapChromeExcept();
+      selectForDrag(note.id);
+      closeMapChrome();
       onWorkspaceEditModeChange(true);
     },
     [
       canModifyNote,
-      closeMapChromeExcept,
+      closeMapChrome,
       denyEdit,
       isMarkerDraggingRef,
       lastMarkerDragPointerRef,
       onWorkspaceEditModeChange,
-      setPreSelectedNotes,
-      setSelectedNoteId,
-      setSelectedNoteIds
+      selectForDrag
     ]
   );
 

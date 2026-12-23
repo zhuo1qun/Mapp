@@ -1,20 +1,25 @@
+import { fetchImageBlob, measureImage, rotateImageLeft } from '../../utils/media/imageOperations';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Note, NoteMediaItem, NormPoint } from '../../types';
 import { fileToBase64 } from '../../utils';
-import { loadImage, loadSketch, saveImage, saveSketch } from '../../utils/persistence/storage';
-import { blobToDataUrl, isMediaRefId } from '../../utils/persistence/imageAssetStore';
-import { isDisplayableImageSrc, isMediaItemCropActive, noteNeedsMediaResolve } from '../../utils/persistence/mediaDisplay';
 import {
-  ensureNoteMediaSynced,
+  ensureAssetIdForKind, loadAssetOriginal, persistDraftMedia, resolveEditorMedia
+} from '../../utils/persistence/editorMedia';
+import { blobToDataUrl, isMediaRefId } from '../../utils/persistence/imageAssetStore';
+import { isDisplayableImageSrc, isMediaItemCropActive } from '../../utils/persistence/mediaDisplay';
+import {
   generateNoteMediaItemId,
-  syncNoteLegacyFromMedia
+  initialEditorMedia
 } from '../../utils/persistence/noteMediaSync';
 import { createLassoSticker } from '../../utils/media/createLassoSticker';
 import { createAutoBackgroundRemovalSticker, type AutoMaskProgress } from '../../utils/media/autoBackgroundRemoval';
 import { extractDroppedImageFiles } from '../../utils/media/dataTransferImages';
 import { resolveVariantDisplayUrl } from '../../utils/media/imageMaskRender';
 
+import type { ConfirmDownload } from '../../utils/resources/downloadRequest';
+
 interface UseMediaHandlerArgs {
+  confirmDownload: ConfirmDownload;
   initialNote?: Partial<Note>;
   isOpen: boolean;
   text: string;
@@ -24,32 +29,8 @@ interface UseMediaHandlerArgs {
   insertTextAtSelection?: (text: string) => void;
 }
 
-async function ensureAssetIdForKind(
-  displaySrc: string,
-  kind: 'image' | 'sketch',
-  existingAssetId?: string
-): Promise<string> {
-  if (existingAssetId && isMediaRefId(existingAssetId)) return existingAssetId;
-  if (isMediaRefId(displaySrc)) return displaySrc;
-  if (displaySrc.startsWith('data:image/')) {
-    return kind === 'sketch' ? saveSketch(displaySrc) : saveImage(displaySrc);
-  }
-  throw new Error('Cannot resolve asset id');
-}
-
-async function loadAssetOriginal(assetId: string, kind: 'image' | 'sketch'): Promise<string | null> {
-  if (kind === 'sketch') {
-    return (await loadSketch(assetId)) || (await loadImage(assetId));
-  }
-  return (await loadImage(assetId)) || (await loadSketch(assetId));
-}
-
-function buildInitialMedia(note?: Partial<Note>): NoteMediaItem[] {
-  if (!note) return [];
-  return ensureNoteMediaSynced(note as Note).media || [];
-}
-
 export function useMediaHandler({
+  confirmDownload,
   initialNote,
   isOpen,
   text,
@@ -57,9 +38,9 @@ export function useMediaHandler({
   textareaRef,
   insertTextAtSelection
 }: UseMediaHandlerArgs) {
-  const [mediaItems, setMediaItems] = useState<NoteMediaItem[]>(() => buildInitialMedia(initialNote));
+  const [mediaItems, setMediaItems] = useState<NoteMediaItem[]>(() => initialEditorMedia(initialNote).items);
   const [displaySrcs, setDisplaySrcs] = useState<string[]>(() =>
-    buildInitialMedia(initialNote).map((item) => item.source?.kind === 'remote' ? item.source.url : '')
+    mediaItems.map((item) => item.source?.kind === 'remote' ? item.source.url : '')
   );
   const [isProcessingImages, setIsProcessingImages] = useState(false);
   const [isResolvingMedia, setIsResolvingMedia] = useState(false);
@@ -193,6 +174,7 @@ export function useMediaHandler({
 
   useEffect(() => {
     if (!isOpen) {
+      loadGenRef.current++;
       prevIsOpenRef.current = false;
       setIsResolvingMedia(false);
       return;
@@ -207,26 +189,14 @@ export function useMediaHandler({
 
     if (!(openedNow || noteChanged || mediaChanged)) return;
 
+    const gen = ++loadGenRef.current;
     if (openedNow || noteChanged) {
       setPreviewImage(null);
       setPreviewImageIndex(0);
     }
 
-    const probe = ensureNoteMediaSynced({
-      ...(initialNote as Note),
-      images: initialNote?.images || [],
-      imageRefs: initialNote?.imageRefs,
-      sketch: initialNote?.sketch,
-      media: initialNote?.media
-    });
-    const items = probe.media || [];
+    const { items, needsResolve } = initialEditorMedia(initialNote);
     setMediaItems(items);
-
-    if (!noteNeedsMediaResolve(probe) && items.every((_, i) => false)) {
-      // fall through to resolve when assets are ids
-    }
-
-    const needsResolve = noteNeedsMediaResolve(probe) || items.some((m) => isMediaRefId(m.assetId));
     setDisplaySrcs(items.map((m) => m.source?.kind === 'remote' ? m.source.url : ''));
     if (!needsResolve) {
       setIsResolvingMedia(false);
@@ -234,33 +204,9 @@ export function useMediaHandler({
     }
 
     setIsResolvingMedia(true);
-    const gen = ++loadGenRef.current;
     void (async () => {
       try {
-        const { resolveNoteImageRefUrl } = await import('../../utils/media/imageMaskRender');
-        if (loadGenRef.current !== gen) return;
-        const srcs = await Promise.all(
-          items.map(async (m) => {
-            if (m.source?.kind === 'remote') return m.source.url;
-            if (!isMediaRefId(m.assetId)) return '';
-            try {
-              const url = await resolveNoteImageRefUrl({
-                assetId: m.assetId,
-                variantId: m.variantId,
-                variantEnabled: m.variantEnabled
-              });
-              if (url && isDisplayableImageSrc(url)) return url;
-              if (m.kind === 'sketch') {
-                const sk = await loadSketch(m.assetId);
-                return sk && isDisplayableImageSrc(sk) ? sk : '';
-              }
-              const img = await loadImage(m.assetId);
-              return img && isDisplayableImageSrc(img) ? img : '';
-            } catch {
-              return '';
-            }
-          })
-        );
+        const srcs = await resolveEditorMedia(items);
         if (loadGenRef.current !== gen) return;
         setMediaItems(items);
         setDisplaySrcs(srcs);
@@ -287,10 +233,11 @@ export function useMediaHandler({
     });
   }, []);
 
-  const replaceMediaWithLocalBlob = useCallback(async (index: number, blob: Blob) => {
+  const replaceMediaWithLocalBlob = useCallback(async (index: number, blob: Blob, signal?: AbortSignal) => {
     if (!blob.type.startsWith('image/')) throw new Error('所选内容不是图片');
     const dataUrl = await blobToDataUrl(blob);
-    const assetId = await saveImage(dataUrl);
+    const assetId = await ensureAssetIdForKind(dataUrl, 'image');
+    signal?.throwIfAborted();
     setMediaItems((prev) => prev.map((entry, i) => i === index ? {
       ...entry,
       assetId,
@@ -304,18 +251,16 @@ export function useMediaHandler({
   }, [previewImageIndex]);
 
   /** 将远程图片自动保存为本地资产；跨域禁止读取像素时返回 null。 */
-  const materializeRemoteAt = useCallback(async (index: number) => {
+  const materializeRemoteAt = useCallback(async (index: number, signal?: AbortSignal) => {
     const item = mediaItems[index];
     const remoteUrl = item?.source?.kind === 'remote' ? item.source.url : null;
     if (!remoteUrl) return null;
     setIsProcessingImages(true);
     try {
-      const response = await fetch(remoteUrl, { mode: 'cors', credentials: 'omit' });
-      if (!response.ok) throw new Error(`Image download failed: ${response.status}`);
-      const blob = await response.blob();
-      if (!blob.type.startsWith('image/')) throw new Error('Remote resource is not an image');
-      return await replaceMediaWithLocalBlob(index, blob);
+      const blob = await fetchImageBlob(remoteUrl, signal);
+      return await replaceMediaWithLocalBlob(index, blob, signal);
     } catch (error) {
+      signal?.throwIfAborted();
       console.warn('Failed to save remote image locally', error);
       setMediaItems((prev) => prev.map((entry, i) => i === index && entry.source?.kind === 'remote' ? {
         ...entry,
@@ -327,13 +272,13 @@ export function useMediaHandler({
     }
   }, [mediaItems, replaceMediaWithLocalBlob]);
 
-  const rotateMediaCounterClockwise = useCallback(async (index: number) => {
+  const rotateMediaCounterClockwise = useCallback(async (index: number, signal?: AbortSignal) => {
     const item = mediaItems[index];
     if (!item) throw new Error('Media missing');
 
     let source = displaySrcs[index] || '';
     if (item.source?.kind === 'remote') {
-      const local = await materializeRemoteAt(index);
+      const local = await materializeRemoteAt(index, signal);
       if (!local) throw new Error('REMOTE_IMAGE_ACCESS_BLOCKED');
       source = local.dataUrl;
     } else if (isMediaRefId(item.assetId)) {
@@ -341,24 +286,10 @@ export function useMediaHandler({
     }
     if (!source) throw new Error('Image source missing');
 
-    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const next = new Image();
-      next.onload = () => resolve(next);
-      next.onerror = () => reject(new Error('Image decode failed'));
-      next.src = source;
-    });
-    const sourceWidth = image.naturalWidth || image.width;
-    const sourceHeight = image.naturalHeight || image.height;
-    const canvas = document.createElement('canvas');
-    canvas.width = sourceHeight;
-    canvas.height = sourceWidth;
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('Canvas unavailable');
-    context.translate(0, sourceWidth);
-    context.rotate(-Math.PI / 2);
-    context.drawImage(image, 0, 0, sourceWidth, sourceHeight);
-    const dataUrl = canvas.toDataURL('image/png');
-    const assetId = await saveImage(dataUrl);
+    const { dataUrl, width, height } = await rotateImageLeft(source);
+    signal?.throwIfAborted();
+    const assetId = await ensureAssetIdForKind(dataUrl, 'image');
+    signal?.throwIfAborted();
 
     setMediaItems((prev) => prev.map((entry, i) => i === index ? {
       ...entry,
@@ -371,7 +302,7 @@ export function useMediaHandler({
     setDisplaySrcs((prev) => prev.map((src, i) => i === index ? dataUrl : src));
     setPreviewImageIndex(index);
     setPreviewImage(dataUrl);
-    return { width: canvas.width, height: canvas.height };
+    return { width, height };
   }, [displaySrcs, materializeRemoteAt, mediaItems]);
 
   const removeMediaAt = useCallback((index: number) => {
@@ -430,59 +361,45 @@ export function useMediaHandler({
     if (idx >= 0) removeMediaAt(idx);
   }, [mediaItems, removeMediaAt]);
 
+  const applyVariant = useCallback(async (
+    index: number, assetId: string, variantId: string, fallback: string, forceRerender: boolean, signal?: AbortSignal
+  ) => {
+    signal?.throwIfAborted();
+    const url = await resolveVariantDisplayUrl(variantId, { rasterizeIfMissing: true, forceRerender }) || fallback;
+    signal?.throwIfAborted();
+    setMediaItems(prev => prev.map((entry, i) => i === index ? {
+      ...entry, assetId, source: { kind: 'local' as const }, variantId, variantEnabled: true
+    } : entry));
+    if (!url) return null;
+    setDisplaySrcs(prev => prev.map((src, i) => i === index ? url : src));
+    setPreviewImageIndex(index);
+    setPreviewImage(url);
+    return measureImage(url);
+  }, []);
+
   const applyLassoSticker = useCallback(
-    async (index: number, rawPoints: NormPoint[]): Promise<{ width: number; height: number } | null> => {
+    async (index: number, rawPoints: NormPoint[], signal?: AbortSignal): Promise<{ width: number; height: number } | null> => {
       const item = mediaItems[index];
       if (!item) throw new Error('Media missing');
       const displaySrc = displaySrcs[index] || '';
       const assetId = await ensureAssetIdForKind(displaySrc, item.kind, item.assetId);
-      const { ref, variant } = await createLassoSticker({
+      signal?.throwIfAborted();
+      const { variant } = await createLassoSticker({
         assetId,
         rawPoints,
         outlineWidth: 0
       });
-      const displayUrl =
-        (await resolveVariantDisplayUrl(variant.id, { rasterizeIfMissing: true, forceRerender: true })) ||
-        displaySrc;
-
-      setMediaItems((prev) =>
-        prev.map((m, i) =>
-          i === index
-            ? {
-                ...m,
-                assetId,
-                variantId: ref.variantId,
-                variantEnabled: true
-              }
-            : m
-        )
-      );
-      if (displayUrl) {
-        setDisplaySrcs((prev) => prev.map((s, i) => (i === index ? displayUrl : s)));
-        setPreviewImageIndex(index);
-        setPreviewImage(displayUrl);
-      }
-
-      if (displayUrl) {
-        const dims = await new Promise<{ width: number; height: number }>((resolve) => {
-          const img = new Image();
-          img.onload = () =>
-            resolve({ width: img.naturalWidth || img.width, height: img.naturalHeight || img.height });
-          img.onerror = () => resolve({ width: 0, height: 0 });
-          img.src = displayUrl;
-        });
-        if (dims.width > 0 && dims.height > 0) return dims;
-      }
-      return null;
+      return applyVariant(index, assetId, variant.id, displaySrc, true, signal);
     },
-    [mediaItems, displaySrcs]
+    [mediaItems, displaySrcs, applyVariant]
   );
 
   const applyAutoBackgroundRemoval = useCallback(
     async (
       index: number,
       onProgress?: (progress: AutoMaskProgress) => void,
-      localInput?: { assetId: string; imageSrc: string }
+      localInput?: { assetId: string; imageSrc: string },
+      signal?: AbortSignal
     ): Promise<{ width: number; height: number } | null> => {
       const item = mediaItems[index];
       if (!item || item.kind !== 'image') throw new Error('Media missing');
@@ -492,7 +409,7 @@ export function useMediaHandler({
       if (localInput) {
         // 剪贴板或文件恢复已经产生本地资产，可直接继续原请求。
       } else if (item.source?.kind === 'remote') {
-        const local = await materializeRemoteAt(index);
+        const local = await materializeRemoteAt(index, signal);
         if (!local) throw new Error('REMOTE_IMAGE_ACCESS_BLOCKED');
         assetId = local.assetId;
         displaySrc = local.dataUrl;
@@ -501,54 +418,33 @@ export function useMediaHandler({
         displaySrc = (await loadAssetOriginal(assetId, item.kind)) || displaySrc;
       } else {
         if (/^https?:\/\//i.test(displaySrc)) {
-          const response = await fetch(displaySrc, { mode: 'cors', credentials: 'omit' });
-          if (!response.ok) throw new Error(`图片下载失败（${response.status}）`);
-          const blob = await response.blob();
-          if (!blob.type.startsWith('image/')) throw new Error('远程资源不是图片');
+          const blob = await fetchImageBlob(displaySrc, signal);
           displaySrc = await blobToDataUrl(blob);
         }
         assetId = await ensureAssetIdForKind(displaySrc, item.kind, assetId);
       }
 
-      const { ref, variant } = await createAutoBackgroundRemovalSticker({
+      signal?.throwIfAborted();
+      const { variant } = await createAutoBackgroundRemovalSticker({
+        signal,
+        confirmDownload: request => signal?.aborted ? Promise.resolve(false) : confirmDownload(request),
         assetId,
         imageSrc: displaySrc,
         onProgress
       });
-      const displayUrl =
-        (await resolveVariantDisplayUrl(variant.id, { rasterizeIfMissing: true })) || displaySrc;
-
-      setMediaItems((prev) => prev.map((entry, i) => i === index ? {
-        ...entry,
-        assetId,
-        source: { kind: 'local' as const },
-        variantId: ref.variantId,
-        variantEnabled: true
-      } : entry));
-      setDisplaySrcs((prev) => prev.map((src, i) => i === index ? displayUrl : src));
-      setPreviewImageIndex(index);
-      setPreviewImage(displayUrl);
-
-      return new Promise((resolve) => {
-        const image = new Image();
-        image.onload = () => resolve({
-          width: image.naturalWidth || image.width,
-          height: image.naturalHeight || image.height
-        });
-        image.onerror = () => resolve(null);
-        image.src = displayUrl;
-      });
+      return applyVariant(index, assetId, variant.id, displaySrc, false, signal);
     },
-    [mediaItems, displaySrcs, materializeRemoteAt]
+    [mediaItems, displaySrcs, materializeRemoteAt, confirmDownload, applyVariant]
   );
 
   const setImageVariantEnabled = useCallback(
-    async (index: number, enabled: boolean) => {
+    async (index: number, enabled: boolean, signal?: AbortSignal) => {
       const item = mediaItems[index];
       if (!item || !isMediaRefId(item.assetId)) return;
 
       if (!enabled) {
         const original = await loadAssetOriginal(item.assetId, item.kind);
+        signal?.throwIfAborted();
         setMediaItems((prev) =>
           prev.map((m, i) => (i === index ? { ...m, variantEnabled: false } : m))
         );
@@ -564,6 +460,7 @@ export function useMediaHandler({
       );
       if (!item.variantId) return;
       const url = await resolveVariantDisplayUrl(item.variantId, { rasterizeIfMissing: true });
+      signal?.throwIfAborted();
       if (url) {
         setDisplaySrcs((prev) => prev.map((s, i) => (i === index ? url : s)));
         if (previewImageIndex === index) setPreviewImage(url);
@@ -586,39 +483,10 @@ export function useMediaHandler({
     [mediaItems, displaySrcs]
   );
 
-  /** 保存前：把未落盘的 data URL 写成资产，并同步 legacy */
-  const persistMediaForSave = useCallback(async (): Promise<{
-    media: NoteMediaItem[];
-    images: string[];
-    imageRefs: Note['imageRefs'];
-    sketch?: string;
-  }> => {
-    const nextItems: NoteMediaItem[] = [];
-    for (let i = 0; i < mediaItems.length; i++) {
-      const m = mediaItems[i];
-      const src = displaySrcs[i] || '';
-      let assetId = m.assetId;
-      if (m.source?.kind === 'remote') {
-        nextItems.push(m);
-        continue;
-      }
-      if (!isMediaRefId(assetId) && isDisplayableImageSrc(src)) {
-        assetId = await ensureAssetIdForKind(src, m.kind, m.assetId);
-      }
-      if (!isMediaRefId(assetId)) continue;
-      nextItems.push({ ...m, assetId });
-    }
-    const note = syncNoteLegacyFromMedia({
-      ...(initialNote as Note),
-      media: nextItems
-    });
-    return {
-      media: nextItems,
-      images: note.images,
-      imageRefs: note.imageRefs,
-      sketch: note.sketch
-    };
-  }, [mediaItems, displaySrcs, initialNote]);
+  const persistMediaForSave = useCallback(
+    () => persistDraftMedia(mediaItems, displaySrcs),
+    [mediaItems, displaySrcs]
+  );
 
   const handleImageUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files || e.target.files.length === 0) return;

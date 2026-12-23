@@ -1,4 +1,4 @@
-import { useCallback, type Dispatch, type SetStateAction } from 'react';
+import { useState, useCallback, type Dispatch, type SetStateAction } from 'react';
 import type { Note, Project } from '../../types';
 import { TAG_COLORS } from '../../constants';
 import { generateId } from '../../utils';
@@ -134,5 +134,17 @@ export function useBoardBatchActions({
     applyBatchTime,
     runGroupSelected,
     runUngroupSelected
+  };
+}
+
+export function useBoardBatchDraft() {
+  /** 多选批量工具栏：标签 / 时间子面板 */
+  const [batchTagLabel, setBatchTagLabel] = useState('');
+  const [batchTagColorIndex, setBatchTagColorIndex] = useState(0);
+  const [batchTimeStartStr, setBatchTimeStartStr] = useState('');
+  const [batchTimeEndStr, setBatchTimeEndStr] = useState('');
+  return {
+    batchTagLabel, setBatchTagLabel, batchTagColorIndex, setBatchTagColorIndex,
+    batchTimeStartStr, setBatchTimeStartStr, batchTimeEndStr, setBatchTimeEndStr
   };
 }

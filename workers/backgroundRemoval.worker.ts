@@ -1,27 +1,16 @@
 /// <reference lib="webworker" />
 
-import { AutoModel, env, RawImage, Tensor } from '@huggingface/transformers';
+import { RawImage } from '@huggingface/transformers';
+import { env, InferenceSession, Tensor } from 'onnxruntime-web/wasm';
+import type { CutoutAssets } from '../utils/resources/cutoutAssets';
 
 type RemoveRequest = {
   id: number;
   type: 'remove';
+  files: CutoutAssets;
   image: ArrayBuffer;
   mimeType: string;
 };
-
-type ProgressEvent = {
-  status?: string;
-  progress?: number;
-  loaded?: number;
-  total?: number;
-  file?: string;
-};
-
-const MODEL_ID = 'BritishWerewolf/U-2-Netp';
-const LOCAL_MODEL_PATH = '/models/';
-env.allowLocalModels = true;
-env.allowRemoteModels = false;
-env.localModelPath = LOCAL_MODEL_PATH;
 
 const MATTE_BLACK_POINT = 0.12;
 const MATTE_WHITE_POINT = 0.78;
@@ -41,22 +30,10 @@ function postProgress(id: number, phase: 'loading' | 'processing', progress?: nu
   self.postMessage({ type: 'progress', id, phase, progress });
 }
 
-async function createRemover(id: number) {
-  const progressCallback = (event: ProgressEvent) => {
-    if (event.status === 'ready') {
-      postProgress(id, 'loading', 100);
-      return;
-    }
-    const progress = Number(event.progress);
-    if (Number.isFinite(progress)) {
-      postProgress(id, 'loading', Math.max(0, Math.min(100, progress)));
-    }
-  };
-  const model = await AutoModel.from_pretrained(MODEL_ID, {
-    device: 'wasm',
-    dtype: 'fp32',
-    progress_callback: progressCallback
-  });
+async function createRemover(id: number, files: CutoutAssets) {
+  env.wasm.wasmBinary = await files.wasm.arrayBuffer();
+  env.wasm.numThreads = 1;
+  const model = await InferenceSession.create(await files.model.arrayBuffer(), { executionProviders: ['wasm'] });
   postProgress(id, 'loading', 100);
   return async (input: Blob) => {
     const image = await RawImage.fromBlob(input);
@@ -82,10 +59,8 @@ async function createRemover(id: number) {
       }
     }
     const pixelValues = new Tensor('float32', normalized, [1, 3, inputSize, inputSize]);
-    const prediction = (await model({
-      'input.1': pixelValues
-    })) as unknown as Record<string, { data: Float32Array | Uint8Array; dims: number[] }>;
-    const composite = prediction['1959'] ?? Object.values(prediction)[0];
+    const prediction = await model.run({ 'input.1': pixelValues }, ['1959']);
+    const composite = prediction['1959'];
     if (!composite) throw new Error('The model returned no foreground mask');
     let minimum = Number.POSITIVE_INFINITY;
     let maximum = Number.NEGATIVE_INFINITY;
@@ -121,7 +96,7 @@ self.addEventListener('message', async (event: MessageEvent<RemoveRequest>) => {
   if (request.type !== 'remove') return;
   try {
     postProgress(request.id, 'loading', 0);
-    removerPromise ??= createRemover(request.id);
+    removerPromise ??= createRemover(request.id, request.files);
     const remover = await removerPromise;
     postProgress(request.id, 'processing');
     const input = new Blob([request.image], { type: request.mimeType });

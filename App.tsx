@@ -1,3 +1,4 @@
+import { ProjectStorageDialog } from './components/ui/ProjectStorageDialog';
 
 import React, { lazy, Suspense, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Map as MapIcon, Grid, Menu, Loader2, Table2, Cloud, CloudOff, CheckCircle2, AlertCircle, Plus } from 'lucide-react';
@@ -42,7 +43,7 @@ import {
   cleanupCorruptedImages,
   loadNoteImages,
   loadAllProjects,
-  saveProject,
+  saveUserProject,
   ProjectSummary
 } from './utils/persistence/storage';
 import {
@@ -1494,7 +1495,7 @@ export default function App() {
             onMapUiChromeOpacityBottomChange={handleMapUiChromeOpacityBottomChange}
             onMapUiChromeBlurPxChange={handleMapUiChromeBlurPxChange}
             onSaveAsProject={async (project) => {
-              await saveProject(project);
+              await saveUserProject(project);
               await projectState.loadProjects();
               closePlayground();
               await handleCreateProject(project);
@@ -1507,6 +1508,7 @@ export default function App() {
 
   return (
     <ChromeAppearanceContext.Provider value={chromeAppearance}>
+    <ProjectStorageDialog themeColor={themeColor} surfaceStyle={panelChromeStyle} />
     <div
       data-app-surface={appViewportSurface}
       className={`app-root w-full h-dvh max-h-dvh flex flex-col overflow-hidden relative ${

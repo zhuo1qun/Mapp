@@ -6,7 +6,15 @@
   "scripts": {
     "dev": "vite",
     "test:camera": "node scripts/test-camera.mjs",
+    "test:project-storage": "node scripts/test-project-storage.mjs",
+    "test:image-editing": "node scripts/test-image-editing.mjs",
+    "test:cutout": "node scripts/test-cutout.mjs",
+    "test:resource-interactions": "node scripts/test-resource-interactions.mjs",
     "test:image-import": "node scripts/test-image-import.mjs",
+    "test:editor-session": "node scripts/test-editor-session.mjs",
+    "test:canvas-controls": "node scripts/test-canvas-controls.mjs",
+    "test:note-interactions": "node scripts/test-note-interactions.mjs",
+    "test:editor-hosts": "node scripts/test-editor-hosts.mjs",
     "test:note-draft": "node scripts/test-note-draft.mjs",
     "test:note-placement": "node scripts/test-note-placement.mjs",
     "test:clipboard-location": "node scripts/test-clipboard-location.mjs",
@@ -34,6 +42,7 @@
   "dependencies": {
     "@floating-ui/dom": "^1.7.5",
     "@huggingface/transformers": "^4.2.0",
+    "onnxruntime-web": "1.26.0-dev.20260416-b7804b056c",
     "@supabase/supabase-js": "^2.86.2",
     "@tiptap/extension-link": "^3.18.0",
     "@tiptap/pm": "^3.18.0",

@@ -1,25 +1,25 @@
-import React, { useRef, useState, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
-import { Note, Frame, type GraphLayerState, type Project } from '../types';
-import { mergeNoteLayerState, type NoteLayerGroupStandard } from '../utils/layer/noteLayerState';
+import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
+import { Note, Frame, type Project } from '../types';
+import { useProjectLayers } from './layer/useProjectLayers';
 import {
-  emojiLayerStateFromLegacyTagState,
   isNoteVisibleInUnifiedLayer
 } from '../utils/layer/unifiedNoteLayer';
 import { ProjectNotesLayerPanel } from './layer/ProjectNotesLayerPanel';
-import { DeferredNoteEditor } from './note-editor/DeferredNoteEditor';
+import { noteEditorSlot } from './note-editor/noteEditorSlot';
+import { boardEditorInitialNote, saveBoardDraft } from './board/boardEditorNote';
 import { Check, Minus, Settings } from 'lucide-react';
-import { generateId, parseNoteContent } from '../utils';
+import { parseNoteContent } from '../utils';
 import { DEFAULT_THEME_COLOR, TAG_COLORS } from '../constants';
 import { mapChromeContentStyle, mapChromeSurfaceStyle } from '../utils/map/mapChromeStyle';
 import { useChromeAppearance } from './ui/chromeAppearanceContext';
-import { ChromeNoteSlot, chromeNoteEditorSlotLayout } from './ui/ChromeNoteSlot';
+import { ChromeNoteSlot } from './ui/ChromeNoteSlot';
 import { DeleteConfirmDialog } from './ui/DeleteConfirmDialog';
 import { SaveBeforeCloseDialog } from './ui/SaveBeforeCloseDialog';
-import type { NoteDraftOutcome } from '../utils/note/draftLifecycle';
+import { useNoteEditorHost } from './hooks/useNoteEditorHost';
 import { WorkspaceWindowLinkOverlay } from './ui/WorkspaceWindowLinkOverlay';
 import { useCompactViewport } from '../utils/ui/useCompactViewport';
 import { parseHexToRgb } from '../utils/theme/themeChrome';
-import { getViewPositionCache } from '../utils/persistence/storage';
+
 import { useNotesWithResolvedMedia } from '../utils/persistence/useNotesWithResolvedMedia';
 import { noteRendersAsBoardSticker } from '../utils/persistence/mediaDisplay';
 import { useBoardNoteDrag } from './hooks/useBoardNoteDrag';
@@ -29,8 +29,7 @@ import { useBoardPointerCapture } from './hooks/useBoardPointerCapture';
 import {
   boardNoteDimensions,
 } from '../utils/board/boardPlacement';
-import { fitBoardNotesToViewport } from '../utils/board/boardViewport';
-import { fitBoardNotesForEditMode } from '../utils/board/boardEditModeFit';
+
 import { reorderBoardNoteLayers, type BoardLayerOrderCommand } from '../utils/board/boardLayerOrder';
 import { TagAddPanel } from './ui/TagAddPanel';
 import { SettingsPanel } from './SettingsPanel';
@@ -53,18 +52,15 @@ import { BoardBatchTimePanel } from './board/BoardBatchTimePanel';
 import { BoardMultiSelectToolbar } from './board/BoardMultiSelectToolbar';
 import { BoardTopRightEditToggle } from './board/BoardTopRightEditToggle';
 import { BoardTopCenterEditToolbar } from './board/BoardTopCenterEditToolbar';
-import type { BoardFrameResizeCorner } from './board/BoardFrameControls';
-import {
-  computeSelectionContentBounds,
-  scaledSelectionPositions,
-  selectionFixedPoint,
-  selectionMovingCorner,
-  snapshotSelectionPoses,
-  type SelectionScaleCorner
-} from '../utils/board/boardSelectionScale';
+import { useBoardViewport } from './board/useBoardViewport';
+import { useBoardCanvasTools } from './board/useBoardCanvasTools';
+import { useBoardGesturePreviews } from './board/useBoardGesturePreviews';
+import { useBoardGestureLifecycle } from './board/useBoardGestureLifecycle';
+import { useBoardResizeHandles } from './board/useBoardResizeHandles';
+
 import { resolveBoardSelectionBounds } from '../utils/board/boardSelectionBounds';
 import { syncNotesToContainingFrames } from '../utils/frame/boardFrameMembership';
-import { useBoardBatchActions } from './board/useBoardBatchActions';
+import { useBoardBatchActions, useBoardBatchDraft } from './board/useBoardBatchActions';
 import { useBoardFrameGroupShortcut } from './board/useBoardFrameGroupShortcut';
 import { useBoardSelectionToolbarActions } from './board/useBoardSelectionToolbarActions';
 import { useBoardCanvasNavigation } from './board/useBoardCanvasNavigation';
@@ -77,27 +73,19 @@ import type { BoardMediaMode } from '../utils/board/boardMediaPresentation';
 import { ChromeIconButton } from './ui/ChromeIconButton';
 import { LayerToolbarIcon } from './ui/LayerToolbarIcon';
 import { WORKSPACE_TRANSIENT_DISMISS_EVENT } from '../utils/ui/workspaceTransientDismiss';
-import { WORKSPACE_PAGE_RESUME_EVENT } from '../utils/ui/workspacePageLifecycle';
+
 import { ChromeToolbarSlot, CHROME_TOOLBAR_WINDOW_CLASS } from './ui/ChromeToolbarSlot';
 import { useChromeMenuTop } from '../utils/ui/chromeMenuPosition';
-import { VIBRATION_MEDIUM } from './board-constants';
+import { useBoardNoteCreation } from './board/useBoardNoteCreation';
+import { useNoteSelection } from './hooks/useNoteSelection';
 import {
   clientPoint,
-  clientToBoardPoint,
-  distanceBetween
+  clientToBoardPoint
 } from '../utils/board/boardCoordinates';
 import {
   isNoteBoardPlaced,
 } from '../utils/note/notePlacement';
-import {
-  collectSortedUniqueTagLabelsFromSelection,
-  computeTimeRangeFromAllNotes,
-  computeTimeRangeFromSelection,
-  noteMatchesBoardTagFilter,
-  noteTimeRangeFullyContainedInFilter,
-  selectionHasTimedNotesInSelection,
-  selectionHasUntaggedNotes
-} from '../utils/board/boardSelectionFilters';
+import { useBoardBrowseFilters } from './board/useBoardBrowseFilters';
 
 /** 与选中便签的最长视觉过渡（rotate）一致，避免工具栏抢在对象落稳前出现。 */
 const BOARD_SELECTION_TOOLBAR_DELAY_MS = 220;
@@ -111,9 +99,9 @@ function frameTintFromHex(hex: string, alpha: number): string {
 
 interface BoardViewProps {
   notes: Note[];
-  onUpdateNote: (note: Note) => void;
+  onUpdateNote: (note: Note) => void | Promise<void>;
   onToggleEditor: (isOpen: boolean) => void;
-  onAddNote?: (note: Note) => void; 
+  onAddNote?: (note: Note) => void | Promise<void>;
   onDeleteNote?: (noteId: string) => void;
   onDeleteNotesBatch?: (noteIds: string[]) => void;
   workspaceEditMode: boolean;
@@ -206,48 +194,27 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
       : undefined
   });
   const containerRef = useRef<HTMLDivElement>(null);
-  const {
-    interactionRef,
-    interactionState,
-    interactionKind,
-    beginPanning,
-    beginBoxSelecting,
-    beginDrawingFrame,
-    beginDraggingFrame,
-    beginResizingFrame,
-    beginResizingImage,
-    beginScalingSelection,
-    updatePanning,
-    movementFromOrigin,
-    resetInteraction
-  } = useBoardInteractionMachine();
-  const { capturePointer, releasePointer, releaseAllPointers } = useBoardPointerCapture(containerRef);
+  const machine = useBoardInteractionMachine();
+  const { interactionRef, interactionState, interactionKind, beginDraggingFrame, resetInteraction } = machine;
+  const capture = useBoardPointerCapture(containerRef);
   const isPanning = interactionKind === 'panning';
-  // b: this exists only from the matching pointerdown until pointerup/cancel.
   const isBoxSelectGestureActive = interactionKind === 'box-selecting';
-  const draggingFrameId =
-    interactionState.kind === 'dragging-frame' ? interactionState.id : null;
-  const draggingFrameOffset =
-    interactionState.kind === 'dragging-frame' ? interactionState.offset : null;
-  const resizingFrame =
-    interactionState.kind === 'resizing-frame' ? interactionState : null;
-  const resizingImage =
-    interactionState.kind === 'resizing-image' ? interactionState : null;
-  const boardLongPressPreviewNoteRef = useRef<Note | null>(null);
-  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
-  const [selectedNoteIds, setSelectedNoteIds] = useState<Set<string>>(new Set());
+  const draggingFrameId = interactionState.kind === 'dragging-frame' ? interactionState.id : null;
+  const resizingFrame = interactionState.kind === 'resizing-frame' ? interactionState : null;
+  const resizingImage = interactionState.kind === 'resizing-image' ? interactionState : null;
+
+  const selection = useNoteSelection();
+  const {
+    selectedNoteId, selectedNoteIds, setSelectedNoteId, setSelectedNoteIds,
+    selectOnly, clearSelection, replaceSelection, filterSelection
+  } = selection;
   const [pendingKeyboardDeleteIds, setPendingKeyboardDeleteIds] = useState<string[] | null>(null);
-  const boardNoteSaveRef = useRef<(() => Promise<NoteDraftOutcome>) | null>(null);
-  const boardNoteDirtyRef = useRef(false);
-  const [confirmOutsideClose, setConfirmOutsideClose] = useState(false);
-  const [savingOutsideClose, setSavingOutsideClose] = useState(false);
   const {
     editingNote,
     setEditingNote,
     introNote,
-    setIntroNote,
     isIntroPending,
-    setIsIntroPending,
+    finishInlineIntro,
     introNoteMotion,
     enteringNoteIds,
     markBoardNotesEntering,
@@ -267,89 +234,23 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
     onDeleteNote,
     onDeleteNotesBatch,
     onToggleEditor,
-    setSelectedNoteId,
-    setSelectedNoteIds,
+    filterSelection,
     onBeforeEditorOpen: () => {
       setMultiBatchPanel('none');
       setBrowseTagFilterPanelOpen(false);
       setBrowseTimeFilterPanelOpen(false);
     }
   });
-  const [inlineTitleEdit, setInlineTitleEdit] = useState<{ noteId: string; value: string } | null>(null);
-  const inlineTitleEditRef = useRef<{ noteId: string; value: string } | null>(null);
-  const committedInlineIntroIdRef = useRef<string | null>(null);
+  const editorOpen = !!editingNote && !isIntroPending;
+  const editorHost = useNoteEditorHost(editorOpen, editingNote?.id, closeEditor);
 
-  const updateInlineTitle = useCallback((value: string) => {
-    const current = inlineTitleEditRef.current;
-    if (!current) return;
-    const next = { ...current, value };
-    inlineTitleEditRef.current = next;
-    setInlineTitleEdit(next);
-  }, []);
-
-  const cancelInlineTitle = useCallback(() => {
-    if (!inlineTitleEditRef.current) return;
-    inlineTitleEditRef.current = null;
-    setInlineTitleEdit(null);
-    cancelPendingNoteIntro();
-  }, [cancelPendingNoteIntro]);
-
-  const commitInlineTitle = useCallback(() => {
-    const current = inlineTitleEditRef.current;
-    if (!current) return;
-    inlineTitleEditRef.current = null;
-    setInlineTitleEdit(null);
-    const title = current.value.trim();
-    if (!title || !introNote || introNote.id !== current.noteId) {
-      cancelPendingNoteIntro();
-      return;
-    }
-    const committed = { ...introNote, text: title };
-    committedInlineIntroIdRef.current = committed.id;
-    setIntroNote(committed);
-    setIsIntroPending(false);
-    setEditingNote(null);
-    onToggleEditor(false);
-    onAddNote?.(committed);
-  }, [cancelPendingNoteIntro, introNote, onAddNote, onToggleEditor, setEditingNote, setIntroNote, setIsIntroPending]);
-
-  useEffect(() => {
-    const committedId = committedInlineIntroIdRef.current;
-    if (!committedId || !notes.some((note) => note.id === committedId)) return;
-    committedInlineIntroIdRef.current = null;
-    setIntroNote((current) => (current?.id === committedId ? null : current));
-  }, [notes, setIntroNote]);
-  
-  // Calculate initial transform: cache -> fit all objects -> default
-  const calculateInitialTransform = useCallback(() => {
-    if (!containerRef.current) return { x: 0, y: 0, scale: 1 };
-    
-    // 1. Check cache first
-    if (projectId) {
-      const cached = getViewPositionCache(projectId, 'board');
-      if (cached?.x !== undefined && cached?.y !== undefined && cached?.scale !== undefined) {
-        return { x: cached.x, y: cached.y, scale: cached.scale };
-      }
-    }
-    
-    // 2. Calculate to fit all objects. The geometry is pure and covered independently.
-    const { width, height } = containerRef.current.getBoundingClientRect();
-    return fitBoardNotesToViewport(notes, { width, height });
-  }, [notes, projectId]);
-  
-  // 返回 Board 时直接使用当前项目的缓存视图，避免先绘制一帧 (0, 0, 1)。
-  // 首次进入且没有缓存时，再由下方 layout effect 在首帧绘制前完成自动适配。
-  const [transform, setTransform] = useState(() => {
-    if (projectId) {
-      const cached = getViewPositionCache(projectId, 'board');
-      if (cached?.x !== undefined && cached?.y !== undefined && cached?.scale !== undefined) {
-        return { x: cached.x, y: cached.y, scale: cached.scale };
-      }
-    }
-    return { x: 0, y: 0, scale: 1 };
+  const viewport = useBoardViewport({
+    containerRef, notes, workspaceEditMode, projectId, navigateToCoords, onNavigateComplete
   });
-  const transformRef = useRef(transform);
-  transformRef.current = transform;
+  const {
+    transform, setTransform, transformRef, panBoardToNoteCenter, isZooming, setIsZooming,
+    isZoomingRef, dragRectRef, skipNextEditModeZoomRef, stopAnimations
+  } = viewport;
 
   const noteEditorAnimationAnchor = useMemo(() => {
     if (!editingNote || editingNote.boardX == null || editingNote.boardY == null || !containerRef.current) return undefined;
@@ -360,38 +261,27 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
       y: rect.top + transform.y + (editingNote.boardY + height / 2) * transform.scale,
     };
   }, [editingNote?.id, editingNote?.boardX, editingNote?.boardY, transform.x, transform.y, transform.scale]);
-  // Note position selection state
-  const [isSelectingNotePosition, setIsSelectingNotePosition] = useState(false);
-  const [notePositionPreview, setNotePositionPreview] = useState<{ x: number; y: number } | null>(null);
-  const boardLongPressTimerRef = useRef<number | null>(null);
-  const boardLongPressStartRef = useRef<{
-    clientX: number;
-    clientY: number;
-    boardX: number;
-    boardY: number;
-  } | null>(null);
-  const boardLongPressTriggeredRef = useRef(false);
-  
-  // 当编辑模式切换时，清除过滤状态和绘制状态
-  useEffect(() => {
-    if (workspaceEditMode) {
-      setFilterFrameIds(new Set());
-    } else {
-      // 退出编辑模式时，也退出位置选择模式和绘制模式
-      setIsSelectingNotePosition(false);
-      setNotePositionPreview(null);
-      setIsDrawingFrame(false);
-      setDrawingFrameStart(null);
-      setDrawingFrameEnd(null);
-    }
-  }, [workspaceEditMode]);
-  
-  // 当退出位置选择模式时，清除预览
-  useEffect(() => {
-    if (!isSelectingNotePosition) {
-      setNotePositionPreview(null);
-    }
-  }, [isSelectingNotePosition]);
+  const previews = useBoardGesturePreviews(notes, frames, selectedNoteIds.size, interactionKind);
+  const { localDraggingFramePos, localResizingFrameSize, localResizingImageSize, selectionScalePreview } = previews;
+  const tools = useBoardCanvasTools({
+    workspaceEditMode, onWorkspaceEditModeChange, clearSelection, resetInteraction, isZooming,
+    clearLocalPreviews: previews.clearLocalPreviews
+  });
+  const {
+    isSelectingNotePosition, setIsSelectingNotePosition, notePositionPreview, setNotePositionPreview,
+    isShiftPressed, setIsShiftPressed, isBoxSelecting, boxSelectStart, boxSelectEnd,
+    isDrawingFrame, drawingFrameStart, drawingFrameEnd, selectedFrameId, setSelectedFrameId, filterFrameIds, setFilterFrameIds,
+    editingFrameId, setEditingFrameId, editingFrameTitle, setEditingFrameTitle,
+    enterBoardEditMode, exitBoardEditMode, toggleSelectNotePosition, enableDrawFrame, toggleBoxSelect, handleBoardDoubleClick
+  } = tools;
+  const creation = useBoardNoteCreation({
+    introNote, beginNewBoardNoteIntro, openNewBoardNoteEditorAfterIntro, cancelPendingNoteIntro,
+    finishInlineIntro, setIsSelectingNotePosition, onAddNote
+  });
+  const {
+    createNoteAtPosition, inlineTitleEdit, isEditingInlineTitle, updateInlineTitle, commitInlineTitle, cancelInlineTitle,
+    boardLongPressStartRef, boardLongPressTriggeredRef, scheduleBoardLongPress, clearBoardLongPress, commitBoardLongPressPreview
+  } = creation;
   
   const [showBoardMedia, setShowBoardMedia] = useState(true);
   const [boardMediaMode, setBoardMediaMode] = useState<BoardMediaMode>('background');
@@ -414,58 +304,18 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
     const visibleIds = new Set(
       notes.filter((note) => !noteRendersAsBoardSticker(note)).map((note) => note.id)
     );
-    setSelectedNoteIds((current) => {
-      const next = new Set(Array.from(current).filter((id) => visibleIds.has(id)));
-      return next.size === current.size ? current : next;
-    });
-    setSelectedNoteId((current) => (current && visibleIds.has(current) ? current : null));
-  }, [notes, showBoardMedia]);
+    filterSelection(id => visibleIds.has(id));
+  }, [notes, showBoardMedia, filterSelection]);
 
   const projectFull = project as Project | undefined;
-  const graphLayerGroupStandard = useMemo(
-    () => (projectFull?.graphLayerStandard ?? 'tag') as NoteLayerGroupStandard,
-    [projectFull?.graphLayerStandard]
-  );
-  const mergedTagBoardLayers = useMemo(
-    () => mergeNoteLayerState(notes, projectFull?.graphLayers ?? null, 'tag'),
-    [notes, projectFull?.graphLayers]
-  );
-  const mergedFrameBoardLayers = useMemo(
-    () => mergeNoteLayerState(notes, projectFull?.graphFrameLayers ?? null, 'frame'),
-    [notes, projectFull?.graphFrameLayers]
-  );
-  const mergedEmojiBoardLayers = useMemo(
-    () => mergeNoteLayerState(notes, projectFull?.graphEmojiLayers ?? emojiLayerStateFromLegacyTagState(projectFull?.graphLayers), 'emoji'),
-    [notes, projectFull?.graphEmojiLayers, projectFull?.graphLayers]
-  );
-  const mergedProjectBoardLayers =
-    graphLayerGroupStandard === 'frame'
-      ? mergedFrameBoardLayers
-      : graphLayerGroupStandard === 'emoji'
-        ? mergedEmojiBoardLayers
-        : mergedTagBoardLayers;
-
-  const handleBoardGraphLayersChange = useCallback(
-    (next: GraphLayerState) => {
-      if (!onUpdateProject || !projectFull) return;
-      if (graphLayerGroupStandard === 'frame') {
-        onUpdateProject({ ...projectFull, graphFrameLayers: next });
-      } else if (graphLayerGroupStandard === 'emoji') {
-        onUpdateProject({ ...projectFull, graphEmojiLayers: next });
-      } else {
-        onUpdateProject({ ...projectFull, graphLayers: next });
-      }
-    },
-    [onUpdateProject, projectFull, graphLayerGroupStandard]
-  );
-
-  const handleBoardLayerStandardChange = useCallback(
-    (standard: NoteLayerGroupStandard) => {
-      if (!onUpdateProject || !projectFull) return;
-      onUpdateProject({ ...projectFull, graphLayerStandard: standard });
-    },
-    [onUpdateProject, projectFull]
-  );
+  const updateLayerSettings = useCallback((patch: Partial<Project>) => {
+    if (projectFull) void onUpdateProject?.({ ...projectFull, ...patch });
+  }, [onUpdateProject, projectFull]);
+  const {
+    standard: graphLayerGroupStandard, layers: mergedProjectBoardLayers,
+    changeLayers: handleBoardGraphLayersChange,
+    changeStandard: handleBoardLayerStandardChange
+  } = useProjectLayers(notes, projectFull, updateLayerSettings);
 
   const handleBoardBatchNotes = useCallback(
       async (nextNotes: Note[]) => {
@@ -490,61 +340,7 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
     [frames, onUpdateFrames, onUpdateProject, projectFull]
   );
 
-  const panBoardToNoteCenter = useCallback(
-    (note: Note) => {
-      const { width, height } = boardNoteDimensions(note);
-      const cx = note.boardX + width / 2;
-      const cy = note.boardY + height / 2;
-      const el = containerRef.current;
-      if (!el) return;
-      const { width: vw, height: vh } = el.getBoundingClientRect();
-      setTransform((prev) => ({
-        ...prev,
-        x: vw / 2 - cx * prev.scale,
-        y: vh / 2 - cy * prev.scale
-      }));
-    },
-    [setTransform]
-  );
   const [previewImage, setPreviewImage] = useState<string | null>(null);
-  
-  // Layout state: global standard size scale is stored in project.standardSizeScale
-  
-  const isZoomingRef = useRef(false);
-  const [isZooming, setIsZooming] = useState(false);
-  isZoomingRef.current = isZooming;
-  const dragRectRef = useRef<DOMRect | null>(null);
-
-  // 保持用户的 x/y/scale，不做重新适配；只在外部 App / bfcache 返回后更新视口测量，
-  // 让后续拖拽与编辑器锚点使用当前尺寸而不是离开前的陈旧 rect。
-  useEffect(() => {
-    let frame: number | null = null;
-    const refreshAfterResume = () => {
-      if (frame !== null) window.cancelAnimationFrame(frame);
-      frame = window.requestAnimationFrame(() => {
-        frame = null;
-        dragRectRef.current = containerRef.current?.getBoundingClientRect() ?? null;
-        setTransform((current) => ({ ...current }));
-      });
-    };
-    window.addEventListener(WORKSPACE_PAGE_RESUME_EVENT, refreshAfterResume);
-    return () => {
-      window.removeEventListener(WORKSPACE_PAGE_RESUME_EVENT, refreshAfterResume);
-      if (frame !== null) window.cancelAnimationFrame(frame);
-    };
-  }, [setTransform]);
-  
-  const animationFrameRef = useRef<number | null>(null);
-  // 触屏长按卡片进入编辑时保留当前视图，不触发“进入编辑自动适配”。
-  const skipNextEditModeZoomRef = useRef(false);
-
-  // 停止所有正在运行的画布动画
-  const stopAnimations = useCallback(() => {
-    if (animationFrameRef.current !== null) {
-      cancelAnimationFrame(animationFrameRef.current);
-      animationFrameRef.current = null;
-    }
-  }, []);
   
   const [selectionOverlayElement, setSelectionOverlayElement] = useState<HTMLDivElement | null>(null);
   const [multiBatchPanel, setMultiBatchPanel] = useState<'none' | 'tag' | 'time'>('none');
@@ -573,26 +369,11 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
     deleteNotesWithExit: deleteBoardNotesWithExit,
     markBoardNotesEntering
   });
-  // Multi-select state
-  const [isShiftPressed, setIsShiftPressed] = useState(false);
-  
-  // Box selection state
-  const [isBoxSelecting, setIsBoxSelecting] = useState(false);
-  // a: the persistent toolbar mode. Keeping a synchronous ref prevents a
-  // quick tool-click then canvas-press from reading a stale render value.
-  const boxSelectToolActiveRef = useRef(false);
-  const setBoxSelectToolActive = useCallback((active: boolean) => {
-    boxSelectToolActiveRef.current = active;
-    setIsBoxSelecting(active);
-  }, []);
-  const [boxSelectStart, setBoxSelectStart] = useState<{ x: number; y: number } | null>(null);
-  const [boxSelectEnd, setBoxSelectEnd] = useState<{ x: number; y: number } | null>(null);
 
-  /** 多选批量工具栏：标签 / 时间子面板 */
-  const [batchTagLabel, setBatchTagLabel] = useState('');
-  const [batchTagColorIndex, setBatchTagColorIndex] = useState(0);
-  const [batchTimeStartStr, setBatchTimeStartStr] = useState('');
-  const [batchTimeEndStr, setBatchTimeEndStr] = useState('');
+  const {
+    batchTagLabel, setBatchTagLabel, batchTagColorIndex, setBatchTagColorIndex,
+    batchTimeStartStr, setBatchTimeStartStr, batchTimeEndStr, setBatchTimeEndStr
+  } = useBoardBatchDraft();
   const {
     canGroup,
     canUngroup,
@@ -700,7 +481,7 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
         (event.key !== 'Delete' && event.key !== 'Backspace') ||
         !selectedNoteIds.size ||
         editingNote ||
-        inlineTitleEditRef.current
+        isEditingInlineTitle()
       ) return;
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('input, textarea, select, [contenteditable="true"], .ProseMirror, [data-chrome-window-nested]')) return;
@@ -710,7 +491,7 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
     };
     window.addEventListener('keydown', handleDeleteShortcut);
     return () => window.removeEventListener('keydown', handleDeleteShortcut);
-  }, [editingNote, selectedNoteIds]);
+  }, [editingNote, selectedNoteIds, isEditingInlineTitle]);
 
   useEffect(() => {
     if (selectedNoteIds.size <= 1) {
@@ -723,38 +504,23 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
     }
   }, [selectedNoteIds.size]);
 
-  // Frame state
-  const [isDrawingFrame, setIsDrawingFrame] = useState(false);
-  const [drawingFrameStart, setDrawingFrameStart] = useState<{ x: number; y: number } | null>(null);
-  const [drawingFrameEnd, setDrawingFrameEnd] = useState<{ x: number; y: number } | null>(null);
-  const [selectedFrameId, setSelectedFrameId] = useState<string | null>(null);
-
-  // 在非编辑模式下选中的frames用于过滤显示（支持多frame）
-  const [filterFrameIds, setFilterFrameIds] = useState<Set<string>>(new Set());
-  /** 非编辑模式：画板级按标签筛选（与多选面板预览无关） */
-  const [boardFilterTagLabels, setBoardFilterTagLabels] = useState<Set<string>>(new Set());
-  /** 与 boardFilterTagLabels 并集：无标签便签是否通过画板级标签筛选 */
-  const [boardFilterIncludeUntagged, setBoardFilterIncludeUntagged] = useState(false);
-  /** 浏览多选：标签筛选面板 */
-  const [browseTagFilterPanelOpen, setBrowseTagFilterPanelOpen] = useState(false);
-  /** 为 true：预览/确定均不按标签收窄（与「无标签」选项分离） */
-  const [browseTagFilterPendingDefault, setBrowseTagFilterPendingDefault] = useState(true);
-  const [browseTagFilterPendingLabels, setBrowseTagFilterPendingLabels] = useState<Set<string>>(
-    () => new Set()
-  );
-  const [browseTagFilterPendingUntagged, setBrowseTagFilterPendingUntagged] = useState(false);
-  const boardBrowseTagFilterButtonRef = useRef<HTMLButtonElement>(null);
-  /** 浏览多选：按时间筛选面板（portal，与画板级时间筛选分离） */
-  const [browseTimeFilterPanelOpen, setBrowseTimeFilterPanelOpen] = useState(false);
-  const [browseTimeFilterPendingMin, setBrowseTimeFilterPendingMin] = useState(1900);
-  const [browseTimeFilterPendingMax, setBrowseTimeFilterPendingMax] = useState(2100);
-  const [browseTimeFilterSliderMinBound, setBrowseTimeFilterSliderMinBound] = useState(1900);
-  const [browseTimeFilterSliderMaxBound, setBrowseTimeFilterSliderMaxBound] = useState(2100);
-  const boardBrowseTimeFilterButtonRef = useRef<HTMLButtonElement>(null);
-  /** 非编辑模式：按起止年区间筛选（与便签时间段有交集） */
-  const [boardFilterTimeRange, setBoardFilterTimeRange] = useState<{ min: number; max: number } | null>(
-    null
-  );
+  const {
+    boardFilterTagLabels, setBoardFilterTagLabels, boardFilterIncludeUntagged,
+    setBoardFilterIncludeUntagged, browseTagFilterPanelOpen, setBrowseTagFilterPanelOpen,
+    browseTagFilterPendingDefault, setBrowseTagFilterPendingDefault,
+    browseTagFilterPendingLabels, setBrowseTagFilterPendingLabels,
+    browseTagFilterPendingUntagged, setBrowseTagFilterPendingUntagged,
+    boardBrowseTagFilterButtonRef, browseTimeFilterPanelOpen, setBrowseTimeFilterPanelOpen,
+    browseTimeFilterPendingMin, setBrowseTimeFilterPendingMin, browseTimeFilterPendingMax,
+    setBrowseTimeFilterPendingMax, browseTimeFilterSliderMinBound,
+    browseTimeFilterSliderMaxBound, boardBrowseTimeFilterButtonRef, boardFilterTimeRange,
+    setBoardFilterTimeRange, browseTagLabelsInSelection, browseSelectionHasUntagged,
+    browseTimeSelectionHasTimedNotes, browseTagFilterCanApply, applyBrowseTagFilterFromPanel,
+    applyBrowseTimeFilterFromPanel,
+    notePassesBoardVisibilityFilters, toggleTagFilter, toggleTimeFilter
+  } = useBoardBrowseFilters({
+    notes, selectedNoteIds, replaceSelection, filterFrameIds
+  });
   const { runBatchDelete, exitMultiSelectToolbar, onLocateOnMap } =
     useBoardSelectionToolbarActions({
       selectedNoteIds,
@@ -770,94 +536,9 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
       setBrowseTimeFilterPanelOpen,
       onSwitchToMapView
     });
-  const [editingFrameId, setEditingFrameId] = useState<string | null>(null);
-  const [editingFrameTitle, setEditingFrameTitle] = useState('');
+
   const frameTitleInputRef = useRef<HTMLInputElement | null>(null);
   const frameTitleSaveButtonRef = useRef<HTMLButtonElement | null>(null);
-  const [localDraggingFramePos, setLocalDraggingFramePos] = useState<{ x: number; y: number } | null>(null);
-  const [localResizingFrameSize, setLocalResizingFrameSize] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
-  const isWaitingForSyncRef = useRef(false);
-
-  // 当外部frames更新时，如果正在等待同步，则清除本地预览状态
-  useEffect(() => {
-    if (isWaitingForSyncRef.current) {
-      setLocalResizingFrameSize(null);
-      setLocalDraggingFramePos(null);
-      isWaitingForSyncRef.current = false;
-    }
-  }, [frames]);
-  const [localResizingImageSize, setLocalResizingImageSize] = useState<{ id: string; x: number; y: number; width: number; height: number } | null>(null);
-  const imageResizeSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    if (!localResizingImageSize || interactionKind === 'resizing-image') return;
-    const note = notes.find((n) => n.id === localResizingImageSize.id);
-    if (
-      note &&
-      note.boardX === localResizingImageSize.x &&
-      note.boardY === localResizingImageSize.y &&
-      (note.imageWidth || 256) === localResizingImageSize.width &&
-      (note.imageHeight || 256) === localResizingImageSize.height
-    ) {
-      if (imageResizeSettleTimerRef.current) {
-        clearTimeout(imageResizeSettleTimerRef.current);
-        imageResizeSettleTimerRef.current = null;
-      }
-      setLocalResizingImageSize(null);
-    }
-  }, [interactionKind, localResizingImageSize, notes]);
-
-  useEffect(() => {
-    return () => {
-      if (imageResizeSettleTimerRef.current) {
-        clearTimeout(imageResizeSettleTimerRef.current);
-      }
-    };
-  }, []);
-  /** 多选包围盒缩放预览：id → 新 board 坐标（松手后保留至 notes 对齐） */
-  const [selectionScalePreview, setSelectionScalePreview] = useState<Map<
-    string,
-    { boardX: number; boardY: number }
-  > | null>(null);
-  const selectionScaleStartPosesRef = useRef<ReturnType<typeof snapshotSelectionPoses> | null>(
-    null
-  );
-  const selectionScaleSettleExpectedRef = useRef<Map<string, { boardX: number; boardY: number }> | null>(
-    null
-  );
-  const selectionScaleSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const clearSelectionScalePreview = useCallback(() => {
-    if (selectionScaleSettleTimerRef.current) {
-      clearTimeout(selectionScaleSettleTimerRef.current);
-      selectionScaleSettleTimerRef.current = null;
-    }
-    selectionScaleStartPosesRef.current = null;
-    selectionScaleSettleExpectedRef.current = null;
-    setSelectionScalePreview(null);
-  }, []);
-
-  useEffect(() => {
-    const expected = selectionScaleSettleExpectedRef.current;
-    if (!expected || !selectionScalePreview) return;
-    for (const [id, pos] of expected) {
-      const n = notes.find((x) => x.id === id);
-      if (!n || n.boardX !== pos.boardX || n.boardY !== pos.boardY) return;
-    }
-    clearSelectionScalePreview();
-  }, [notes, selectionScalePreview, clearSelectionScalePreview]);
-
-  useEffect(() => {
-    if (selectedNoteIds.size <= 1 && selectionScalePreview) {
-      clearSelectionScalePreview();
-    }
-  }, [selectedNoteIds.size, selectionScalePreview, clearSelectionScalePreview]);
-
-  useEffect(() => () => {
-    if (selectionScaleSettleTimerRef.current) {
-      clearTimeout(selectionScaleSettleTimerRef.current);
-    }
-  }, []);
   
   const dataImportInputRef = useRef<HTMLInputElement>(null);
   const boardImport = useBoardImportController({
@@ -897,12 +578,11 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
   const enterEditFromTouchLongPress = useCallback(
     (note: Note) => {
       skipNextEditModeZoomRef.current = true;
-      setSelectedNoteId(note.id);
-      setSelectedNoteIds(new Set([note.id]));
+      selectOnly(note.id);
       setSelectedFrameId(null);
       onWorkspaceEditModeChange(true);
     },
-    [onWorkspaceEditModeChange]
+    [onWorkspaceEditModeChange, selectOnly]
   );
 
   const {
@@ -934,8 +614,7 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
     onBrowseOpenEditor: openBoardNoteEditor,
     onBrowseLongPressStartEdit: enterEditFromTouchLongPress,
     onBeginSingleNoteDrag: (noteId) => {
-      setSelectedNoteId(noteId);
-      setSelectedNoteIds(new Set([noteId]));
+      selectOnly(noteId);
       setSelectedFrameId(null);
     },
     onNoteDragPointerMove: handleBoardNoteDragPointerMove,
@@ -947,76 +626,11 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
     isZoomingRef,
     isShiftPressed,
     notes,
-    setSelectedNoteId,
-    setSelectedNoteIds,
+    selection,
     setSelectedFrameId,
     onOpenNoteEditor: openBoardNoteEditor
   });
 
-  const browseTagLabelsInSelection = useMemo(
-    () => collectSortedUniqueTagLabelsFromSelection(selectedNoteIds, notes),
-    [selectedNoteIds, notes]
-  );
-  const browseSelectionHasUntagged = useMemo(
-    () => selectionHasUntaggedNotes(selectedNoteIds, notes),
-    [selectedNoteIds, notes]
-  );
-  const browseTimeSelectionHasTimedNotes = useMemo(
-    () => selectionHasTimedNotesInSelection(selectedNoteIds, notes),
-    [selectedNoteIds, notes]
-  );
-  const browseTagFilterCanApply = useMemo(
-    () =>
-      browseTagFilterPendingDefault ||
-      browseTagFilterPendingUntagged ||
-      browseTagFilterPendingLabels.size > 0,
-    [
-      browseTagFilterPendingDefault,
-      browseTagFilterPendingUntagged,
-      browseTagFilterPendingLabels,
-    ]
-  );
-
-  const applyBrowseTagFilterFromPanel = () => {
-    if (!browseTagFilterCanApply) return;
-    let nextIds: Set<string>;
-    if (browseTagFilterPendingDefault) {
-      nextIds = new Set(selectedNoteIds);
-    } else {
-      const labelSet = new Set(browseTagFilterPendingLabels);
-      const incU = browseTagFilterPendingUntagged;
-      nextIds = new Set<string>();
-      notes.forEach((n) => {
-        if (!selectedNoteIds.has(n.id)) return;
-        if (noteMatchesBoardTagFilter(n, labelSet, incU)) nextIds.add(n.id);
-      });
-    }
-    setBoardFilterTagLabels(new Set());
-    setBoardFilterIncludeUntagged(false);
-    setSelectedNoteIds(nextIds);
-    setSelectedNoteId(nextIds.size === 0 ? null : Array.from(nextIds)[0]);
-    setBrowseTagFilterPanelOpen(false);
-  };
-
-  const applyBrowseTimeFilterFromPanel = () => {
-    setBoardFilterTimeRange(null);
-    if (!browseTimeSelectionHasTimedNotes) {
-      setBrowseTimeFilterPanelOpen(false);
-      return;
-    }
-    const range = {
-      min: browseTimeFilterPendingMin,
-      max: browseTimeFilterPendingMax,
-    };
-    const nextIds = new Set<string>();
-    notes.forEach((n) => {
-      if (!selectedNoteIds.has(n.id)) return;
-      if (noteTimeRangeFullyContainedInFilter(n, range)) nextIds.add(n.id);
-    });
-    setSelectedNoteIds(nextIds);
-    setSelectedNoteId(nextIds.size === 0 ? null : Array.from(nextIds)[0]);
-    setBrowseTimeFilterPanelOpen(false);
-  };
 
   const browseFilterLayoutRevision = useMemo(
     () =>
@@ -1041,100 +655,6 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
       multiSelectDragOffset.y
     ]
   );
-
-  const notePassesBoardVisibilityFilters = useCallback(
-    (note: Note) => {
-      if (filterFrameIds.size > 0) {
-        const groupIds = note.groupIds || (note.groupId ? [note.groupId] : []);
-        if (!groupIds.some((id) => filterFrameIds.has(id))) return false;
-      }
-      const tagFilterActive =
-        boardFilterTagLabels.size > 0 || boardFilterIncludeUntagged;
-      if (tagFilterActive) {
-        if (
-          !noteMatchesBoardTagFilter(
-            note,
-            boardFilterTagLabels,
-            boardFilterIncludeUntagged
-          )
-        ) {
-          return false;
-        }
-      }
-      if (
-        browseTagFilterPanelOpen &&
-        !browseTagFilterPendingDefault
-      ) {
-        if (!selectedNoteIds.has(note.id)) return false;
-        if (
-          !noteMatchesBoardTagFilter(
-            note,
-            browseTagFilterPendingLabels,
-            browseTagFilterPendingUntagged
-          )
-        ) {
-          return false;
-        }
-      }
-      if (
-        browseTimeFilterPanelOpen &&
-        browseTimeSelectionHasTimedNotes
-      ) {
-        if (!selectedNoteIds.has(note.id)) return false;
-        if (
-          !noteTimeRangeFullyContainedInFilter(note, {
-            min: browseTimeFilterPendingMin,
-            max: browseTimeFilterPendingMax,
-          })
-        ) {
-          return false;
-        }
-      }
-      if (boardFilterTimeRange != null) {
-        if (!noteTimeRangeFullyContainedInFilter(note, boardFilterTimeRange))
-          return false;
-      }
-      return true;
-    },
-    [
-      filterFrameIds,
-      boardFilterTagLabels,
-      boardFilterIncludeUntagged,
-      boardFilterTimeRange,
-      browseTagFilterPanelOpen,
-      browseTagFilterPendingDefault,
-      browseTagFilterPendingLabels,
-      browseTagFilterPendingUntagged,
-      browseTimeFilterPanelOpen,
-      browseTimeSelectionHasTimedNotes,
-      browseTimeFilterPendingMin,
-      browseTimeFilterPendingMax,
-      selectedNoteIds,
-    ]
-  );
-
-  // Keyboard shift key support
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Shift') {
-        setIsShiftPressed(true);
-      }
-    };
-    
-    const handleKeyUp = (e: KeyboardEvent) => {
-      if (e.key === 'Shift') {
-        setIsShiftPressed(false);
-      }
-    };
-    
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
-    
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
-    };
-  }, []);
 
   useBoardFrameGroupShortcut({
     notes,
@@ -1175,207 +695,6 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
       updateNoteGroups();
     }
   }, [frames, draggingFrameId, resizingFrame, draggingNoteId, isMultiSelectDragging]);
-
-  // Apply initial transform when project changes or container is ready
-  const lastProjectIdRef = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    if (!containerRef.current || !projectId) return;
-    
-    // Only auto-initialize if the project has changed or it's the first time
-    if (lastProjectIdRef.current !== projectId || (transform.x === 0 && transform.y === 0 && transform.scale === 1)) {
-      lastProjectIdRef.current = projectId;
-      const initial = calculateInitialTransform();
-      
-      // Only set if different enough to avoid unnecessary updates
-      setTransform(prev => {
-        if (Math.abs(prev.x - initial.x) > 0.1 ||
-            Math.abs(prev.y - initial.y) > 0.1 ||
-            Math.abs(prev.scale - initial.scale) > 0.01) {
-          return initial;
-        }
-        return prev;
-      });
-    }
-  }, [projectId, calculateInitialTransform]); // 首帧绘制前恢复，避免默认缩放闪现
-
-
-  // Zoom to Fit on Enter Edit Mode with animation
-  useEffect(() => {
-    const placedNotes = notes.filter(isNoteBoardPlaced);
-    if (workspaceEditMode && placedNotes.length > 0 && containerRef.current) {
-        if (skipNextEditModeZoomRef.current) {
-            skipNextEditModeZoomRef.current = false;
-            return;
-        }
-        // Wait for DOM to render and measure text notes
-        const calculateBounds = () => {
-            const { width: cW, height: cH } = containerRef.current.getBoundingClientRect();
-            const endTransform = fitBoardNotesForEditMode(notes, { width: cW, height: cH });
-            if (!endTransform) return;
-
-            // 使用动画过渡
-            const startTransform = { ...transform };
-            const duration = 400; // 400ms 动画
-            const startTime = Date.now();
-            
-            const animate = () => {
-              const elapsed = Date.now() - startTime;
-              const progress = Math.min(elapsed / duration, 1);
-              // 使用 easeOutCubic 缓动函数
-              const eased = 1 - Math.pow(1 - progress, 3);
-              
-              setTransform({
-                x: startTransform.x + (endTransform.x - startTransform.x) * eased,
-                y: startTransform.y + (endTransform.y - startTransform.y) * eased,
-                scale: startTransform.scale + (endTransform.scale - startTransform.scale) * eased
-              });
-              
-              if (progress < 1) {
-                animationFrameRef.current = requestAnimationFrame(animate);
-              } else {
-                animationFrameRef.current = null;
-              }
-            };
-            
-            animationFrameRef.current = requestAnimationFrame(animate);
-        };
-
-        // Wait a frame for DOM to render text notes
-        requestAnimationFrame(() => {
-            // Give text notes time to measure
-            setTimeout(calculateBounds, 50);
-        });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspaceEditMode]);
-
-  // Navigate to specific coordinates when navigateToCoords is set, or restore saved transform
-  useEffect(() => {
-    if (!containerRef.current || !projectId) return;
-    
-    if (navigateToCoords) {
-      // ... same logic ...
-    } else {
-      // Only restore if transform is still at default (0,0,1) - meaning it's never been set by user
-      if (transform.x === 0 && transform.y === 0 && transform.scale === 1) {
-        const initial = calculateInitialTransform();
-        if (Math.abs(initial.x - transform.x) > 0.1 ||
-            Math.abs(initial.y - transform.y) > 0.1 ||
-            Math.abs(initial.scale - transform.scale) > 0.01) {
-          setTransform(initial);
-          onNavigateComplete?.();
-        }
-      }
-    }
-  }, [navigateToCoords, projectId]); // Significant reduction in dependencies
-
-  // 在指定位置创建便签（board 坐标；光标为中心，与预览框一致，不做网格吸附）
-  const createNoteAtPosition = (
-    boardX: number,
-    boardY: number,
-    waitForLongPressRelease = false
-  ) => {
-    const noteWidth = 256;
-    const noteHeight = 256;
-    const placeX = boardX - noteWidth / 2;
-    const placeY = boardY - noteHeight / 2;
-
-    const newNote: Note = {
-      id: generateId(),
-      createdAt: Date.now(),
-      coords: { lat: 0, lng: 0 },
-      emoji: '',
-      text: '',
-      fontSize: 3,
-      images: [],
-      tags: [],
-      boardX: placeX,
-      boardY: placeY,
-      variant: 'standard',
-      color: '#FFFDF5'
-    };
-    beginNewBoardNoteIntro(newNote);
-    if (waitForLongPressRelease) {
-      boardLongPressPreviewNoteRef.current = newNote;
-    } else {
-      openNewBoardNoteEditorAfterIntro();
-    }
-    setIsSelectingNotePosition(false);
-  };
-
-  const clearBoardLongPress = useCallback(() => {
-    if (boardLongPressTimerRef.current !== null) {
-      window.clearTimeout(boardLongPressTimerRef.current);
-      boardLongPressTimerRef.current = null;
-    }
-    boardLongPressStartRef.current = null;
-  }, []);
-
-  useEffect(() => clearBoardLongPress, [clearBoardLongPress]);
-
-  const commitBoardLongPressPreview = useCallback(() => {
-    const note = boardLongPressPreviewNoteRef.current;
-    if (!note) return;
-    boardLongPressPreviewNoteRef.current = null;
-    const edit = { noteId: note.id, value: '' };
-    inlineTitleEditRef.current = edit;
-    setInlineTitleEdit(edit);
-    setEditingNote(null);
-    setIsIntroPending(false);
-    onToggleEditor(false);
-  }, [onToggleEditor, setEditingNote, setIsIntroPending]);
-
-  const cancelBoardLongPressPreview = useCallback(() => {
-    boardLongPressPreviewNoteRef.current = null;
-    cancelPendingNoteIntro();
-  }, [cancelPendingNoteIntro]);
-
-  const cancelTransientBoardInteraction = useCallback(
-    (pointerId?: number) => {
-      const active = interactionRef.current;
-      if (
-        pointerId != null &&
-        active.kind !== 'idle' &&
-        active.pointerId !== pointerId
-      ) {
-        return;
-      }
-      clearBoardLongPress();
-      if (boardLongPressTriggeredRef.current) cancelBoardLongPressPreview();
-      boardLongPressTriggeredRef.current = false;
-      resetInteraction(pointerId);
-      if (pointerId == null) releaseAllPointers();
-      else releasePointer(pointerId);
-      setBoxSelectStart(null);
-      setBoxSelectEnd(null);
-      setDrawingFrameStart(null);
-      setDrawingFrameEnd(null);
-      setLocalDraggingFramePos(null);
-      setLocalResizingFrameSize(null);
-      if (imageResizeSettleTimerRef.current) {
-        clearTimeout(imageResizeSettleTimerRef.current);
-        imageResizeSettleTimerRef.current = null;
-      }
-      setLocalResizingImageSize(null);
-      clearSelectionScalePreview();
-      dragRectRef.current = null;
-    },
-    [
-      cancelBoardLongPressPreview,
-      clearBoardLongPress,
-      clearSelectionScalePreview,
-      interactionRef,
-      releaseAllPointers,
-      releasePointer,
-      resetInteraction
-    ]
-  );
-
-  useEffect(() => {
-    const handleWindowBlur = () => cancelTransientBoardInteraction();
-    window.addEventListener('blur', handleWindowBlur);
-    return () => window.removeEventListener('blur', handleWindowBlur);
-  }, [cancelTransientBoardInteraction]);
 
   const boardObjectContainsPosition = useCallback(
     (boardX: number, boardY: number) => {
@@ -1418,22 +737,14 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
       );
       if (boardObjectContainsPosition(boardX, boardY)) return;
 
-      clearBoardLongPress();
-      boardLongPressTriggeredRef.current = false;
-      boardLongPressStartRef.current = { clientX: e.clientX, clientY: e.clientY, boardX, boardY };
-      boardLongPressTimerRef.current = window.setTimeout(() => {
-        boardLongPressTimerRef.current = null;
-        const press = boardLongPressStartRef.current;
-        if (!press || boardObjectContainsPosition(press.boardX, press.boardY)) return;
-        boardLongPressTriggeredRef.current = true;
-        resetInteraction();
-        if (navigator.vibrate) navigator.vibrate(VIBRATION_MEDIUM);
-        createNoteAtPosition(press.boardX, press.boardY, true);
-      }, 500);
+      scheduleBoardLongPress(
+        { clientX: e.clientX, clientY: e.clientY, boardX, boardY },
+        boardObjectContainsPosition, resetInteraction
+      );
     },
     [
       boardObjectContainsPosition,
-      clearBoardLongPress,
+      scheduleBoardLongPress,
       draggingFrameId,
       isBoxSelecting,
       isDrawingFrame,
@@ -1456,368 +767,40 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
     setIsZooming,
     interactionRef,
     resetInteraction,
-    releaseAllPointers,
+    releaseAllPointers: capture.releaseAllPointers,
     cancelBrowseLongPress,
     onTransformChange
   });
 
-  const handleBoardPointerMoveController = createBoardPointerMoveHandler({
-    containerRef,
-    dragRectRef,
-    transform,
-    transformRef,
-    interactionRef,
-    longPressStartRef: boardLongPressStartRef,
-    clearLongPress: clearBoardLongPress,
-    isSelectingNotePosition,
-    setNotePositionPreview,
-    isShiftPressed,
-    notes,
-    selectedNoteIds,
-    boxSelectStart,
-    setBoxSelectEnd,
-    setDrawingFrameEnd,
-    setSelectedNoteIds,
-    setLocalDraggingFramePos,
-    setLocalResizingFrameSize,
-    setLocalResizingImageSize,
-    selectionScaleStartPosesRef,
-    setSelectionScalePreview,
-    isZoomingRef,
-    updatePanning,
-    setTransform
-  });
-
-  const handleBoardPointerDownController = createBoardPointerDownHandler({
-    containerRef,
-    dragRectRef,
-    transform,
-    interactionRef,
-    stopAnimations,
-    isDrawingFrame,
-    workspaceEditMode,
-    setIsDrawingFrame,
-    beginDrawingFrame,
-    setDrawingFrameStart,
-    setDrawingFrameEnd,
-    startBoardLongPress,
-    cancelBrowseLongPress,
-    onBlankPointerDown: commitInlineTitle,
-    isBoxSelectToolActive: () => boxSelectToolActiveRef.current,
-    isShiftPressed,
-    draggingNoteId,
-    isResizingImage: Boolean(resizingImage),
-    beginBoxSelecting,
-    setBoxSelectStart,
-    setBoxSelectEnd,
-    setSelectedNoteIds,
-    setSelectedNoteId,
-    beginPanning,
-    capturePointer
-  });
-
-  const handleBoardPointerUpController = createBoardPointerUpHandler({
-    containerRef,
-    dragRectRef,
-    transform,
-    transformRef,
-    interactionRef,
-    boardLongPressTriggeredRef,
-    clearBoardLongPress,
-    commitBoardLongPressPreview,
-    resetInteraction,
-    releasePointer,
-    selectionScalePreview,
-    selectionScaleStartPosesRef,
-    selectionScaleSettleExpectedRef,
-    selectionScaleSettleTimerRef,
-    clearSelectionScalePreview,
-    notes,
-    frames,
-    applyProjectNotes: commitProjectNotes,
-    localResizingFrameSize,
-    setLocalResizingFrameSize,
-    localResizingImageSize,
-    setLocalResizingImageSize,
-    localDraggingFramePos,
-    setLocalDraggingFramePos,
-    isWaitingForSyncRef,
-    imageResizeSettleTimerRef,
-    onUpdateFrames,
-    onUpdateNote,
-    drawingFrameEnd,
-    selectedNoteIds,
-    isDrawingFrame,
-    setIsDrawingFrame,
-    setBoxSelectStart,
-    setBoxSelectEnd,
-    setDrawingFrameStart,
-    setDrawingFrameEnd,
-    setSelectedFrameId,
-    setEditingFrameId,
-    setEditingFrameTitle,
-    movementFromOrigin,
-    onTransformChange,
-    isMultiSelectDragging,
-    isZooming,
-    isSelectingNotePosition,
-    createNoteAtPosition,
-    editingFrameId,
-    selectedFrameId,
-    selectedNoteId,
-    isShiftPressed,
-    setSelectedNoteId,
-    setSelectedNoteIds,
-    workspaceEditMode,
-    filterFrameIds,
-    boardFilterTagLabels,
-    boardFilterIncludeUntagged,
-    boardFilterTimeRange,
-    setFilterFrameIds,
-    setBoardFilterTagLabels,
-    setBoardFilterIncludeUntagged,
-    setBoardFilterTimeRange
-  });
-
-  // A note layer may deliberately stop a bubbling pointer-up for its own drag.
-  // A marquee's pointer is captured by the canvas, so end its b-state during
-  // capture before a child can absorb that release. Other pointer-up flows
-  // keep their existing bubbling behaviour.
-  const handleBoxSelectPointerUpCapture = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      if (interactionRef.current.kind !== 'box-selecting') return;
-      event.stopPropagation();
-      handleBoardPointerUpController(event);
-    },
-    [handleBoardPointerUpController, interactionRef]
-  );
-
-  const handleBoxSelectPointerCancelCapture = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      if (interactionRef.current.kind !== 'box-selecting') return;
-      event.stopPropagation();
-      cancelTransientBoardInteraction(event.pointerId);
-    },
-    [cancelTransientBoardInteraction, interactionRef]
-  );
-
-  const handleBoxSelectLostPointerCapture = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      if (interactionRef.current.kind === 'box-selecting') {
-        cancelTransientBoardInteraction(event.pointerId);
-      }
-    },
-    [cancelTransientBoardInteraction, interactionRef]
-  );
-
-  const handleBoardDoubleClick = (e: React.MouseEvent) => {
-    // 仅空白画布生效：子元素（便签/连线/frame 等）上的双击由各自逻辑处理
-    if (e.target !== e.currentTarget) return;
-    if (isZooming) return;
-
-    // 双击空白画布：编辑模式下退出编辑；非编辑模式只做一次选中清理（幂等）
-    setSelectedFrameId(null);
-    setSelectedNoteId(null);
-    setSelectedNoteIds(new Set());
-    if (workspaceEditMode) {
-      onWorkspaceEditModeChange(false);
-      setBoxSelectToolActive(false);
-      setBoxSelectStart(null);
-      setBoxSelectEnd(null);
-      setIsDrawingFrame(false);
-      setDrawingFrameStart(null);
-      setDrawingFrameEnd(null);
-      setEditingFrameId(null);
-    }
+  // 三个处理器读取同一帧的画布状态。每个处理器通过自己的参数类型限定依赖。
+  const pointerContext = {
+    ...machine, ...capture, ...tools, ...previews,
+    containerRef, dragRectRef, transform, transformRef, setTransform, stopAnimations, workspaceEditMode,
+    notes, frames, selectedNoteId, selectedNoteIds, setSelectedNoteId, setSelectedNoteIds,
+    isZoomingRef, isZooming, isMultiSelectDragging, draggingNoteId, isResizingImage: Boolean(resizingImage),
+    longPressStartRef: boardLongPressStartRef, clearLongPress: clearBoardLongPress,
+    startBoardLongPress, cancelBrowseLongPress, onBlankPointerDown: commitInlineTitle,
+    boardLongPressTriggeredRef, clearBoardLongPress, commitBoardLongPressPreview, createNoteAtPosition,
+    applyProjectNotes: commitProjectNotes, onUpdateFrames, onUpdateNote, onTransformChange,
+    boardFilterTagLabels, boardFilterIncludeUntagged, boardFilterTimeRange,
+    setBoardFilterTagLabels, setBoardFilterIncludeUntagged, setBoardFilterTimeRange
   };
+  const handleBoardPointerMoveController = createBoardPointerMoveHandler(pointerContext);
+  const handleBoardPointerDownController = createBoardPointerDownHandler(pointerContext);
+  const handleBoardPointerUpController = createBoardPointerUpHandler(pointerContext);
 
-  const handleFrameSelect = useCallback(
-    (frameId: string) => {
-      if (isZooming || !workspaceEditMode) return;
-      setSelectedFrameId(frameId);
-      setSelectedNoteId(null);
-    },
-    [isZooming, workspaceEditMode]
-  );
-
-  const handleFrameDragStart = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>, frame: Frame) => {
-      event.stopPropagation();
-      stopAnimations();
-      if (!workspaceEditMode || isZooming) return;
-      const rect = containerRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      dragRectRef.current = rect;
-      const boardPoint = clientToBoardPoint(
-        clientPoint(event.clientX, event.clientY),
-        rect,
-        transform
-      );
-      beginDraggingFrame(event.pointerId, frame.id, {
-        x: boardPoint.x - frame.x,
-        y: boardPoint.y - frame.y
-      });
-      setSelectedFrameId(frame.id);
-      setSelectedNoteId(null);
-      event.currentTarget.setPointerCapture(event.pointerId);
-    },
-    [
-      beginDraggingFrame,
-      isZooming,
-      stopAnimations,
-      transform.scale,
-      transform.x,
-      transform.y,
-      workspaceEditMode
-    ]
-  );
-
-  const handleFrameResizeStart = useCallback(
-    (
-      event: React.PointerEvent<HTMLDivElement>,
-      frame: Frame,
-      corner: BoardFrameResizeCorner
-    ) => {
-      event.stopPropagation();
-      stopAnimations();
-      const rect = containerRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      dragRectRef.current = rect;
-      const { x: worldX, y: worldY } = clientToBoardPoint(
-        clientPoint(event.clientX, event.clientY),
-        rect,
-        transform
-      );
-      const fixedX = corner.includes('left') ? frame.x + frame.width : frame.x;
-      const fixedY = corner.includes('top') ? frame.y + frame.height : frame.y;
-      beginResizingFrame(event.pointerId, frame.id, fixedX, fixedY);
-      setLocalResizingFrameSize({
-        x: Math.min(fixedX, worldX),
-        y: Math.min(fixedY, worldY),
-        width: Math.max(100, Math.abs(fixedX - worldX)),
-        height: Math.max(100, Math.abs(fixedY - worldY))
-      });
-      event.currentTarget.setPointerCapture(event.pointerId);
-    },
-    [beginResizingFrame, stopAnimations, transform.scale, transform.x, transform.y]
-  );
-
-  const handleSelectionScaleStart = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>, corner: SelectionScaleCorner) => {
-      event.stopPropagation();
-      event.preventDefault();
-      if (!workspaceEditMode || selectedNoteIds.size < 2 || isZoomingRef.current) return;
-      stopAnimations();
-      const rect = containerRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      dragRectRef.current = rect;
-
-      const selected = notes.filter((n) => selectedNoteIds.has(n.id));
-      const bounds = computeSelectionContentBounds(selected);
-      if (!bounds) return;
-
-      const fixed = selectionFixedPoint(bounds, corner);
-      const moving = selectionMovingCorner(bounds, corner);
-      const startPoses = snapshotSelectionPoses(notes, selectedNoteIds);
-      if (startPoses.size < 2) return;
-
-      selectionScaleSettleExpectedRef.current = null;
-      if (selectionScaleSettleTimerRef.current) {
-        clearTimeout(selectionScaleSettleTimerRef.current);
-        selectionScaleSettleTimerRef.current = null;
-      }
-      selectionScaleStartPosesRef.current = startPoses;
-      setSelectionScalePreview(scaledSelectionPositions(startPoses, fixed, { scaleX: 1, scaleY: 1 }));
-      beginScalingSelection(event.pointerId, {
-        corner,
-        fixedX: fixed.x,
-        fixedY: fixed.y,
-        startMovingX: moving.x,
-        startMovingY: moving.y
-      });
-      capturePointer(event.pointerId);
-      try {
-        event.currentTarget.setPointerCapture(event.pointerId);
-      } catch {
-        /* ignore */
-      }
-    },
-    [
-      beginScalingSelection,
-      capturePointer,
-      notes,
-      selectedNoteIds,
-      stopAnimations,
-      workspaceEditMode
-    ]
-  );
-
-  const handleSelectionChromeHandleStart = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>, corner: SelectionScaleCorner) => {
-      if (selectedNoteIds.size > 1) {
-        handleSelectionScaleStart(event, corner);
-        return;
-      }
-      event.stopPropagation();
-      event.preventDefault();
-      if (!workspaceEditMode || selectedNoteIds.size !== 1 || isZoomingRef.current) return;
-      const note = notes.find((n) => selectedNoteIds.has(n.id));
-      if (!note || !noteRendersAsBoardSticker(note)) return;
-      stopAnimations();
-      const rect = containerRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      dragRectRef.current = rect;
-      const preview = localResizingImageSize?.id === note.id ? localResizingImageSize : null;
-      const { width, height } = boardNoteDimensions(note);
-      beginResizingImage(event.pointerId, {
-        id: note.id,
-        corner,
-        startWidth: preview?.width ?? width,
-        startHeight: preview?.height ?? height,
-        startBoardX: preview?.x ?? note.boardX,
-        startBoardY: preview?.y ?? note.boardY
-      });
-      capturePointer(event.pointerId);
-      try {
-        event.currentTarget.setPointerCapture(event.pointerId);
-      } catch {
-        /* ignore */
-      }
-    },
-    [
-      beginResizingImage,
-      capturePointer,
-      handleSelectionScaleStart,
-      localResizingImageSize,
-      notes,
-      selectedNoteIds,
-      stopAnimations,
-      workspaceEditMode
-    ]
-  );
-
-  const enterBoardEditMode = useCallback(() => {
-    if (isSelectingNotePosition) setIsSelectingNotePosition(false);
-    onWorkspaceEditModeChange(true);
-  }, [isSelectingNotePosition, onWorkspaceEditModeChange]);
-
-  const exitBoardEditMode = useCallback(() => {
-    if (isSelectingNotePosition) setIsSelectingNotePosition(false);
-    onWorkspaceEditModeChange(false);
-    setBoxSelectToolActive(false);
-    setBoxSelectStart(null);
-    setBoxSelectEnd(null);
-    setIsDrawingFrame(false);
-    setDrawingFrameStart(null);
-    setDrawingFrameEnd(null);
-    setSelectedFrameId(null);
-    resetInteraction();
-    setLocalDraggingFramePos(null);
-    setLocalResizingFrameSize(null);
-    setLocalResizingImageSize(null);
-    setEditingFrameTitle('');
-    setEditingFrameId(null);
-  }, [isSelectingNotePosition, onWorkspaceEditModeChange, resetInteraction, setBoxSelectToolActive]);
+  const {
+    cancelTransientBoardInteraction, handleBoxSelectPointerUpCapture,
+    handleBoxSelectPointerCancelCapture, handleBoxSelectLostPointerCapture
+  } = useBoardGestureLifecycle({
+    machine, capture, creation, dragRectRef, handleBoardPointerUpController,
+    clearGestureBounds: tools.clearGestureBounds, cancelPreviews: previews.cancelPreviews
+  });
+  const { handleFrameSelect, handleFrameDragStart, handleFrameResizeStart, handleSelectionChromeHandleStart } =
+    useBoardResizeHandles({
+      machine, viewport, previews, containerRef, notes, workspaceEditMode, selectedNoteIds,
+      setSelectedNoteId, setSelectedFrameId, capturePointer: capture.capturePointer
+    });
 
   return (
     <div
@@ -2195,47 +1178,8 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
                     setBrowseTimeFilterPanelOpen(false);
                     onWorkspaceEditModeChange(true);
                   }}
-                  onOpenBrowseTagFilterPanel={() => {
-                    setBrowseTagFilterPanelOpen((open) => {
-                      if (open) return false;
-                      setBrowseTimeFilterPanelOpen(false);
-                      setBrowseTagFilterPendingDefault(true);
-                      setBrowseTagFilterPendingLabels(new Set());
-                      setBrowseTagFilterPendingUntagged(false);
-                      return true;
-                    });
-                  }}
-                  onOpenBrowseTimeFilterPanel={() => {
-                    setBrowseTagFilterPanelOpen(false);
-                    setBrowseTimeFilterPanelOpen((open) => {
-                      if (open) return false;
-                      const sel = computeTimeRangeFromSelection(selectedNoteIds, notes);
-                      const globalSpan = computeTimeRangeFromAllNotes(notes);
-                      const fallback = { min: 1900, max: 2100 };
-                      if (sel) {
-                        let lo = sel.min;
-                        let hi = sel.max;
-                        if (lo === hi) {
-                          lo -= 1;
-                          hi += 1;
-                        }
-                        setBrowseTimeFilterSliderMinBound(lo);
-                        setBrowseTimeFilterSliderMaxBound(hi);
-                        setBrowseTimeFilterPendingMin(sel.min);
-                        setBrowseTimeFilterPendingMax(sel.max);
-                      } else {
-                        const g = globalSpan ?? fallback;
-                        const pad = 2;
-                        const lo = g.min - pad;
-                        const hi = g.max + pad;
-                        setBrowseTimeFilterSliderMinBound(lo);
-                        setBrowseTimeFilterSliderMaxBound(hi);
-                        setBrowseTimeFilterPendingMin(lo);
-                        setBrowseTimeFilterPendingMax(hi);
-                      }
-                      return true;
-                    });
-                  }}
+                  onOpenBrowseTagFilterPanel={toggleTagFilter}
+                  onOpenBrowseTimeFilterPanel={toggleTimeFilter}
                   onStopToolbarEvent={stopToolbarEvent}
                   editPanelNode={
                     <>
@@ -2434,52 +1378,16 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
             onEnterEditMode={enterBoardEditMode}
             onExitEditMode={exitBoardEditMode}
             onClearSelectingNotePosition={() => setIsSelectingNotePosition(false)}
-            onToggleSelectNotePosition={() => {
-              if (isSelectingNotePosition) {
-                setIsSelectingNotePosition(false);
-              } else {
-                setBoxSelectToolActive(false);
-                setBoxSelectStart(null);
-                setBoxSelectEnd(null);
-                setIsDrawingFrame(false);
-                setDrawingFrameStart(null);
-                setDrawingFrameEnd(null);
-                setIsSelectingNotePosition(true);
-              }
-            }}
+            onToggleSelectNotePosition={toggleSelectNotePosition}
             onAddImage={() => {
               if (isSelectingNotePosition) setIsSelectingNotePosition(false);
               boardImport.handleAddImageClick();
             }}
-            onEnableDrawFrame={() => {
-              if (isSelectingNotePosition) setIsSelectingNotePosition(false);
-              setIsDrawingFrame(true);
-              setBoxSelectToolActive(false);
-              setBoxSelectStart(null);
-              setBoxSelectEnd(null);
-              setSelectedFrameId(null);
-            }}
-            onToggleBoxSelect={() => {
-              const nextToolActive = !boxSelectToolActiveRef.current;
-              setBoxSelectToolActive(nextToolActive);
-              // Tool state (a) and gesture state (b) are never reused: a
-              // toggle always ends the current gesture without creating one.
-              resetInteraction();
-              setBoxSelectStart(null);
-              setBoxSelectEnd(null);
-              if (nextToolActive) {
-                setSelectedNoteIds(new Set());
-                setSelectedNoteId(null);
-                setIsDrawingFrame(false);
-                setDrawingFrameStart(null);
-                setDrawingFrameEnd(null);
-                setIsSelectingNotePosition(false);
-              }
-            }}
+            onEnableDrawFrame={enableDrawFrame}
+            onToggleBoxSelect={toggleBoxSelect}
             />
           }
         />
-
         
         {/* Hidden file inputs */}
         <input
@@ -2508,97 +1416,28 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
         />
 
         <ChromeNoteSlot
-          kind={editingNote && !isIntroPending ? 'editor' : null}
-          onClose={() => {
-            if (boardNoteDirtyRef.current) setConfirmOutsideClose(true);
-            else closeEditor('discarded');
-          }}
+          kind={editorOpen ? 'editor' : null}
+          onClose={editorHost.editorProps.onRequestOutsideClose}
           appearance={chromeAppearance}
           motionAnchor={noteEditorAnimationAnchor}
           dismissIgnoreRefs={[boardToolbarRef]}
           resolve={() => {
-            const editorSlot = chromeNoteEditorSlotLayout(compactViewport, boardNoteEditorSurface);
-            return {
-              backdropLabel: '关闭编辑器',
-              'aria-label': '便签编辑器',
-              ...editorSlot,
-              children: (
-          <DeferredNoteEditor
-              shell={false}
-              isOpen={!!editingNote && !isIntroPending}
-              saveDraftRef={boardNoteSaveRef}
-              hasUnsavedChangesRef={boardNoteDirtyRef}
-              onClose={closeEditor}
-              onSaveClose={() => closeEditor('saved')}
-              animationAnchor={noteEditorAnimationAnchor}
-              initialNote={(() => {
-                if (!editingNote) return {};
-                const fromProject = notes.find((n) => n.id === editingNote.id);
-                if (!fromProject) return editingNote;
-                // editingNote 可能已 hydrate 出展示 URL；项目态仍是 img-*，合并以免编辑器重解析失败/卡加载
-                const preferResolvedImages =
-                  (editingNote.images || []).some((img) => typeof img === 'string' && img.startsWith('data:image/'));
-                return {
-                  ...fromProject,
-                  ...editingNote,
-                  images: preferResolvedImages ? editingNote.images : fromProject.images,
-                  imageRefs: editingNote.imageRefs ?? fromProject.imageRefs,
-                  sketch:
-                    editingNote.sketch && String(editingNote.sketch).startsWith('data:image/')
-                      ? editingNote.sketch
-                      : fromProject.sketch
-                };
-              })()}
-              isNewNote={!!editingNote?.id && !notes.some((note) => note.id === editingNote.id)}
-              onDelete={(noteId) => deleteBoardNotesWithExit([noteId])}
-              onSwitchToMapView={onSwitchToMapView}
-              mapStyleId={mapStyleId}
-              themeColor={themeColor}
-              mapUiChromeOpacity={mapUiChromeOpacity}
-              mapUiChromeBlurPx={mapUiChromeBlurPx}
-              chromeAppearance={chromeAppearance}
-              onSave={(updated) => {
-                  if (updated.id && notes.some(n => n.id === updated.id)) {
-                      // 确保保留原始note的variant
-                      const existingNote = notes.find(n => n.id === updated.id);
-                      const fullNote: Note = {
-                          ...existingNote!,
-                          ...updated,
-                          variant: updated.variant || existingNote!.variant,
-                          // Always use updated.images if it exists (even if empty array)
-                          // This ensures new uploads are saved, not reverted to old images
-                          images: updated.images !== undefined ? updated.images : (existingNote!.images || []),
-                          imageRefs:
-                            updated.imageRefs !== undefined
-                              ? updated.imageRefs
-                              : existingNote!.imageRefs,
-                          // Always use updated.sketch if it exists (even if undefined to clear)
-                          // This ensures new sketches are saved, not reverted to old sketch
-                          sketch: 'sketch' in updated ? updated.sketch : existingNote!.sketch
-                      };
-                      // 先让项目态接收保存结果。编辑器随后会立即关闭，不能再把同一条
-                      // 记录写回 editingNote，否则已保存便签会和关闭动作竞争、重新占住槽位。
-                      return onUpdateNote(fullNote);
-                  } else if (onAddNote && updated.id) {
-                      // 新便签：必须先以 editingNote 为底（保留 boardX/boardY/coords 等位置字段），
-                      // 再覆盖编辑器返回的内容字段。
-                      const base = editingNote ?? {};
-                      const fullNote: Note = {
-                          ...base,
-                          ...updated,
-                          variant: updated.variant || (base as Note).variant || 'standard',
-                          images: updated.images !== undefined ? updated.images : ((base as Note).images || []),
-                          sketch: 'sketch' in updated ? updated.sketch : (base as Note).sketch
-                      } as Note;
-                      // 这张卡片已作为临时便签完成过一次入场；保存后只接管内容，
-                      // 不再重复播放第二次出现动画。
-                      onAddNote(fullNote);
-                      setEditingNote(null);
-                  }
-              }}
-          />
-              )
-            };
+            const stored = editingNote && notes.find(note => note.id === editingNote.id);
+            return noteEditorSlot(compactViewport, boardNoteEditorSurface, {
+              ...editorHost.editorProps,
+              isOpen: editorOpen,
+              animationAnchor: noteEditorAnimationAnchor,
+              initialNote: boardEditorInitialNote(editingNote, stored),
+              isNewNote: !!editingNote?.id && !stored,
+              onDelete: id => deleteBoardNotesWithExit([id]),
+              onSave: patch => saveBoardDraft(patch, editingNote, notes, onUpdateNote, onAddNote),
+              onSwitchToMapView,
+              mapStyleId,
+              themeColor,
+              mapUiChromeOpacity,
+              mapUiChromeBlurPx,
+              chromeAppearance
+            });
           }}
         />
 
@@ -2606,27 +1445,9 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
       </BoardCanvasShell>
 
       <SaveBeforeCloseDialog
-        open={confirmOutsideClose && !!editingNote && !isIntroPending}
-        saving={savingOutsideClose}
+        {...editorHost.dialogProps}
         themeColor={themeColor}
         panelChromeStyle={panelChromeStyle}
-        onCancel={() => setConfirmOutsideClose(false)}
-        onDiscard={() => {
-          setConfirmOutsideClose(false);
-          closeEditor('discarded');
-        }}
-        onSave={async () => {
-          const save = boardNoteSaveRef.current;
-          if (!save) return;
-          setSavingOutsideClose(true);
-          try {
-            const outcome = await save();
-            setConfirmOutsideClose(false);
-            closeEditor(outcome);
-          } finally {
-            setSavingOutsideClose(false);
-          }
-        }}
       />
 
       {/* 必须位于画布容器之外：Board 的原生双指/滚轮监听只属于画布，不能截获待定箱滚动。 */}

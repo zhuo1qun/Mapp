@@ -1,10 +1,12 @@
+import { DownloadDialog, useDownloadConfirmation } from './ui/DownloadDialog';
+import { useImageEditing } from './hooks/useImageEditing';
 import React, { Suspense, lazy, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Note, Tag } from '../types';
 import { THEME_COLOR } from '../constants';
 import { generateId, parseNoteContent } from '../utils';
-import { buildEditorModel, fromEditorModel } from '../utils/note/editorModel';
+import { useNoteDraft, type NoteDraftHost } from './hooks/useNoteDraft';
 import { firstLineInputEmoji, resolveNoteEmoji } from '../utils/note/textEmoji';
-import { isNoteContentEmpty, submitNoteDraft, type NoteDraftOutcome } from '../utils/note/draftLifecycle';
+import { isNoteContentEmpty } from '../utils/note/draftLifecycle';
 import { useTiptapEditor } from './hooks/useTiptapEditor';
 import { useNoteState } from './hooks/useNoteState';
 import { useMediaHandler } from './hooks/useMediaHandler';
@@ -36,9 +38,7 @@ import { ExternalNavigationSheet } from './map/overlays/ExternalNavigationSheet'
 import { ChromePresence } from './ui/ChromeSheetPresence';
 import { CHROME_DIALOG_SURFACE_SHELL_CLASS } from './ui/ChromeDialogSurface';
 import { useChromeAppearance } from './ui/chromeAppearanceContext';
-import { fitBoardMediaDimensions } from '../utils/board/boardPlacement';
 import { loadCameraResource, loadDrawingResource, loadMediaDetailResource } from '../utils/resources/featureResources';
-import { ensureNoteMediaSynced } from '../utils/persistence/noteMediaSync';
 
 const LazyDrawingCanvas = lazy(async () => {
   const module = await loadDrawingResource();
@@ -57,22 +57,16 @@ const LazyEmojiPicker = lazy(async () => {
   return { default: module.EmojiPicker };
 });
 
-export interface NoteEditorProps {
+export interface NoteEditorProps extends NoteDraftHost {
   initialNote?: Partial<Note>;
   isOpen: boolean;
-  onClose: () => void;
-  /** 保存成功后的关闭路径；可与取消草稿的关闭过渡不同。 */
-  onSaveClose?: () => void;
   /** 仅点击编辑器外部时触发；用于先询问是否保存。 */
   onRequestOutsideClose?: () => void;
-  /** 供记录切换等场景先提交当前草稿、但不关闭编辑器。 */
-  saveDraftRef?: React.MutableRefObject<(() => Promise<NoteDraftOutcome>) | null>;
-  /** 点击外部关闭前，供窗口宿主同步判断当前编辑会话是否有未保存修改。 */
-  hasUnsavedChangesRef?: React.MutableRefObject<boolean>;
-  onSave: (note: Partial<Note>) => void | Promise<void>;
+  onRequestSave?: () => Promise<void>;
+  saving?: boolean;
+  saveError?: string | null;
   /** 调用方尚未把这条便签写入项目数据。 */
   isNewNote?: boolean;
-  onDelete?: (noteId: string) => void | Promise<void>;
   onSwitchToMapView?: (coords?: { lat: number; lng: number; zoom?: number }) => void;
   onSwitchToBoardView?: (coords?: { x: number; y: number }, mapInstance?: any) => void;
   themeColor?: string;
@@ -107,6 +101,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   onClose,
   onSaveClose,
   onRequestOutsideClose,
+  onRequestSave,
+  saving = false,
+  saveError,
   saveDraftRef,
   hasUnsavedChangesRef,
   onSave,
@@ -154,8 +151,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const richPasteHandlerRef = useRef<(event: ClipboardEvent) => void>(() => {});
 
-  const [startYear, setStartYear] = useState<number | undefined>(initialNote?.startYear);
-  const [endYear, setEndYear] = useState<number | undefined>(initialNote?.endYear);
   const dismissTimeRangePanelRef = useRef<() => void>(() => {});
 
   const {
@@ -164,6 +159,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setEmoji,
     setText,
     setIsFavorite,
+    setStartYear,
+    setEndYear,
     setTags,
     setIsAddingTag,
     setEditingTagId,
@@ -175,6 +172,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     emoji,
     text,
     isFavorite,
+    startYear,
+    endYear,
     tags,
     isPreviewMode,
     isAddingTag,
@@ -188,12 +187,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   useEffect(() => {
     if (inputEmoji) setShowEmojiPicker(false);
   }, [inputEmoji]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    setStartYear(initialNote?.startYear);
-    setEndYear(initialNote?.endYear);
-  }, [initialNote?.id, isOpen]);
 
   const { editor } = useTiptapEditor({
     noteId: initialNote?.id,
@@ -237,39 +230,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   );
 
   const color = '#FFFFFF';
+  const download = useDownloadConfirmation(isOpen);
 
-  const {
-    mediaItems,
-    displaySrcs,
-    reorderMedia,
-    removeMediaAt,
-    images,
-    setImages,
-    imageRefs,
-    sketch,
-    appendSketch,
-    appendDisplayImages,
-    isProcessingImages,
-    isResolvingMedia,
-    handleImageUpload,
-    handlePaste,
-    handleDropImages,
-    removeImage,
-    removeSketch,
-    applyLassoSticker,
-    applyAutoBackgroundRemoval,
-    setImageVariantEnabled,
-    loadOriginalImageSrc,
-    persistMediaForSave,
-    materializeRemoteAt,
-    rotateMediaCounterClockwise,
-    replaceMediaWithLocalBlob,
-    isVariantAppliedAt,
-    previewImage,
-    setPreviewImage,
-    previewImageIndex,
-    setPreviewImageIndex
-  } = useMediaHandler({
+  const media = useMediaHandler({
+    confirmDownload: download.ask,
     initialNote,
     isOpen,
     text,
@@ -277,6 +241,25 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     textareaRef,
     insertTextAtSelection: insertTextAtEditorSelection
   });
+  const {
+    mediaItems,
+    displaySrcs,
+    reorderMedia,
+    removeMediaAt,
+    appendSketch,
+    appendDisplayImages,
+    isProcessingImages,
+    isResolvingMedia,
+    handleImageUpload,
+    handlePaste,
+    handleDropImages,
+    persistMediaForSave,
+    materializeRemoteAt,
+    previewImage,
+    setPreviewImage,
+    previewImageIndex,
+    setPreviewImageIndex
+  } = media;
   richPasteHandlerRef.current = handlePaste;
   const consumedMediaPreviewRequestRef = useRef<number | null>(null);
 
@@ -318,35 +301,21 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     }
   }, [isOpen, autoOpenCamera]);
 
-  const [lassoIndex, setLassoIndex] = useState<number | null>(null);
-  const [lassoSourceSrc, setLassoSourceSrc] = useState<string | null>(null);
-  const [cropBusy, setCropBusy] = useState(false);
-  const [autoRemoveStatus, setAutoRemoveStatus] = useState<string | null>(null);
-  const [remoteAccessRequest, setRemoteAccessRequest] = useState<{
-    index: number;
-    url: string;
-    action: 'auto' | 'lasso';
-  } | null>(null);
-  const [remoteAccessBusy, setRemoteAccessBusy] = useState(false);
-  const [remoteAccessError, setRemoteAccessError] = useState<string | null>(null);
-  const [stickerSize, setStickerSize] = useState<{ width: number; height: number } | null>(null);
   const [canvasMediaDetailDismissed, setCanvasMediaDetailDismissed] = useState(false);
   const hasExplicitMediaPreview = !!previewImage && displaySrcs.length > 0;
   // Table 首张媒体随记录出现，但只有用户点缩略图时才移动画布到详情窗。
   const showInitialCanvasMediaDetail =
     isCanvasWindow && !canvasMediaDetailDismissed && displaySrcs.length > 0;
+  const detailIndex = hasExplicitMediaPreview ? previewImageIndex : 0;
+  const { stickerSize, resetPreview, detailProps } = useImageEditing(media, detailIndex, initialNote?.id, isOpen);
   const mediaDetailOpen =
     isOpen &&
-    (hasExplicitMediaPreview || showInitialCanvasMediaDetail || (lassoIndex != null && !!lassoSourceSrc));
+    (hasExplicitMediaPreview || showInitialCanvasMediaDetail || !!detailProps.lassoImageSrc);
   const canvasMediaDetailOpen = isCanvasWindow && mediaDetailOpen;
 
   useEffect(() => {
     setCanvasMediaDetailDismissed(false);
   }, [initialNote?.id, isOpen]);
-
-  useEffect(() => {
-    setAutoRemoveStatus(null);
-  }, [initialNote?.id, previewImageIndex]);
 
   useEffect(() => {
     onCanvasMediaDetailOpenChange?.(
@@ -432,190 +401,24 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   const displayTitle = useMemo(() => parseNoteContent(text || '').title || undefined, [text]);
 
-  const getCurrentNoteData = (persisted?: {
-    media: import('../types').NoteMediaItem[];
-    images: string[];
-    imageRefs: import('../types').NoteImageRef[] | undefined;
-    sketch?: string;
-  }): Partial<Note> => {
-    const media = persisted?.media;
-    const persistImages =
-      persisted?.images ||
-      (imageRefs.length > 0 && imageRefs.every((r) => r.assetId && r.assetId.startsWith('img-'))
-        ? imageRefs.map((r) => r.assetId)
-        : images || []);
-    const persistRefs =
-      persisted?.imageRefs || imageRefs.filter((r) => r.assetId && r.assetId.startsWith('img-'));
-    const persistSketch =
-      persisted?.sketch !== undefined
-        ? persisted.sketch
-        : sketch && sketch.startsWith('img-')
-          ? sketch
-          : sketch === ''
-            ? undefined
-            : sketch;
+  const imageWidth = stickerSize?.width ?? initialNote?.imageWidth;
+  const imageHeight = stickerSize?.height ?? initialNote?.imageHeight;
+  const draft = useMemo(() => ({
+    text, emoji: effectiveEmoji, tags, isFavorite, startYear, endYear,
+    imageWidth, imageHeight, media: mediaItems
+  }), [text, effectiveEmoji, tags, isFavorite, startYear, endYear, imageWidth, imageHeight, mediaItems]);
+  const { handleSave, isDiscardableDraft } = useNoteDraft({
+    initialNote, isOpen, isNewNote, compact: isCompactMode, draft,
+    persistMedia: persistMediaForSave,
+    onSave, onDelete, onClose, onSaveClose, saveDraftRef, hasUnsavedChangesRef
+  });
 
-    const model = buildEditorModel({
-      text,
-      emoji: isCompactMode ? '' : effectiveEmoji,
-      tags: isCompactMode ? [] : tags,
-      startYear,
-      endYear,
-      images: persistImages,
-      imageRefs: persistRefs,
-      sketch: persistSketch,
-      id: initialNote?.id,
-      createdAt: initialNote?.createdAt
-    });
-
-    const first = media?.[0];
-    const firstCrop =
-      first?.variantId && first.variantEnabled !== false
-        ? true
-        : imageRefs[0]?.variantId && imageRefs[0].variantEnabled !== false;
-
-    // 首项裁剪只影响 Board 贴纸呈现；variant 保持 standard，以保留 mapping 点位
-    return fromEditorModel(model, {
-      coords: initialNote?.coords,
-      boardX: initialNote?.boardX,
-      boardY: initialNote?.boardY,
-      isInitialPosition: initialNote?.isInitialPosition,
-      unplacedOrder: initialNote?.unplacedOrder,
-      groupId: initialNote?.groupId,
-      groupName: initialNote?.groupName,
-      groupIds: initialNote?.groupIds,
-      groupNames: initialNote?.groupNames,
-      variant: firstCrop ? 'standard' : initialNote?.variant || 'standard',
-      imageWidth: stickerSize?.width ?? initialNote?.imageWidth,
-      imageHeight: stickerSize?.height ?? initialNote?.imageHeight,
-      noteGroupId: initialNote?.noteGroupId,
-      isFavorite,
-      imageRefs: persistRefs,
-      sketch: persistSketch,
-      media,
-      fontSize: 3,
-      isBold: false,
-      color: '#FFFFFF'
-    });
+  const requestSave = () => {
+    if (saving) return;
+    dismissOverlays();
+    if (onRequestSave) void onRequestSave();
+    else void handleSave();
   };
-
-  const isDiscardableDraft = isNoteContentEmpty({
-    text,
-    emoji: effectiveEmoji,
-    tags,
-    startYear,
-    endYear,
-    images,
-    imageRefs,
-    sketch,
-    media: mediaItems,
-  }, isCompactMode);
-
-  const initialDraftSignature = useMemo(() => {
-    const initial = initialNote ?? {};
-    const synced = ensureNoteMediaSynced({
-      ...(initial as Note),
-      images: initial.images || [],
-      imageRefs: initial.imageRefs,
-      sketch: initial.sketch,
-      media: initial.media
-    });
-    return JSON.stringify({
-      text: initial.text || '',
-      emoji: resolveNoteEmoji(initial.text || '', initial.emoji || ''),
-      favorite: initial.isFavorite ?? false,
-      tags: initial.tags || [],
-      startYear: initial.startYear ?? null,
-      endYear: initial.endYear ?? null,
-      imageWidth: initial.imageWidth ?? null,
-      imageHeight: initial.imageHeight ?? null,
-      media: (synced.media || []).map((item) => ({
-        kind: item.kind,
-        assetId: item.assetId,
-        source: item.source?.kind === 'remote'
-          ? { kind: 'remote', url: item.source.url, cachedAssetId: item.source.cachedAssetId ?? null }
-          : item.source?.kind === 'local' ? { kind: 'local' } : null,
-        variantId: item.variantId ?? null,
-        variantEnabled: item.variantEnabled !== false
-      }))
-    });
-  }, [initialNote]);
-
-  const currentDraftSignature = useMemo(() => JSON.stringify({
-    text,
-    emoji: effectiveEmoji,
-    favorite: isFavorite,
-    tags,
-    startYear: startYear ?? null,
-    endYear: endYear ?? null,
-    imageWidth: stickerSize?.width ?? initialNote?.imageWidth ?? null,
-    imageHeight: stickerSize?.height ?? initialNote?.imageHeight ?? null,
-    media: mediaItems.map((item) => ({
-      kind: item.kind,
-      assetId: item.assetId,
-      source: item.source?.kind === 'remote'
-        ? { kind: 'remote', url: item.source.url, cachedAssetId: item.source.cachedAssetId ?? null }
-        : item.source?.kind === 'local' ? { kind: 'local' } : null,
-      variantId: item.variantId ?? null,
-      variantEnabled: item.variantEnabled !== false
-    }))
-  }), [
-    effectiveEmoji,
-    endYear,
-    initialNote?.imageHeight,
-    initialNote?.imageWidth,
-    isFavorite,
-    mediaItems,
-    startYear,
-    stickerSize?.height,
-    stickerSize?.width,
-    tags,
-    text
-  ]);
-
-  const draftBaselineRef = useRef<{ noteId: string; signature: string } | null>(null);
-  const draftNoteId = initialNote?.id ?? '__new-note__';
-  if (!isOpen) {
-    draftBaselineRef.current = null;
-    if (hasUnsavedChangesRef) hasUnsavedChangesRef.current = false;
-  } else {
-    if (!draftBaselineRef.current || draftBaselineRef.current.noteId !== draftNoteId) {
-      draftBaselineRef.current = { noteId: draftNoteId, signature: initialDraftSignature };
-    }
-    if (hasUnsavedChangesRef) {
-      hasUnsavedChangesRef.current = currentDraftSignature !== draftBaselineRef.current.signature;
-    }
-  }
-
-  const handleSave = async (closeAfterSave = true): Promise<NoteDraftOutcome> => {
-    const persisted = await persistMediaForSave();
-    const noteData = getCurrentNoteData(persisted);
-
-    if (!noteData.images) {
-      noteData.images = persisted.images || images || [];
-    }
-    if (!noteData.media) noteData.media = persisted.media;
-
-    const outcome = await submitNoteDraft(noteData, { isNewNote, onSave, onDelete });
-
-    if (closeAfterSave) {
-      if (outcome === 'discarded') onClose();
-      // 保存回调会更新父级项目状态；不要再延后一轮事件循环，否则刚重渲染的
-      // 编辑器可能覆盖这次关闭请求，导致“完成”看似没有反应。
-      else (onSaveClose ?? onClose)();
-    }
-    return outcome;
-  };
-
-  if (saveDraftRef) saveDraftRef.current = () => handleSave(false);
-
-  useEffect(
-    () => () => {
-      if (saveDraftRef) saveDraftRef.current = null;
-      if (hasUnsavedChangesRef) hasUnsavedChangesRef.current = false;
-    },
-    [hasUnsavedChangesRef, saveDraftRef]
-  );
 
   const deleteTitleHint = useMemo(
     () => parseNoteContent(initialNote?.text || '').title || '无标题',
@@ -643,143 +446,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     if (!isOpen) {
       setDeleteConfirmOpen(false);
       setDeleteConfirming(false);
-      setLassoIndex(null);
-      setLassoSourceSrc(null);
-      setCropBusy(false);
-      setAutoRemoveStatus(null);
-      setStickerSize(null);
     }
   }, [isOpen]);
-
-  const startLassoForIndex = useCallback(
-    async (index: number) => {
-      setAutoRemoveStatus(null);
-      setCropBusy(true);
-      try {
-        const item = mediaItems[index];
-        let src: string | null;
-        if (item?.source?.kind === 'remote') {
-          const local = await materializeRemoteAt(index);
-          if (!local) {
-            setRemoteAccessError(null);
-            setRemoteAccessRequest({ index, url: item.source.url, action: 'lasso' });
-            return;
-          }
-          src = local.dataUrl;
-        } else {
-          src = await loadOriginalImageSrc(index);
-        }
-        if (!src) return;
-        setLassoSourceSrc(src);
-        setLassoIndex(index);
-      } finally {
-        setCropBusy(false);
-      }
-    },
-    [loadOriginalImageSrc, materializeRemoteAt, mediaItems]
-  );
-
-  const handleMaskEnabledChange = useCallback(
-    async (enabled: boolean) => {
-      const index = previewImageIndex;
-      const item = mediaItems[index];
-      if (!item?.variantId) return;
-
-      setAutoRemoveStatus(null);
-      setCropBusy(true);
-      try {
-        await setImageVariantEnabled(index, enabled);
-        if (!enabled) setStickerSize(null);
-      } finally {
-        setCropBusy(false);
-      }
-    },
-    [previewImageIndex, mediaItems, setImageVariantEnabled]
-  );
-
-  const handleRotateCounterClockwise = useCallback(async () => {
-    setAutoRemoveStatus(null);
-    setCropBusy(true);
-    try {
-      await rotateMediaCounterClockwise(previewImageIndex);
-      setStickerSize(null);
-      setAutoRemoveStatus('已逆时针旋转 90°');
-    } finally {
-      setCropBusy(false);
-    }
-  }, [previewImageIndex, rotateMediaCounterClockwise]);
-
-  const handleAutoRemoveBackground = useCallback(async (
-    index = previewImageIndex,
-    localInput?: { assetId: string; imageSrc: string }
-  ) => {
-    setCropBusy(true);
-    setAutoRemoveStatus('正在检查图片…');
-    try {
-      const dims = await applyAutoBackgroundRemoval(index, ({ status, progress }) => {
-        if (status === 'checking') setAutoRemoveStatus('正在检查透明背景…');
-        else if (status === 'downloading') {
-          const percent = progress == null ? '' : ` ${Math.round(progress * 100)}%`;
-          setAutoRemoveStatus(`首次使用，正在下载抠图模型${percent}`);
-        } else if (status === 'processing') setAutoRemoveStatus('正在本机识别主体…');
-        else setAutoRemoveStatus('正在保存抠图结果…');
-      }, localInput);
-      if (dims) setStickerSize(fitBoardMediaDimensions(dims.width, dims.height));
-      setAutoRemoveStatus('自动蒙版已创建并应用');
-    } catch (error) {
-      console.error('Automatic background removal failed', error);
-      const item = mediaItems[index];
-      if (error instanceof Error && error.message === 'REMOTE_IMAGE_ACCESS_BLOCKED' && item?.source?.kind === 'remote') {
-        setAutoRemoveStatus(null);
-        setRemoteAccessError(null);
-        setRemoteAccessRequest({ index, url: item.source.url, action: 'auto' });
-      } else {
-        setAutoRemoveStatus(error instanceof Error ? `抠图失败：${error.message}` : '抠图失败，请稍后重试');
-      }
-    } finally {
-      setCropBusy(false);
-    }
-  }, [applyAutoBackgroundRemoval, mediaItems, previewImageIndex]);
-
-  const recoverRemoteImage = useCallback(async (blob: Blob) => {
-    const request = remoteAccessRequest;
-    if (!request) return;
-    setRemoteAccessBusy(true);
-    setRemoteAccessError(null);
-    try {
-      const local = await replaceMediaWithLocalBlob(request.index, blob);
-      setRemoteAccessRequest(null);
-      if (request.action === 'lasso') {
-        setLassoSourceSrc(local.dataUrl);
-        setLassoIndex(request.index);
-      } else {
-        await handleAutoRemoveBackground(request.index, {
-          assetId: local.assetId,
-          imageSrc: local.dataUrl
-        });
-      }
-    } catch (error) {
-      setRemoteAccessError(error instanceof Error ? error.message : '无法读取这张图片');
-    } finally {
-      setRemoteAccessBusy(false);
-    }
-  }, [handleAutoRemoveBackground, remoteAccessRequest, replaceMediaWithLocalBlob]);
-
-  const recoverRemoteImageFromClipboard = useCallback(async () => {
-    try {
-      if (!navigator.clipboard?.read) throw new Error('当前浏览器不支持直接读取图片剪贴板，请选择本地图片');
-      const clipboardItems = await navigator.clipboard.read();
-      for (const clipboardItem of clipboardItems) {
-        const imageType = clipboardItem.types.find((type) => type.startsWith('image/'));
-        if (!imageType) continue;
-        await recoverRemoteImage(await clipboardItem.getType(imageType));
-        return;
-      }
-      throw new Error('剪贴板里没有图片；请在原图上选择“复制图片”后重试');
-    } catch (error) {
-      setRemoteAccessError(error instanceof Error ? error.message : '无法读取剪贴板图片');
-    }
-  }, [recoverRemoteImage]);
 
   const emojiTrailingSlot = !isCompactMode ? (
     <div className="relative group">
@@ -1008,6 +676,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     );
   };
 
+  // Use the DOM property for React 18. The Table side panels edit the same
+  // snapshot as the main form, so lock both until the write settles.
+  const setSaveLock = useCallback((panel: HTMLDivElement | null) => {
+    if (panel) panel.inert = saving;
+  }, [saving]);
   const editorMain = (
     <>
       {isSketching ? (
@@ -1047,6 +720,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       ) : null}
 
       <div
+        ref={setSaveLock} aria-busy={saving}
         className={`flex flex-col flex-1 h-full min-h-0 ${mediaOverlayActive ? 'invisible' : ''}`}
         style={{ zIndex: 10 }}
       >
@@ -1080,16 +754,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             if (!hasNavigableGpsCoords(initialNote?.coords)) return;
             setNavSheetOpen(true);
           }}
-          onSave={() => {
-            dismissOverlays();
-            void handleSave();
-          }}
+          onSave={requestSave}
+          saving={saving}
           discardDraft={isDiscardableDraft}
-          onDiscardDraft={() => {
-            dismissOverlays();
-            void handleSave();
-          }}
+          onDiscardDraft={requestSave}
         />
+
+        {saveError && (
+          <p role="alert" className="mx-4 shrink-0 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{saveError}</p>
+        )}
 
         {isProcessingImages && (
           <div className="px-4 py-2 text-sm text-blue-700 bg-blue-50/90 border border-blue-200/80 rounded-xl flex items-center gap-2 mx-4">
@@ -1138,65 +811,26 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   const editorOverlays = (
     <>
+      {download.request && <DownloadDialog request={download.request} finish={download.finish}
+        themeColor={themeColor} surfaceStyle={editorChromeStyle} />}
       {mediaDetailOpen ? (
       <Suspense fallback={null}>
       <LazyMediaDetailWindow
         images={displaySrcs}
-        previewIndex={hasExplicitMediaPreview ? previewImageIndex : 0}
+        previewIndex={detailIndex}
         open={mediaDetailOpen}
         onClose={() => {
           if (isCanvasWindow) setCanvasMediaDetailDismissed(true);
           setPreviewImage(null);
-          setLassoIndex(null);
-          setLassoSourceSrc(null);
-          setRemoteAccessRequest(null);
-          setRemoteAccessError(null);
+          resetPreview();
         }}
         onChangeIndex={(idx) => {
-          setRemoteAccessRequest(null);
-          setRemoteAccessError(null);
+          resetPreview();
           setPreviewImageIndex(idx);
           setPreviewImage(displaySrcs[idx] || null);
         }}
         themeColor={themeColor}
-        hasMask={!!mediaItems[previewImageIndex]?.variantId}
-        maskEnabled={isVariantAppliedAt(previewImageIndex)}
-        onMaskEnabledChange={(enabled) => {
-          void handleMaskEnabledChange(enabled);
-        }}
-        onStartLasso={() => {
-          void startLassoForIndex(previewImageIndex);
-        }}
-        onRotateCounterClockwise={() => void handleRotateCounterClockwise()}
-        cropBusy={cropBusy}
-        lassoImageSrc={lassoIndex != null ? lassoSourceSrc : null}
-        onBackFromLasso={() => {
-          setLassoIndex(null);
-          setLassoSourceSrc(null);
-        }}
-        onConfirmLasso={async (points) => {
-          if (lassoIndex == null) return;
-          const dims = await applyLassoSticker(lassoIndex, points);
-          if (dims) {
-            setStickerSize(fitBoardMediaDimensions(dims.width, dims.height));
-          }
-          setAutoRemoveStatus('套索蒙版已创建并应用');
-          setLassoIndex(null);
-          setLassoSourceSrc(null);
-        }}
-        onAutoRemoveBackground={handleAutoRemoveBackground}
-        autoRemoveBusy={cropBusy && !!autoRemoveStatus && !autoRemoveStatus.startsWith('抠图完成') && !autoRemoveStatus.startsWith('抠图失败')}
-        autoRemoveStatus={autoRemoveStatus}
-        remoteAccessUrl={remoteAccessRequest?.url}
-        remoteAccessBusy={remoteAccessBusy}
-        remoteAccessError={remoteAccessError}
-        onRecoverRemoteFromClipboard={recoverRemoteImageFromClipboard}
-        onRecoverRemoteFromFile={recoverRemoteImage}
-        onDismissRemoteAccess={() => {
-          if (remoteAccessBusy) return;
-          setRemoteAccessRequest(null);
-          setRemoteAccessError(null);
-        }}
+        {...detailProps}
         presentation={isCanvasWindow ? 'canvas-window' : 'modal'}
         panelChromeStyle={editorChromeStyle}
         chromeAppearance={chromeAppearance}
@@ -1301,7 +935,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       </div>
 
       {isCanvasWindow && !isCompactMode ? (
-        <div className="note-editor-canvas-side flex w-80 shrink-0 flex-col gap-3">
+        <div ref={setSaveLock} aria-busy={saving} className="note-editor-canvas-side flex w-80 shrink-0 flex-col gap-3">
           <div
             data-table-canvas-window="editor-properties"
             className={`note-editor-aux-panel ${panelPhaseClass} map-chrome-content-${chromeAppearance} ${CHROME_DIALOG_SURFACE_SHELL_CLASS} overflow-hidden`}

@@ -184,8 +184,8 @@ export function parseClipboardLocation(rawText: string): ParsedClipboardLocation
   const geoCoords = geo ? coords(geo[1], geo[2]) : null;
   if (geoCoords) return { coords: geoCoords, source: 'geo-uri' };
 
-  const urlText = text.match(/https?:\/\/[^\s<>"']+/i)?.[0]?.replace(/[)\]}>，。；;]+$/, '');
-  if (urlText) {
+  for (const match of text.matchAll(/https?:\/\/[^\s<>"']+/ig)) {
+    const urlText = match[0].replace(/[)\]}>，。；;]+$/, '');
     try {
       const parsed = parseUrl(new URL(urlText));
       if (parsed) return parsed;

@@ -1,8 +1,10 @@
+import { loadImage } from './imageOperations';
 import { get, set } from 'idb-keyval';
 import type { ImageEdit, ImageVariant, NoteImageRef } from '../../types';
 import { createStickerVariantFromOperations, loadImageVariant, saveMaskBitmapBlob } from '../persistence/imageVariantStore';
 import { removeImageBackground } from './backgroundRemovalClient';
-import { loadCutoutResource } from '../resources/featureResources';
+import type { ConfirmDownload } from '../resources/downloadRequest';
+import { prepareCutout, subscribeFeatureResources, featureResourceSnapshot } from '../resources/featureResources';
 
 const AUTO_MASK_MODEL = 'BritishWerewolf/U-2-Netp';
 const AUTO_MASK_VERSION = 'u2netp-sticker-forge-v1';
@@ -10,18 +12,9 @@ const AUTO_MASK_CACHE_PREFIX = 'mapp-auto-mask-cache-';
 const ALPHA_THRESHOLD = 4;
 
 type AutoMaskProgress = {
-  status: 'checking' | 'downloading' | 'processing' | 'saving';
+  status: 'checking' | 'downloading' | 'initializing' | 'processing' | 'saving';
   progress?: number;
 };
-
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('无法读取图片'));
-    image.src = src;
-  });
-}
 
 async function imagePixels(src: string): Promise<ImageData> {
   const image = await loadImage(src);
@@ -77,6 +70,8 @@ async function alphaMaskBlob(
 export async function createAutoBackgroundRemovalSticker(options: {
   assetId: string;
   imageSrc: string;
+  confirmDownload: ConfirmDownload;
+  signal?: AbortSignal;
   onProgress?: (progress: AutoMaskProgress) => void;
 }): Promise<{ edit: ImageEdit; variant: ImageVariant; ref: NoteImageRef; reused: boolean }> {
   const cacheKey = `${AUTO_MASK_CACHE_PREFIX}${AUTO_MASK_VERSION}-${options.assetId}`;
@@ -99,8 +94,10 @@ export async function createAutoBackgroundRemovalSticker(options: {
     }
   }
 
+  options.signal?.throwIfAborted();
   options.onProgress?.({ status: 'checking' });
   const sourcePixels = await imagePixels(options.imageSrc);
+  options.signal?.throwIfAborted();
   const hasAlpha = containsUsefulTransparency(sourcePixels.data);
   let maskBlob: Blob;
   let model = 'source-alpha';
@@ -108,18 +105,25 @@ export async function createAutoBackgroundRemovalSticker(options: {
   if (hasAlpha) {
     maskBlob = await alphaMaskBlob(sourcePixels.width, sourcePixels.height, sourcePixels.data, true);
   } else {
-    options.onProgress?.({ status: 'downloading' });
-    await loadCutoutResource();
-    const result = await removeImageBackground(options.imageSrc, ({ phase, progress }) => {
+    const unsubscribe = subscribeFeatureResources(() => {
+      const task = featureResourceSnapshot().cutout;
+      if (task.stage === 'downloading') options.onProgress?.({ status: 'downloading', progress: task.progress / 100 });
+    });
+    const files = await prepareCutout(options.confirmDownload).finally(unsubscribe);
+    options.signal?.throwIfAborted();
+    options.onProgress?.({ status: 'initializing' });
+    const result = await removeImageBackground(options.imageSrc, files, ({ phase, progress }) => {
       options.onProgress?.({
-        status: phase === 'loading' ? 'downloading' : 'processing',
+        status: phase === 'loading' ? 'initializing' : 'processing',
         progress: progress == null ? undefined : Math.max(0, Math.min(1, progress / 100))
       });
     });
+    options.signal?.throwIfAborted();
     maskBlob = await alphaMaskBlob(result.width, result.height, result.pixels, false);
     model = AUTO_MASK_MODEL;
   }
 
+  options.signal?.throwIfAborted();
   options.onProgress?.({ status: 'saving' });
   const maskId = `mask-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const maskBlobKey = await saveMaskBitmapBlob(maskId, maskBlob);

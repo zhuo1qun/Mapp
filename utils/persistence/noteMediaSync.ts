@@ -4,7 +4,7 @@
  */
 import type { Note, NoteImageRef, NoteMediaItem } from '../../types';
 import { extractMediaId, isMediaRefId, isRemoteImageUrl, syncNoteImageRefs } from './imageAssetStore';
-import { noteHasActiveFirstMediaCrop } from './mediaDisplay';
+import { noteHasActiveFirstMediaCrop, noteNeedsMediaResolve } from './mediaDisplay';
 
 export function generateNoteMediaItemId(): string {
   return `mid-${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -104,9 +104,15 @@ export function syncNoteMediaFromLegacy(note: Note): Note {
   return { ...synced, media: next };
 }
 
+export type PersistedNoteMedia = {
+  media: NoteMediaItem[];
+  images: string[];
+  imageRefs: NoteImageRef[];
+  sketch?: string;
+};
+
 /** 由 media 写回 images / imageRefs / sketch（sketch = 列表中第一个涂鸦资产） */
-export function syncNoteLegacyFromMedia(note: Note): Note {
-  const media = note.media || [];
+export function mediaFieldsFromItems(media: NoteMediaItem[]): PersistedNoteMedia {
   const images: string[] = [];
   const imageRefs: NoteImageRef[] = [];
   let sketch: string | undefined;
@@ -127,13 +133,17 @@ export function syncNoteLegacyFromMedia(note: Note): Note {
     });
   }
 
-  return {
-    ...note,
-    images,
-    imageRefs,
-    sketch,
-    media
-  };
+  return { images, imageRefs, sketch, media };
+}
+
+export function syncNoteLegacyFromMedia(note: Note): Note {
+  return { ...note, ...mediaFieldsFromItems(note.media || []) };
+}
+
+/** Use the same legacy conversion for draft comparison and the editor's initial list. */
+export function initialEditorMedia(note?: Partial<Note>) {
+  const synced = ensureNoteMediaSynced({ ...note, images: note?.images || [] } as Note);
+  return { items: synced.media || [], needsResolve: noteNeedsMediaResolve(synced) };
 }
 
 /** 确保 media 存在并与 legacy 双向一致（保存/加载入口） */

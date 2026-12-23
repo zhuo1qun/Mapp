@@ -124,6 +124,7 @@ async function run() {
   let editor: ReturnType<typeof useMediaHandler>;
   function EditorWithCamera() {
     editor = useMediaHandler({
+      confirmDownload: async () => false,
       initialNote: stagedNote as Note,
       isOpen: true,
       text: '',

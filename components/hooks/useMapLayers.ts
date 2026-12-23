@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Note, Frame } from '../../types';
 
 interface UseMapLayersProps {
@@ -10,8 +10,6 @@ export const useMapLayers = ({ notes, projectFrames }: UseMapLayersProps) => {
   // Frame layer visibility state
   const [frameLayerVisibility, setFrameLayerVisibility] = useState<Record<string, boolean>>({});
   const [showAllFrames, setShowAllFrames] = useState(true); // Default to show all
-  const [showFrameLayerPanel, setShowFrameLayerPanel] = useState(false);
-  const frameLayerRef = useRef<HTMLDivElement>(null);
 
   // Initialize frame layer visibility when project frames change
   useEffect(() => {
@@ -59,15 +57,6 @@ export const useMapLayers = ({ notes, projectFrames }: UseMapLayersProps) => {
     setFrameLayerVisibility,
     showAllFrames,
     setShowAllFrames,
-    showFrameLayerPanel,
-    setShowFrameLayerPanel,
-    frameLayerRef,
     getFilteredNotes
   };
 };
-
-
-
-
-
-

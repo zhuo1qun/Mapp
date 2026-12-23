@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Note, Tag } from '../../types';
 import { TAG_COLORS } from '../../constants';
 
@@ -6,6 +6,8 @@ export interface NoteState {
   emoji: string;
   text: string;
   isFavorite: boolean;
+  startYear?: number;
+  endYear?: number;
   tags: Tag[];
   isPreviewMode: boolean;
 
@@ -25,6 +27,8 @@ export function useNoteState({ initialNote, isOpen }: UseNoteStateArgs) {
   const [emoji, setEmoji] = useState(initialNote?.emoji || '');
   const [text, setText] = useState(initialNote?.text || '');
   const [isFavorite, setIsFavorite] = useState<boolean>(initialNote?.isFavorite ?? false);
+  const [startYear, setStartYear] = useState(initialNote?.startYear);
+  const [endYear, setEndYear] = useState(initialNote?.endYear);
   const [tags, setTags] = useState<Tag[]>(initialNote?.tags || []);
   const [isPreviewMode, setIsPreviewMode] = useState(true);
 
@@ -41,21 +45,14 @@ export function useNoteState({ initialNote, isOpen }: UseNoteStateArgs) {
   const prevNoteIdRef = useRef<string | undefined>(initialNote?.id);
   const noteId = initialNote?.id;
 
-  const noteDataChecksum = useMemo(() => {
-    return JSON.stringify({
-      emoji: initialNote?.emoji,
-      text: initialNote?.text,
-      isFavorite: initialNote?.isFavorite,
-      tags: initialNote?.tags
-    });
-  }, [initialNote]);
-
   useEffect(() => {
     // When note ID changes (switching between notes in cluster) OR editor opens, reset state
     if (isOpen && (noteId !== prevNoteIdRef.current || prevIsOpenRef.current !== isOpen)) {
       setEmoji(initialNote?.emoji || '');
       setText(initialNote?.text || '');
       setIsFavorite(initialNote?.isFavorite ?? false);
+      setStartYear(initialNote?.startYear);
+      setEndYear(initialNote?.endYear);
       setTags(initialNote?.tags || []);
       setIsAddingTag(false);
       setEditingTagId(null);
@@ -64,7 +61,7 @@ export function useNoteState({ initialNote, isOpen }: UseNoteStateArgs) {
       prevNoteIdRef.current = noteId;
     }
     prevIsOpenRef.current = isOpen;
-  }, [noteId, isOpen, noteDataChecksum]);
+  }, [noteId, isOpen, initialNote]);
 
   return {
     isCompactMode,
@@ -72,6 +69,8 @@ export function useNoteState({ initialNote, isOpen }: UseNoteStateArgs) {
       emoji,
       text,
       isFavorite,
+      startYear,
+      endYear,
       tags,
       isPreviewMode,
       isAddingTag,
@@ -82,6 +81,8 @@ export function useNoteState({ initialNote, isOpen }: UseNoteStateArgs) {
     setEmoji,
     setText,
     setIsFavorite,
+    setStartYear,
+    setEndYear,
     setTags,
     setIsPreviewMode,
     setIsAddingTag,

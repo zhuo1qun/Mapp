@@ -13,6 +13,8 @@ const result = await build({
   plugins: [{
     name: 'camera-test-window',
     setup(build) {
+      build.onResolve({ filter: /\.wasm\?url$/ }, () => ({ path: "wasm-url", namespace: "asset" }));
+      build.onLoad({ filter: /.*/, namespace: "asset" }, () => ({ contents: "export default \"/test.wasm\";" }));
       build.onResolve({ filter: /\?raw$/ }, (args) => ({
         path: path.resolve(args.resolveDir, args.path.slice(0, -'?raw'.length)),
         namespace: 'raw-file'

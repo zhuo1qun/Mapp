@@ -21,6 +21,7 @@ interface NoteHeaderProps {
   onNavigateGo?: () => void;
 
   onSave: () => void;
+  saving?: boolean;
   /** 当前内容为空即显示取消；已落盘的空便签也走删除路径。 */
   discardDraft?: boolean;
   onDiscardDraft?: () => void;
@@ -39,6 +40,7 @@ export const NoteHeader: React.FC<NoteHeaderProps> = ({
   showNavigateGo = false,
   onNavigateGo,
   onSave,
+  saving,
   discardDraft = false,
   onDiscardDraft,
 }) => {
@@ -90,6 +92,8 @@ export const NoteHeader: React.FC<NoteHeaderProps> = ({
         )}
 
         <NoteIconButton
+          disabled={saving}
+          aria-busy={saving}
           onClick={discardDraft ? (onDiscardDraft ?? onSave) : onSave}
           variant={discardDraft ? 'danger' : 'neutral'}
           label={discardDraft ? '取消' : '保存'}

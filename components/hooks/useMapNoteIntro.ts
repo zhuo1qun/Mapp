@@ -1,37 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Coordinates, Note } from '../../types';
-import { generateId } from '../../utils';
+import { createMapNoteDraft } from '../../utils/note/createNoteDraft';
 
 const MAP_NOTE_GROW_MS = 320;
 const MAP_NOTE_SETTLE_MS = 240;
 
 type UseMapNoteIntroOptions = {
-  onToggleEditor: (isOpen: boolean) => void;
-  onStageNote: (noteId: string) => void;
+  onIntroComplete: () => void;
+  onStageNote: (note: Note) => void;
 };
 
 /**
  * 地图中新建便签的短暂入场阶段：临时图钉、长按预览与编辑器开启时机。
- * 持久化、删除及地图选择结果仍由 MapView 持有，避免把数据写入责任混进动画状态。
+ * 只负责入场和编辑器开启时机。保存接手、退出及删除由 useMapNoteSession 协调。
  */
-export function useMapNoteIntro({ onToggleEditor, onStageNote }: UseMapNoteIntroOptions) {
-  const [editingNote, setEditingNote] = useState<Partial<Note> | null>(null);
-  const [isEditorOpen, setIsEditorOpen] = useState(false);
-  const [editorAutoOpenCamera, setEditorAutoOpenCamera] = useState(false);
-  const [introNote, setIntroNote] = useState<Partial<Note> | null>(null);
+export function useMapNoteIntro({ onIntroComplete, onStageNote }: UseMapNoteIntroOptions) {
+  const [introNote, setIntroNote] = useState<Note | null>(null);
   const [introNoteMotion, setIntroNoteMotion] = useState<'enter' | 'settle' | 'exit'>();
   const introTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const introStartedAtRef = useRef(0);
-  const longPressPreviewNoteRef = useRef<Partial<Note> | null>(null);
+  const longPressPreviewNoteRef = useRef<Note | null>(null);
 
   const clearIntroTimer = useCallback(() => {
     if (introTimerRef.current) clearTimeout(introTimerRef.current);
     introTimerRef.current = null;
   }, []);
-
-  useEffect(() => {
-    if (!isEditorOpen) setEditorAutoOpenCamera(false);
-  }, [isEditorOpen]);
 
   useEffect(
     () => () => {
@@ -51,65 +44,38 @@ export function useMapNoteIntro({ onToggleEditor, onStageNote }: UseMapNoteIntro
     [introNote?.id, introNoteMotion]
   );
 
-  const beginNewNoteIntro = useCallback(
-    (note: Partial<Note>) => {
+  const stageNewMapNote = useCallback(
+    (coords: Coordinates, overrides?: Partial<Note>) => {
+      const note = createMapNoteDraft(coords, overrides);
+      onStageNote(note);
       clearIntroTimer();
-      setEditingNote(note);
       setIntroNote(note);
       setIntroNoteMotion('enter');
       introStartedAtRef.current = Date.now();
+      return note;
     },
-    [clearIntroTimer]
+    [clearIntroTimer, onStageNote]
   );
 
   const openNewNoteEditorAfterIntro = useCallback(
-    (note: Partial<Note>, elapsedMs = 0) => {
+    (elapsedMs = 0) => {
       const remainingGrowMs = Math.max(0, MAP_NOTE_GROW_MS - elapsedMs);
       clearIntroTimer();
       introTimerRef.current = setTimeout(() => {
         setIntroNoteMotion('settle');
         introTimerRef.current = setTimeout(() => {
           introTimerRef.current = null;
-          setIsEditorOpen(true);
-          onToggleEditor(true);
+          onIntroComplete();
         }, MAP_NOTE_SETTLE_MS);
       }, remainingGrowMs);
     },
-    [clearIntroTimer, onToggleEditor]
+    [clearIntroTimer, onIntroComplete]
   );
 
-  const createNewMapNote = useCallback(
-    (coords: Coordinates, overrides?: Partial<Note>): Partial<Note> => ({
-      id: generateId(),
-      createdAt: Date.now(),
-      coords,
-      fontSize: 3,
-      emoji: '',
-      text: '',
-      images: [],
-      tags: [],
-      variant: 'standard',
-      isFavorite: false,
-      color: '#FFFFFF',
-      // Mapping 创建的对象尚未进入 Board；0,0 只是兼容旧数据结构的内部哨兵。
-      boardX: 0,
-      boardY: 0,
-      isInitialPosition: true,
-      unplacedOrder: Date.now(),
-      ...overrides
-    }),
-    []
-  );
-
-  const stageNewMapNote = useCallback(
-    (coords: Coordinates, overrides?: Partial<Note>): Partial<Note> => {
-      const note = createNewMapNote(coords, overrides);
-      onStageNote(note.id!);
-      beginNewNoteIntro(note);
-      return note;
-    },
-    [beginNewNoteIntro, createNewMapNote, onStageNote]
-  );
+  const createMapNote = useCallback((coords: Coordinates, overrides?: Partial<Note>) => {
+    stageNewMapNote(coords, overrides);
+    openNewNoteEditorAfterIntro();
+  }, [stageNewMapNote, openNewNoteEditorAfterIntro]);
 
   const stageLongPressNote = useCallback(
     (coords: Coordinates) => {
@@ -123,7 +89,7 @@ export function useMapNoteIntro({ onToggleEditor, onStageNote }: UseMapNoteIntro
     const note = longPressPreviewNoteRef.current;
     if (!note) return;
     longPressPreviewNoteRef.current = null;
-    openNewNoteEditorAfterIntro(note, Date.now() - introStartedAtRef.current);
+    openNewNoteEditorAfterIntro(Date.now() - introStartedAtRef.current);
   }, [openNewNoteEditorAfterIntro]);
 
   /** 返回要执行离场的临时点 id；视觉离场留给地图图层统一处理。 */
@@ -131,24 +97,11 @@ export function useMapNoteIntro({ onToggleEditor, onStageNote }: UseMapNoteIntro
     const noteId = longPressPreviewNoteRef.current?.id ?? null;
     longPressPreviewNoteRef.current = null;
     clearIntroTimer();
-    setEditingNote(null);
     return noteId;
   }, [clearIntroTimer]);
 
   return {
-    editingNote,
-    setEditingNote,
-    isEditorOpen,
-    setIsEditorOpen,
-    editorAutoOpenCamera,
-    setEditorAutoOpenCamera,
-    introNote,
-    setIntroNote,
-    noteMotionById,
-    stageNewMapNote,
-    openNewNoteEditorAfterIntro,
-    stageLongPressNote,
-    finishLongPressNote,
-    cancelLongPressNote
+    introNote, setIntroNote, noteMotionById, createMapNote,
+    stageLongPressNote, finishLongPressNote, cancelLongPressNote
   };
 }

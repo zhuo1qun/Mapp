@@ -1,3 +1,4 @@
+import type { ImageEditAction } from '../hooks/useImageEditing';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, ClipboardPaste, ExternalLink, LassoSelect, Loader2, RotateCcw, Upload, Wand2, X } from 'lucide-react';
@@ -25,13 +26,12 @@ interface MediaDetailWindowProps {
   onMaskEnabledChange?: (enabled: boolean) => void;
   onStartLasso?: () => void;
   onRotateCounterClockwise?: () => void | Promise<void>;
-  cropBusy?: boolean;
+  editAction?: ImageEditAction | null;
   lassoImageSrc?: string | null;
   onBackFromLasso?: () => void;
   onConfirmLasso?: (points: NormPoint[]) => void | Promise<void>;
   onAutoRemoveBackground?: () => void | Promise<void>;
-  autoRemoveBusy?: boolean;
-  autoRemoveStatus?: string | null;
+  editStatus?: string | null;
   remoteAccessUrl?: string | null;
   remoteAccessBusy?: boolean;
   remoteAccessError?: string | null;
@@ -56,13 +56,12 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
   onMaskEnabledChange,
   onStartLasso,
   onRotateCounterClockwise,
-  cropBusy = false,
+  editAction,
   lassoImageSrc,
   onBackFromLasso,
   onConfirmLasso,
   onAutoRemoveBackground,
-  autoRemoveBusy = false,
-  autoRemoveStatus,
+  editStatus,
   remoteAccessUrl,
   remoteAccessBusy = false,
   remoteAccessError,
@@ -223,7 +222,7 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
                   type="button"
                   aria-label="返回媒体详情"
                   title="返回媒体详情"
-                  disabled={cropBusy}
+                  disabled={!!editAction}
                   onClick={onBackFromLasso}
                   className="chrome-menu-item inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent text-gray-500 disabled:opacity-40"
                 >
@@ -237,12 +236,12 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
                 </h3>
                 {isLassoMode ? (
                   <p className="mt-0.5 truncate text-[11px] text-gray-500">
-                    沿主体拖出一圈，松手后点完成
+                    {editStatus || '沿主体拖出一圈，松手后点完成'}
                   </p>
                 ) : (
                   <p className="mt-0.5 truncate text-[11px] text-gray-500">
                     {showMaskControls
-                      ? autoRemoveStatus || (hasMask
+                      ? editStatus || (hasMask
                           ? maskEnabled
                             ? '蒙版已应用，最终呈现处理后的图片'
                             : '当前呈现原图，蒙版仍保留'
@@ -270,31 +269,31 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
                 {onRotateCounterClockwise ? (
                   <button
                     type="button"
-                    disabled={cropBusy || autoRemoveBusy}
+                    disabled={!!editAction}
                     onClick={() => void onRotateCounterClockwise()}
                     className="chrome-menu-item inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 text-[11px] font-medium text-gray-600 disabled:cursor-wait disabled:opacity-50"
                     title="逆时针旋转 90°"
                   >
-                    {cropBusy ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />}
+                    {editAction === 'rotate' ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />}
                     逆时针旋转
                   </button>
                 ) : null}
                 {onAutoRemoveBackground ? (
                   <button
                     type="button"
-                    disabled={cropBusy || autoRemoveBusy}
+                    disabled={!!editAction}
                     onClick={() => void onAutoRemoveBackground()}
                     className="chrome-menu-item inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 text-[11px] font-medium text-gray-600 disabled:cursor-wait disabled:opacity-50"
                     title={hasMask ? '用自动抠图重新制作并替换当前蒙版' : '在本机自动识别主体并创建蒙版'}
                   >
-                    {autoRemoveBusy ? <Loader2 size={13} className="animate-spin" /> : <Wand2 size={13} />}
-                    {autoRemoveBusy ? '处理中' : '一键抠图'}
+                    {editAction === 'auto' ? <Loader2 size={13} className="animate-spin" /> : <Wand2 size={13} />}
+                    {editAction === 'auto' ? '处理中' : '一键抠图'}
                   </button>
                 ) : null}
                 {onStartLasso ? (
                   <button
                     type="button"
-                    disabled={cropBusy || autoRemoveBusy}
+                    disabled={!!editAction}
                     onClick={onStartLasso}
                     className="chrome-menu-item inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 text-[11px] font-medium text-gray-600 disabled:opacity-40"
                     title={hasMask ? '用套索重新制作并替换当前蒙版' : '用套索圈选主体并创建蒙版'}
@@ -313,12 +312,16 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
                       onCheckedChange={(next) => onMaskEnabledChange?.(next)}
                       themeColor={themeColor}
                       label="应用蒙版"
-                      disabled={!hasMask || cropBusy || autoRemoveBusy}
+                      disabled={!hasMask || !!editAction}
                     />
                   </div>
                 ) : null}
               </div>
             ) : null}
+
+            {isCompactMediaSheet && editStatus && (
+              <p role="status" className="shrink-0 px-4 pb-2 text-xs text-gray-600">{editStatus}</p>
+            )}
 
             {remoteAccessUrl ? (
               <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/20 p-4 backdrop-blur-[2px]">

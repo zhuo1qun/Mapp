@@ -23,20 +23,17 @@ export function createBoardPointerUpHandler(options: {
   releasePointer: (pointerId: number) => void;
   selectionScalePreview: Map<string, NotePositionPreview> | null;
   selectionScaleStartPosesRef: MutableRefObject<Map<string, SelectionNotePose> | null>;
-  selectionScaleSettleExpectedRef: MutableRefObject<Map<string, NotePositionPreview> | null>;
-  selectionScaleSettleTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>;
+  settleSelectionScale: (positions: Map<string, NotePositionPreview>) => void;
+  settleFrame: () => void;
+  settleImage: () => void;
   clearSelectionScalePreview: () => void;
   notes: Note[];
   frames: Frame[];
   applyProjectNotes: (notes: Note[]) => void;
   localResizingFrameSize: FramePreview | null;
-  setLocalResizingFrameSize: Dispatch<SetStateAction<FramePreview | null>>;
   localResizingImageSize: ImagePreview | null;
   setLocalResizingImageSize: Dispatch<SetStateAction<ImagePreview | null>>;
   localDraggingFramePos: BoardPoint | null;
-  setLocalDraggingFramePos: Dispatch<SetStateAction<BoardPoint | null>>;
-  isWaitingForSyncRef: MutableRefObject<boolean>;
-  imageResizeSettleTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>;
   onUpdateFrames?: (frames: Frame[]) => void;
   onUpdateNote: (note: Note) => void;
   drawingFrameEnd: BoardPoint | null;
@@ -94,14 +91,7 @@ export function createBoardPointerUpHandler(options: {
       if (preview && startPoses && preview.size > 0) {
         const { notes: updated, changed } = applySelectionScaleToNotes(options.notes, preview, options.frames);
         if (changed) {
-          options.selectionScaleSettleExpectedRef.current = new Map(preview);
-          if (options.selectionScaleSettleTimerRef.current) {
-            clearTimeout(options.selectionScaleSettleTimerRef.current);
-          }
-          options.selectionScaleSettleTimerRef.current = setTimeout(() => {
-            options.selectionScaleSettleTimerRef.current = null;
-            options.clearSelectionScalePreview();
-          }, 500);
+          options.settleSelectionScale(preview);
           options.applyProjectNotes(updated);
         } else {
           options.clearSelectionScalePreview();
@@ -117,13 +107,7 @@ export function createBoardPointerUpHandler(options: {
 
     if (activeInteraction.kind === 'resizing-frame') {
       if (options.localResizingFrameSize) {
-        options.isWaitingForSyncRef.current = true;
-        setTimeout(() => {
-          if (!options.isWaitingForSyncRef.current) return;
-          options.setLocalResizingFrameSize(null);
-          options.setLocalDraggingFramePos(null);
-          options.isWaitingForSyncRef.current = false;
-        }, 500);
+        options.settleFrame();
         options.onUpdateFrames?.(
           options.frames.map((frame) =>
             frame.id === activeInteraction.id ? { ...frame, ...options.localResizingFrameSize } : frame
@@ -148,13 +132,7 @@ export function createBoardPointerUpHandler(options: {
             imageHeight: options.localResizingImageSize.height
           });
         }
-        if (options.imageResizeSettleTimerRef.current) {
-          clearTimeout(options.imageResizeSettleTimerRef.current);
-        }
-        options.imageResizeSettleTimerRef.current = setTimeout(() => {
-          options.setLocalResizingImageSize(null);
-          options.imageResizeSettleTimerRef.current = null;
-        }, 500);
+        options.settleImage();
       } else {
         options.setLocalResizingImageSize(null);
       }
@@ -166,13 +144,7 @@ export function createBoardPointerUpHandler(options: {
 
     if (activeInteraction.kind === 'dragging-frame') {
       if (options.localDraggingFramePos) {
-        options.isWaitingForSyncRef.current = true;
-        setTimeout(() => {
-          if (!options.isWaitingForSyncRef.current) return;
-          options.setLocalResizingFrameSize(null);
-          options.setLocalDraggingFramePos(null);
-          options.isWaitingForSyncRef.current = false;
-        }, 500);
+        options.settleFrame();
         options.onUpdateFrames?.(
           options.frames.map((frame) =>
             frame.id === activeInteraction.id

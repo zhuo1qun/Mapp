@@ -1,10 +1,10 @@
-import type { CSSProperties, MutableRefObject, RefObject } from 'react';
+import type { CSSProperties, RefObject } from 'react';
 import type { Map as LeafletMap } from 'leaflet';
 import type { Note } from '../../../types';
-import type { NoteDraftOutcome } from '../../../utils/note/draftLifecycle';
+import type { EditorControls } from '../../hooks/useNoteEditorHost';
 import type { MapChromeAppearance } from '../../../utils/map/mapChromeStyle';
-import { ChromeNoteSlot, chromeNoteEditorSlotLayout } from '../../ui/ChromeNoteSlot';
-import { DeferredNoteEditor } from '../../note-editor/DeferredNoteEditor';
+import { ChromeNoteSlot } from '../../ui/ChromeNoteSlot';
+import { noteEditorSlot } from '../../note-editor/noteEditorSlot';
 import { NOTE_LOCATION_NAVIGATION_ZOOM } from '../../note-editor/NoteLocationPreview';
 import { NotePreviewCard } from './NotePreviewCard';
 
@@ -18,10 +18,7 @@ type MapNoteSlotProps = {
   compactViewport: boolean;
   contentSurfaceStyle: CSSProperties;
   menuTop: number | null;
-  saveDraftRef: MutableRefObject<(() => Promise<NoteDraftOutcome>) | null>;
-  hasUnsavedChangesRef: MutableRefObject<boolean>;
-  onDiscard: () => void;
-  onSaveClose: () => void;
+  editorControls: EditorControls;
   onSave: (note: Partial<Note>) => void | Promise<void>;
   onDelete: (noteId: string) => void | Promise<void>;
   editingNote: Partial<Note> | null;
@@ -54,10 +51,7 @@ export function MapNoteSlot({
   compactViewport,
   contentSurfaceStyle,
   menuTop,
-  saveDraftRef,
-  hasUnsavedChangesRef,
-  onDiscard,
-  onSaveClose,
+  editorControls,
   onSave,
   onDelete,
   editingNote,
@@ -89,33 +83,22 @@ export function MapNoteSlot({
         const pagePad = compactViewport ? '0.5rem' : '1rem';
         const previewLeft = `calc(var(--workspace-ui-left-inset, 0px) + ${pagePad})`;
         if (slotKind === 'editor') {
-          return {
-            backdropLabel: '关闭编辑器',
-            'aria-label': '便签编辑器',
-            ...chromeNoteEditorSlotLayout(compactViewport, contentSurfaceStyle),
-            children: (
-              <DeferredNoteEditor
-                shell={false}
-                isOpen
-                saveDraftRef={saveDraftRef}
-                hasUnsavedChangesRef={hasUnsavedChangesRef}
-                onClose={onDiscard}
-                onSaveClose={onSaveClose}
-                onSave={onSave}
-                onDelete={onDelete}
-                initialNote={editingNote || {}}
-                isNewNote={!!editingNote?.id && !notes.some((note) => note.id === editingNote.id)}
-                autoOpenCamera={autoOpenCamera}
-                initialMediaPreviewRequest={editorMediaPreviewRequest}
-                onInitialMediaPreviewConsumed={onEditorMediaPreviewConsumed}
-                onSwitchToBoardView={(coords) => onSwitchToBoardView?.(coords, mapInstance ?? undefined)}
-                themeColor={themeColor}
-                mapUiChromeOpacity={mapUiChromeOpacity}
-                mapUiChromeBlurPx={mapUiChromeBlurPx}
-                chromeAppearance={appearance}
-              />
-            )
-          };
+          return noteEditorSlot(compactViewport, contentSurfaceStyle, {
+            ...editorControls,
+            isOpen: true,
+            onSave,
+            onDelete,
+            initialNote: editingNote || {},
+            isNewNote: !!editingNote?.id && !notes.some(note => note.id === editingNote.id),
+            autoOpenCamera,
+            initialMediaPreviewRequest: editorMediaPreviewRequest,
+            onInitialMediaPreviewConsumed: onEditorMediaPreviewConsumed,
+            onSwitchToBoardView: coords => onSwitchToBoardView?.(coords, mapInstance ?? undefined),
+            themeColor,
+            mapUiChromeOpacity,
+            mapUiChromeBlurPx,
+            chromeAppearance: appearance
+          });
         }
 
         return {
