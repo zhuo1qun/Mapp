@@ -1,17 +1,17 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, Navigation, Share2 } from 'lucide-react';
-import { encodePoints, type SharePoint } from '../../utils/clipboard/pointCode';
+import { shareText, type SharePoint } from '../../utils/clipboard/pointCode';
 import { NoteIconButton } from './NoteIconButton';
 import { ChromeMenuShell } from '../ui/ChromeMenuShell';
 import { ChromeMenuItem } from '../ui/ChromeMenuItem';
 
 export async function copyPoints(notes: SharePoint[]) {
   let code: string;
-  try { code = encodePoints(notes); }
+  try { code = shareText(notes); }
   catch (error) { alert((error as Error).message); return false; }
   try { await navigator.clipboard.writeText(code); return true; }
-  catch { window.prompt('请手动复制点位代码', code); return false; }
+  catch { window.prompt('请手动复制分享内容', code); return false; }
 }
 
 export function CopySelection({ notes, className }: { notes: SharePoint[]; className?: string }) {

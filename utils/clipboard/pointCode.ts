@@ -29,7 +29,33 @@ export function encodePoints(notes: SharePoint[]) {
   return JSON.stringify({ format: 'mapp-points', version: 1, notes: notes.map(portable) });
 }
 
+const marker = '#mapp-point=';
+
+export function shareText(notes: SharePoint[], base = location.href) {
+  const code = encodePoints(notes);
+  if (notes.length !== 1) return code;
+  const url = new URL(base);
+  url.search = '';
+  url.hash = marker + encodeURIComponent(code);
+  return url.href;
+}
+
+export function isPointLink(input: string) {
+  const raw = input.trim();
+  return raw.startsWith(marker) || (/^https?:/i.test(raw) && raw.slice(raw.indexOf('#')).startsWith(marker));
+}
+
+export function pointData(input: string) {
+  if (!isPointLink(input)) return JSON.parse(input);
+  const data = JSON.parse(decodeURIComponent(input.trim().split(marker)[1]));
+  if (data?.format !== 'mapp-points' || !Array.isArray(data.notes) || data.notes.length !== 1) {
+    throw Error('分享链接应包含一个点位');
+  }
+  return data;
+}
+
 export function isPointCode(text: string) {
+  if (isPointLink(text)) return true;
   return /^\s*[\[{]/.test(text) && /"(?:notes|mapp-points|coords)"/.test(text);
 }
 

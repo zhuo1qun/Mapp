@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import type { Note, Project } from '../../types';
-import { decodePoints, isPointCode } from '../../utils/clipboard/pointCode';
+import { decodePoints, isPointCode, pointData, isPointLink } from '../../utils/clipboard/pointCode';
 import { isEditablePasteTarget } from '../../utils/clipboard/parseClipboard';
 import { buildNewNotesFromProjectJsonRaws } from '../../utils/import/projectDataImport';
 import { copyPoints } from '../note-editor/PointShare';
@@ -10,7 +10,7 @@ export function usePointClipboard(project: Project | undefined, update: ((p: Pro
   function pasteCode(text: string) {
     if (!isPointCode(text) || !project || !update || editing) return false;
     try {
-      const rows = decodePoints(JSON.parse(text));
+      const rows = decodePoints(pointData(text));
       const origin = anchor?.();
       const notes = buildNewNotesFromProjectJsonRaws(rows as Note[], project.notes);
       if (!notes.length) throw Error('没有可添加的新点位');
@@ -41,6 +41,21 @@ export function usePointClipboard(project: Project | undefined, update: ((p: Pro
     window.addEventListener('paste', paste, true);
     window.addEventListener('keydown', copy);
     return () => { window.removeEventListener('paste', paste, true); window.removeEventListener('keydown', copy); };
+  });
+  useEffect(() => {
+    if (!project || editing || !update || typeof location === 'undefined') return;
+    const receive = () => {
+      const hash = location.hash;
+      if (!isPointLink(hash)) return;
+      try {
+        const [point] = decodePoints(pointData(hash));
+        if (confirm('添加到「' + project.name + '」？' + String.fromCharCode(10) + (point.text?.slice(0, 100) || '地图点位'))) pasteCode(hash);
+      } catch { alert('无法读取点位，请检查分享链接是否完整。'); }
+      history.replaceState(history.state, '', location.pathname + location.search);
+    };
+    receive();
+    window.addEventListener('hashchange', receive);
+    return () => window.removeEventListener('hashchange', receive);
   });
   return pasteCode;
 }
