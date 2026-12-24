@@ -58,7 +58,7 @@ export default function InviteRoom({invitation,restoring,onRestoreFailed,onEnter
   React.useLayoutEffect(()=>{
     if(room)updateRoomRow(room.id,room);
     onEnter(id??null);
-    return ()=>{if(id)void rpc('leave',{room:id}).catch(()=>{})};
+    return ()=>{if(id)void rpc('release',{room:id}).catch(()=>{})};
   },[id]);
   useEffect(()=>{
     if(!target || id || (!restoring && !account))return;
