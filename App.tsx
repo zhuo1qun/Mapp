@@ -531,7 +531,7 @@ export default function App() {
   };
 
   const projectSidebarDrawerWidthPx = useMemo(() => {
-    if (plazaReady) return Math.round(viewportWidthPx * 0.54);
+    if (plazaReady) return Math.round(viewportWidthPx * 0.62);
     // 用数值 px，避免 '100%' ↔ 'min(62vw, Npx)' 无法插值导致收束瞬切
     if (atSteadyProjectHome || sidebarExpandingToHome || isProjectEnterFullWidth) {
       return viewportWidthPx;
@@ -600,11 +600,11 @@ export default function App() {
     }));
   }, []);
   
-  const closeProjectSidebar = useCallback(() => {
+  const closeProjectSidebar = useCallback((openingProject = false) => {
     setSidebarExpandForProjectSwitch(false);
     setPendingEnterWorkspaceFromHome(false);
     setProjectEnterCollapsing(false);
-    if (!activeProject && !roomId) {
+    if (!openingProject && !activeProject && !roomId) {
       // 无项目时侧栏即启动页：保持全宽 docked，不收到「空工作区」
       setIsSidebarOpen(true);
       setSidebarDockedInline(true);
@@ -646,6 +646,26 @@ export default function App() {
    * 进入项目节奏：动画（切全屏）→ 加载 → 动画（收束进项目）
    * 收束时先只改宽度，全屏壳布局等宽度动画结束后再卸，避免与宽度动画同帧硬切。
    */
+  const workspacePreview = Boolean(plazaReady && !incoming);
+  const workspaceCovered = workspacePreview || (isSidebarOpen && !plazaReady);
+  const openingPreview = useRef(false);
+  const expandWorkspace = async () => {
+    if (openingPreview.current || inProjectHomeTransition) return;
+    if (!workspacePreview || !plaza) {
+      closeProjectSidebar();
+      return;
+    }
+    openingPreview.current = true;
+    try {
+      if (await projectState.selectProject(plaza.id)) {
+        setViewMode('map');
+        closeProjectSidebar(true);
+      }
+    } finally {
+      openingPreview.current = false;
+    }
+  };
+
   const handleSelectProject = useCallback(async (id: string) => {
     if (currentProjectId === id) {
       closeProjectSidebar();
@@ -1709,7 +1729,7 @@ export default function App() {
                   boxShadow: projectSidebarIsFullWidth || projectSidebarIsDocked ? 'none' : undefined
                 }}
                 initial={vertical ? {height:0,width:"100%"} : projectSidebarIsDocked ? { width: 0 } : { x: '-100%' }}
-                animate={vertical ? {x:0,width:'100%',height:plazaReady ? Math.round(viewportH*.54) : projectSidebarIsFullWidth ? viewportH : Math.min(380,Math.round(viewportH*.46))} : {x:0,width:projectSidebarDrawerWidthPx,height:'100%'}}
+                animate={vertical ? {x:0,width:'100%',height:plazaReady ? Math.round(viewportH*.62) : projectSidebarIsFullWidth ? viewportH : Math.min(380,Math.round(viewportH*.46))} : {x:0,width:projectSidebarDrawerWidthPx,height:'100%'}}
                 exit={vertical ? {height:0} : projectSidebarIsDocked ? { width: 0 } : { x: '-100%' }}
                 transition={{
                   width: {
@@ -1760,7 +1780,7 @@ export default function App() {
                   onDeleteProject={handleDeleteProject}
                   onUpdateProject={handleUpdateProject}
                   onDuplicateProject={handleDuplicateProject}
-                  onCloseSidebar={closeProjectSidebar}
+                  onCloseSidebar={() => closeProjectSidebar()}
                   onBackToHome={handleBackToHome}
                   plazaId={plazaId}
                   onOpenRooms={import.meta.env.VITE_ROOMS_ENABLED === 'true' ? openRoomProject : undefined}
@@ -1825,7 +1845,16 @@ export default function App() {
         onDragLeave={viewMode === 'table' ? tableGraphDataFileDrop.rootProps.onDragLeave : undefined}
         onDrop={viewMode === 'table' ? tableGraphDataFileDrop.rootProps.onDrop : undefined}
         onDragEnd={viewMode === 'table' ? tableGraphDataFileDrop.rootProps.onDragEnd : undefined}
-        onPointerDownCapture={handleWorkspaceTransientDismiss}
+        onPointerDownCapture={event => {
+          if (!(event.target instanceof Element && event.target.closest('[data-expand-workspace]'))) {
+            handleWorkspaceTransientDismiss(event);
+            return;
+          }
+          event.stopPropagation();
+          if (!event.isPrimary || event.button !== 0) return;
+          event.preventDefault();
+          void expandWorkspace();
+        }}
       >
         <ChromeDropOverlay
           open={
@@ -2013,8 +2042,8 @@ export default function App() {
                 setIsEditorOpen(false);
               }
             }}
-            isUIVisible={isUIVisible && !isSidebarOpen}
-            isWorkspaceSidebarOpen={isSidebarOpen}
+            isUIVisible={isUIVisible && !workspaceCovered}
+            isWorkspaceSidebarOpen={workspaceCovered}
             isRouteMode={isRouteMode}
             setIsRouteMode={setIsRouteMode}
             waypoints={waypoints}
@@ -2166,6 +2195,7 @@ export default function App() {
           </>
         ) : plazaReady && plaza ? (
           <section data-plaza-host data-preview={incoming?true:undefined} aria-label="广场" className="relative h-full w-full">
+            <div className="h-full w-full" inert={!incoming}>
             <MapView previewPoint={incoming} key={plaza.id} project={plaza} projectId={plaza.id}
               workspaceEditMode={plazaEdit} onWorkspaceEditModeChange={setPlazaEdit}
               onToggleEditor={open=>{
@@ -2176,7 +2206,8 @@ export default function App() {
               onUpdateNote={note => changePlazaNote(note.id, note)}
               onDeleteNote={id => changePlazaNote(id)}
               themeColor={themeColor} mapStyleId={mapStyle} uiDarkMode={uiDarkMode}
-              panelChromeStyle={panelChromeStyle} isUIVisible isWorkspaceSidebarOpen={false} />
+              panelChromeStyle={panelChromeStyle} isUIVisible={!workspaceCovered} isWorkspaceSidebarOpen={workspaceCovered} />
+            </div>
           </section>
         ) : isProjectEnterTransition || isLoadingProject ? (
           workspaceProjectPendingPlaceholder
@@ -2185,6 +2216,12 @@ export default function App() {
         )}
         </WorkspaceErrorBoundary>
         </Suspense>
+        {workspaceCovered && framed && !roomsOpen && !inProjectHomeTransition && (
+          <button type="button" aria-label={workspacePreview ? '全屏打开广场' : '收起项目栏'}
+            className="absolute inset-0 z-[3000] w-full cursor-pointer touch-manipulation bg-transparent focus-visible:ring-2 focus-visible:ring-inset"
+            data-expand-workspace=""
+            onClick={event => { if (event.detail === 0) void expandWorkspace(); }} />
+        )}
       </MotionDiv>
 
       <WorkspaceChromePresence

@@ -2584,8 +2584,8 @@ body:has(.home-create-window,[aria-labelledby="home-settings-title"]) [data-proj
   }
   @keyframes launch-window {from {opacity:0;translate:0 20px}}
   @keyframes launch-workspace {
-    0% {clip-path:inset(16px 16px 16px calc(54% + 8px) round 24px);translate:50vw 0}
-    48% {clip-path:inset(16px 16px 16px calc(54% + 8px) round 24px);translate:0 0}
+    0% {clip-path:inset(16px 16px 16px calc(62% + 8px) round 24px);translate:50vw 0}
+    48% {clip-path:inset(16px 16px 16px calc(62% + 8px) round 24px);translate:0 0}
     100% {clip-path:inset(0 round 0);translate:0 0}
   }
 }
@@ -2645,8 +2645,8 @@ body:has(.home-create-window,[aria-labelledby="home-settings-title"]) .app-root[
 @media(prefers-reduced-motion:no-preference){
  .app-root[data-vertical] :is(.room-workspace:not(.from-project-list),.new-workspace){animation-name:launch-vertical!important}
  @keyframes launch-vertical {
-  0% {clip-path:inset(16px 16px calc(54% + 8px) round 24px);translate:0 -50vh}
-  48% {clip-path:inset(16px 16px calc(54% + 8px) round 24px);translate:0 0}
+  0% {clip-path:inset(16px 16px calc(62% + 8px) round 24px);translate:0 -50vh}
+  48% {clip-path:inset(16px 16px calc(62% + 8px) round 24px);translate:0 0}
   100% {clip-path:inset(0 round 0)}
  }
 }
