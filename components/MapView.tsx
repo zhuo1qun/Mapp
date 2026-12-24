@@ -502,13 +502,19 @@ export const MapView: React.FC<MapViewProps> = ({
    * 临时点与保存后的正式点都交给同一个 marker 图层，以稳定的 note id 交接。
    * 未保存时只是局部状态；保存后真实 note 替换同 id 的临时数据，不会卸载图钉。
    */
-  React.useEffect(()=>{
-    if(!mapInstance || !previewPoint?.coords)return;
-    const pos=previewPoint.coords;
-    const marker=L.marker([pos.lat,pos.lng],{interactive:false,icon:L.divIcon({className:'',html:'<span style="font-size:32px">📍</span>',iconSize:[36,40],iconAnchor:[18,38]})}).addTo(mapInstance);
-    const timer=setTimeout(()=>{mapInstance.invalidateSize();mapInstance.setView([pos.lat,pos.lng],16,{animate:false})},350);
-    return ()=>{clearTimeout(timer);marker.remove()};
-  },[mapInstance,previewPoint]);
+  const previewStarted = React.useRef<string | undefined>(undefined);
+  React.useEffect(() => {
+    if (!previewPoint) { previewStarted.current = undefined; return; }
+    if (!mapInstance || previewStarted.current === previewPoint.id) return;
+    const timer = window.setTimeout(() => {
+      previewStarted.current = previewPoint.id;
+      const {lat,lng} = previewPoint.coords;
+      mapInstance.invalidateSize();
+      mapInstance.setView([lat,lng],16,{animate:false});
+      createMapNote(previewPoint.coords, previewPoint);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [mapInstance,previewPoint,createMapNote]);
   const mapMarkerNotes = useMemo(() => {
     const withIntro =
       !introNote?.id || !introNote.coords || mapRenderedNotes.some((note) => note.id === introNote.id)

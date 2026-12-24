@@ -468,21 +468,21 @@ export default function App() {
     return ()=>window.removeEventListener('hashchange',receive);
   },[activeProject?.id,roomId]);
   function dismissPreview(){receivePoint(undefined);history.replaceState(history.state,'',location.pathname+location.search)}
-  async function acceptPreview(){
+  async function acceptPreview(edited:Note){
     if(!incoming||!plazaId||receiving)return;
     setReceiving(true);
     try{
       const save=async()=>{
         const latest=await readPlaza(plazaId,false);
         if(!latest)throw Error();
-        const key=encodePoints([incoming]);
+        const key=encodePoints([edited]);
         if(latest.notes.some(n=>{try{return encodePoints([n])===key}catch{return false}})){
           alert('广场已保存这个点位');setPlaza(latest);
-        }else await savePlaza({...latest,notes:[...latest.notes,incoming]});
+        }else await savePlaza({...latest,notes:[...latest.notes,edited]});
         dismissPreview();
       };
       if(navigator.locks)await navigator.locks.request('mapp-plaza-'+plazaId,save);else await save();
-    }catch{alert('保存失败，请重试')}finally{setReceiving(false)}
+    }catch(error){alert('保存失败，请重试');throw error}finally{setReceiving(false)}
   }
   const showPlaza = atSteadyProjectHome && (projectSidebarLargeViewport || !!incoming) && !homeEasterEggMode && !!plazaId;
   useEffect(() => {
@@ -2147,19 +2147,15 @@ export default function App() {
           <section data-plaza-host data-preview={incoming?true:undefined} aria-label="广场" className="relative h-full w-full">
             <MapView previewPoint={incoming} key={plaza.id} project={plaza} projectId={plaza.id}
               workspaceEditMode={plazaEdit} onWorkspaceEditModeChange={setPlazaEdit}
-              onToggleEditor={setPlazaEditor} onUpdateProject={savePlaza}
-              onAddNote={note => changePlazaNote(note.id, note)}
+              onToggleEditor={open=>{
+                setPlazaEditor(open);
+                if(!open && incoming)dismissPreview();
+              }} onUpdateProject={savePlaza}
+              onAddNote={note => incoming ? acceptPreview(note) : changePlazaNote(note.id, note)}
               onUpdateNote={note => changePlazaNote(note.id, note)}
               onDeleteNote={id => changePlazaNote(id)}
               themeColor={themeColor} mapStyleId={mapStyle} uiDarkMode={uiDarkMode}
               panelChromeStyle={panelChromeStyle} isUIVisible isWorkspaceSidebarOpen={false} />
-            {incoming && <div className="absolute inset-0 z-[1800] flex items-end justify-center pb-5" onPointerDown={e=>e.stopPropagation()}>
-              <ChromeFloatingToolbar style={panelChromeStyle} className="rounded-2xl! [&_button]:rounded-xl! max-w-[94%] flex-col text-sm">
-                <strong>分享点位 · 尚未保存</strong>
-                <p className="max-h-32 overflow-auto whitespace-pre-wrap break-words">{incoming.emoji} {incoming.text}</p>
-                <span>{incoming.coords.lat}, {incoming.coords.lng}</span>
-                <div className="flex gap-4"><button disabled={receiving} onClick={dismissPreview}>取消</button><button className="rounded-xl px-3 py-2 text-white" style={{backgroundColor:themeColor}} disabled={receiving} onClick={acceptPreview}>保存到广场</button></div>
-              </ChromeFloatingToolbar></div>}
             {!incoming && !plazaEditor && !plazaEdit && <ChromeFloatingToolbar style={panelChromeStyle} className="rounded-2xl! [&_button]:rounded-xl! !z-[1050]"><button type="button" title="打开广场项目"
               onClick={() => void handleSelectProject(plaza.id)}
               className="rounded-xl px-2 py-1 text-sm font-medium hover:bg-zinc-500/10">
