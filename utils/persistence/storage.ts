@@ -1,4 +1,3 @@
-import { offerStorageAfterSave } from '../permissions/projectStorage';
 import { get, set, del, keys } from 'idb-keyval';
 import { Project, Note } from '../../types';
 import type { Frame, NoteImageRef, ProjectKind, SyncEntityMetadata } from '../../types';
@@ -1728,7 +1727,7 @@ function collectEntityChanges<T extends SyncableProjectEntity>(
 // 用户主动创建、导入、复制或修改项目。维护任务和内置示例仍调用 saveProject。
 export async function saveUserProject(project: Project): Promise<Project> {
   const saved = await saveProject(project);
-  void offerStorageAfterSave();
+
   return saved;
 }
 

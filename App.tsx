@@ -451,6 +451,7 @@ export default function App() {
   const [plazaEdit, setPlazaEdit] = useState(false);
 
   const [incoming,receivePoint]=useState<Note>();
+  const [linkOpening,setLinkOpening]=useState(()=>isPointLink(location.hash));
   const [receiving,setReceiving]=useState(false);
   useEffect(()=>{
     const receive=()=>{
@@ -459,14 +460,15 @@ export default function App() {
         const [raw]=decodePoints(pointData(location.hash));
         const [note]=buildNewNotesFromProjectJsonRaws([raw as Note],[]);
         if(!note?.coords)throw Error();
+        setLinkOpening(false);
         receivePoint(note);
         if(activeProject||roomId)handleBackToHome();
-      }catch{alert('无法读取分享链接，请检查链接是否完整。')}
+      }catch{setLinkOpening(false);alert('无法读取分享链接，请检查链接是否完整。')}
     };
     receive();window.addEventListener('hashchange',receive);
     return ()=>window.removeEventListener('hashchange',receive);
   },[activeProject?.id,roomId]);
-  function dismissPreview(){receivePoint(undefined);history.replaceState(history.state,'',location.pathname+location.search)}
+  function dismissPreview(){setLinkOpening(false);receivePoint(undefined);history.replaceState(history.state,'',location.pathname+location.search)}
   async function acceptPreview(edited:Note){
     if(!incoming||!plazaId||receiving)return;
     setReceiving(true);
@@ -478,7 +480,10 @@ export default function App() {
         if(latest.notes.some(n=>{try{return encodePoints([n])===key}catch{return false}})){
           alert('广场已保存这个点位');setPlaza(latest);
         }else await savePlaza({...latest,notes:[...latest.notes,edited]});
+        setSidebarDockedInline(true);
+        setIsSidebarOpen(true);
         dismissPreview();
+        window.setTimeout(() => void projectState.loadProjects(), Math.ceil(PROJECT_OPEN_SLIDE_DURATION_S * 1000) + 80);
       };
       if(navigator.locks)await navigator.locks.request('mapp-plaza-'+plazaId,save);else await save();
     }catch(error){alert('保存失败，请重试');throw error}finally{setReceiving(false)}
@@ -547,7 +552,7 @@ export default function App() {
     viewportWidthPx, plazaReady
   ]);
 
-  const framed = plazaReady || (isSidebarOpen && (vertical || sidebarDockedInline) && !sidebarExpandingToHome && !isProjectEnterFullWidth && (!!activeProject || !!roomId));
+  const framed = (plazaReady && !incoming) || (isSidebarOpen && (vertical || sidebarDockedInline) && !sidebarExpandingToHome && !isProjectEnterFullWidth && (!!activeProject || !!roomId));
   const projectSidebarIsFullWidth =
     atSteadyProjectHome || isProjectEnterFullWidth || sidebarExpandingToHome;
   /**
@@ -865,7 +870,7 @@ export default function App() {
     const computeInsetPx = () => {
       const sidebarVisible =
         isUIVisible && isSidebarOpen && projectSidebarIsDocked && !projectSidebarIsFullWidth;
-      if (vertical || !sidebarVisible) return 0;
+      if (vertical || incoming || !sidebarVisible) return 0;
       return PROJECT_SIDEBAR_DOCKED_WIDTH_PX;
     };
     const apply = () => {
@@ -882,6 +887,7 @@ export default function App() {
     isSidebarOpen,
     projectSidebarIsDocked,
     projectSidebarIsFullWidth,
+    incoming,
     projectSidebarLargeViewport
   ]);
 
@@ -1711,7 +1717,7 @@ export default function App() {
       <div className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${uiDarkMode ? 'bg-zinc-800' : 'bg-gray-50'}`}>
         <div data-project-layout style={{ backgroundColor: themeColor }} className={`flex h-full min-h-0 min-w-0 w-full flex-1 flex-row ${uiDarkMode ? 'bg-zinc-800' : 'bg-gray-50'}`}>
           <AnimatePresence initial={false}>
-            {isSidebarOpen && isUIVisible && (
+            {!incoming && !linkOpening && isSidebarOpen && isUIVisible && (
               <MotionDiv
                 data-home-pane=""
                 key="project-sidebar"
