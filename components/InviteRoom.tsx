@@ -209,7 +209,7 @@ export default function InviteRoom({invitation,restoring,onRestoreFailed,onEnter
         merge(await rpc('delete',{room:id,point,revision:room.points.find(p=>p.id===point)?.revision}));
       },true)} onToggleEditor={()=>{}} mapStyleId={style} onMapStyleChange={setStyle} showBorderPanel={search} setShowBorderPanel={setSearch}
       borderGeoJSON={border} setBorderGeoJSON={setBorder} directMapPlacement allowPhotoImport={false}/>
-    <ChromeFloatingToolbar style={glass} className="!z-[var(--z-map-toolbar)] w-max max-w-[94%] flex-wrap justify-center text-sm">
+    <ChromeFloatingToolbar style={glass} className="rounded-2xl! [&_button]:rounded-xl! !z-[var(--z-map-toolbar)] w-max max-w-[94%] flex-wrap justify-center text-sm">
       {notice}
       <div className="px-2">
         <strong className="block max-w-[44vw] truncate">{room.name}</strong>

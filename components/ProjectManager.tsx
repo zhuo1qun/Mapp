@@ -1056,6 +1056,18 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
     easterEggMode
   ]);
 
+  const [pageHeight,setPageHeight] = React.useState(window.innerHeight);
+  React.useLayoutEffect(() => {
+    const measure = () => setPageHeight(window.visualViewport?.height ?? window.innerHeight);
+    measure();
+    window.addEventListener('resize',measure);
+    window.visualViewport?.addEventListener('resize',measure);
+    return () => {
+      window.removeEventListener('resize',measure);
+      window.visualViewport?.removeEventListener('resize',measure);
+    };
+  }, []);
+  const scrollWholeHome = homeLikeList && !transitionListOnly && pageHeight <= 2 * homeHeroMeasuredMaxH;
   const containerClass = useTransitionShell
     ? 'h-full w-full min-h-0 overflow-hidden flex flex-col relative'
     : expandToHomeLayoutVisual
@@ -1508,7 +1520,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
         }
         className={
           isSidebar
-          ? `min-h-0 flex-1 w-full max-w-md mx-auto overflow-y-auto overscroll-contain ${
+          ? `home-scroll-list min-h-0 flex-1 w-full max-w-md mx-auto overflow-y-auto overscroll-contain ${
               transitionListOnly ? 'scrollbar-hide' : 'theme-surface-scrollbar'
             } px-4 ${listCompactTopToolbarPadding ? 'ui-sidebar-list-safe-top pb-4' : 'mt-8 pb-8'}`
             : compactProjectList
@@ -1776,7 +1788,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
 
   return (
     <div 
-      className={`${containerClass} ${isDragging ? 'ring-4 ring-offset-2' : ''}`}
+      className={`${scrollWholeHome ? "home-scroll-page" : ""} ${containerClass} ${isDragging ? 'ring-4 ring-offset-2' : ''}`}
       style={{
         backgroundColor: themeColor,
         // 侧栏常态右缘与主题同色；全宽中间态不画边，避免 expand 时 borderColor 被清掉闪出默认黑边

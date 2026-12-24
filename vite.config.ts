@@ -116,7 +116,7 @@ export default defineConfig(({ mode }) => {
         }),
       ],
       define: {
-        ...(process.env.VERCEL_GIT_COMMIT_REF === 'feature/invite-rooms' ? {
+        ...(['main', 'feature/invite-rooms'].includes(process.env.VERCEL_GIT_COMMIT_REF || '') ? {
           'import.meta.env.VITE_ROOMS_ENABLED': JSON.stringify('true'),
           'import.meta.env.VITE_SUPABASE_ENABLED': JSON.stringify('false'),
           'import.meta.env.VITE_SUPABASE_URL': JSON.stringify('https://jsadahimtzndtxduymxn.supabase.co'),

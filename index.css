@@ -2600,3 +2600,17 @@ body:has(.home-create-window,[aria-labelledby="home-settings-title"]) [data-proj
 }
 
 [data-project-workspace]:has([data-preview=true]){position:fixed!important;inset:0;z-index:3100!important;margin:0!important;border-radius:0!important;}
+
+
+/* Short home layouts use a single vertical scrollport. */
+.home-scroll-page.home-scroll-page {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+}
+.home-scroll-page .home-scroll-list {
+  flex: none;
+  overflow: visible;
+  overscroll-behavior: auto;
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}

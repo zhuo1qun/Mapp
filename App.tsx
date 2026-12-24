@@ -2154,13 +2154,13 @@ export default function App() {
               themeColor={themeColor} mapStyleId={mapStyle} uiDarkMode={uiDarkMode}
               panelChromeStyle={panelChromeStyle} isUIVisible isWorkspaceSidebarOpen={false} />
             {incoming && <div className="absolute inset-0 z-[1800] flex items-end justify-center pb-5" onPointerDown={e=>e.stopPropagation()}>
-              <ChromeFloatingToolbar style={panelChromeStyle} className="max-w-[94%] flex-col text-sm">
+              <ChromeFloatingToolbar style={panelChromeStyle} className="rounded-2xl! [&_button]:rounded-xl! max-w-[94%] flex-col text-sm">
                 <strong>分享点位 · 尚未保存</strong>
                 <p className="max-h-32 overflow-auto whitespace-pre-wrap break-words">{incoming.emoji} {incoming.text}</p>
                 <span>{incoming.coords.lat}, {incoming.coords.lng}</span>
                 <div className="flex gap-4"><button disabled={receiving} onClick={dismissPreview}>取消</button><button className="rounded-xl px-3 py-2 text-white" style={{backgroundColor:themeColor}} disabled={receiving} onClick={acceptPreview}>保存到广场</button></div>
               </ChromeFloatingToolbar></div>}
-            {!incoming && !plazaEditor && !plazaEdit && <ChromeFloatingToolbar style={panelChromeStyle} className="!z-[1050]"><button type="button" title="打开广场项目"
+            {!incoming && !plazaEditor && !plazaEdit && <ChromeFloatingToolbar style={panelChromeStyle} className="rounded-2xl! [&_button]:rounded-xl! !z-[1050]"><button type="button" title="打开广场项目"
               onClick={() => void handleSelectProject(plaza.id)}
               className="rounded-xl px-2 py-1 text-sm font-medium hover:bg-zinc-500/10">
               广场 ↗
