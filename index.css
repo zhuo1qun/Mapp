@@ -2614,3 +2614,44 @@ body:has(.home-create-window,[aria-labelledby="home-settings-title"]) [data-proj
   overscroll-behavior: auto;
   padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }
+
+/* Paint the canvas to the viewport edges. Only controls use safe-area padding. */
+html[data-display-mode="browser"] body,
+html[data-display-mode="browser"] #root,
+html[data-display-mode="browser"] .app-root {
+  padding: 0;
+  margin: 0;
+  background-color: transparent;
+}
+html[data-display-mode="browser"] #root > .app-root {
+  position: fixed;
+  inset: 0;
+  height: auto;
+  max-height: none;
+}
+html[data-display-mode="browser"] {
+  background-color: var(--app-viewport-background-color);
+}
+
+.app-root[data-vertical] [data-project-layout] { flex-direction:column-reverse; }
+.app-root[data-vertical] [data-home-pane] { width:100%;border-right:0!important;contain:layout paint; }
+.app-root[data-vertical] [data-home-pane] .ui-home-safe-top {top:.75rem}
+.app-root[data-vertical] [data-project-workspace] {--workspace-ui-left-inset:0px;}
+.app-root[data-vertical] [data-home-pane] :is([data-sidebar-close],button[aria-label="关闭侧边栏"],button[aria-label="收起侧边栏"]) {display:none;}
+body:has(.home-create-window) .app-root[data-vertical] [data-home-pane],
+.app-root[data-vertical]:is([data-rooms],[data-launching]) [data-home-pane] {translate:0 105%}
+body:has(.home-create-window,[aria-labelledby="home-settings-title"]) .app-root[data-vertical] [data-project-workspace]:has([data-plaza-host]),
+.app-root[data-vertical][data-launching] [data-project-workspace] {translate:0 -105%}
+@media(prefers-reduced-motion:no-preference){
+ .app-root[data-vertical] :is(.room-workspace:not(.from-project-list),.new-workspace){animation-name:launch-vertical!important}
+ @keyframes launch-vertical {
+  0% {clip-path:inset(16px 16px calc(54% + 8px) round 24px);translate:0 -50vh}
+  48% {clip-path:inset(16px 16px calc(54% + 8px) round 24px);translate:0 0}
+  100% {clip-path:inset(0 round 0)}
+ }
+}
+
+.app-root[data-vertical]:has(.bottom-project-handle) .ui-workspace-view-switcher,
+.app-root[data-vertical]:has(.bottom-project-handle) .room-workspace .bottom-6 {
+  bottom: calc(2.25rem + max(8px, var(--app-safe-bottom, 0px))) !important;
+}

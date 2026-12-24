@@ -204,7 +204,6 @@ export default function App() {
   const [homeEasterEggGravityY, setHomeEasterEggGravityY] = useState(1.35);
   const [homeEasterEggMouseConstraintStiffness, setHomeEasterEggMouseConstraintStiffness] = useState(0.18);
   const [roomTarget,setRoomTarget]=useState<string>();
-  const [savingPlaza,setSavingPlaza]=useState(false);
   const [invite,setInvite]=useState<{id:string;code:string}>();
   useEffect(()=>{
     function receive(){
@@ -450,7 +449,7 @@ export default function App() {
   }, [projects]);
   const [plaza, setPlaza] = useState<Project | null>(null);
   const [plazaEdit, setPlazaEdit] = useState(false);
-  const [plazaEditor, setPlazaEditor] = useState(false);
+
   const [incoming,receivePoint]=useState<Note>();
   const [receiving,setReceiving]=useState(false);
   useEffect(()=>{
@@ -484,7 +483,14 @@ export default function App() {
       if(navigator.locks)await navigator.locks.request('mapp-plaza-'+plazaId,save);else await save();
     }catch(error){alert('保存失败，请重试');throw error}finally{setReceiving(false)}
   }
-  const showPlaza = atSteadyProjectHome && (projectSidebarLargeViewport || !!incoming) && !homeEasterEggMode && !!plazaId;
+  const vertical = !projectSidebarLargeViewport;
+  const [viewportH,setViewportH]=useState(window.innerHeight);
+  useEffect(()=>{
+    const resize=()=>setViewportH(window.innerHeight);
+    window.addEventListener('resize',resize);
+    return ()=>window.removeEventListener('resize',resize);
+  },[]);
+  const showPlaza = atSteadyProjectHome && !homeEasterEggMode && !!plazaId;
   useEffect(() => {
     let cancelled = false;
     if ((showPlaza || !activeProject) && plazaId) {
@@ -500,7 +506,7 @@ export default function App() {
       }).catch(error => console.error('Loading plaza failed', error));
     } else {
       setPlaza(null);
-      setPlazaEditor(false);
+
       setPlazaEdit(false);
     }
     return () => { cancelled = true; };
@@ -541,14 +547,14 @@ export default function App() {
     viewportWidthPx, plazaReady
   ]);
 
-  const framed = plazaReady || (projectSidebarLargeViewport && isSidebarOpen && sidebarDockedInline && !sidebarExpandingToHome && !isProjectEnterFullWidth && (!!activeProject || !!roomId));
+  const framed = plazaReady || (isSidebarOpen && (vertical || sidebarDockedInline) && !sidebarExpandingToHome && !isProjectEnterFullWidth && (!!activeProject || !!roomId));
   const projectSidebarIsFullWidth =
     atSteadyProjectHome || isProjectEnterFullWidth || sidebarExpandingToHome;
   /**
    * 宽屏始终 docked；窄屏稳定主页 docked，项目内 overlay。
    * 过渡期不换壳：回主页/项目切换留在 overlay 上改 width；仅「主页进项目」全程 docked（含收束）。
    */
-  const projectSidebarIsDocked =
+  const projectSidebarIsDocked = vertical ||
     sidebarDockedInline &&
     (projectSidebarLargeViewport ||
       atSteadyProjectHome ||
@@ -839,7 +845,7 @@ export default function App() {
     const computeInsetPx = () => {
       const sidebarVisible =
         isUIVisible && isSidebarOpen && projectSidebarIsDocked && !projectSidebarIsFullWidth;
-      if (!sidebarVisible) return 0;
+      if (vertical || !sidebarVisible) return 0;
       return PROJECT_SIDEBAR_DOCKED_WIDTH_PX;
     };
     const apply = () => {
@@ -934,6 +940,10 @@ export default function App() {
     const root = document.documentElement;
     root.dataset.appSurface = appViewportSurface;
     const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+    if (document.documentElement.dataset.displayMode === 'browser' && window.matchMedia('(pointer: coarse)').matches) {
+      metaThemeColor?.removeAttribute('content');
+      return;
+    }
     metaThemeColor?.setAttribute(
       'content',
       viewportSurfaceMetaColor(appViewportSurface, themeColor)
@@ -1642,6 +1652,7 @@ export default function App() {
     <ChromeAppearanceContext.Provider value={chromeAppearance}>
     <ProjectStorageDialog themeColor={themeColor} surfaceStyle={panelChromeStyle} />
     <div
+      data-vertical={vertical || undefined}
       data-launching={launching || undefined}
       data-rooms={(roomsOpen && !roomId && !openingRoom) || undefined}
       data-app-surface={appViewportSurface}
@@ -1678,7 +1689,7 @@ export default function App() {
       )}
 
       <div className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${uiDarkMode ? 'bg-zinc-800' : 'bg-gray-50'}`}>
-        <div style={{ backgroundColor: themeColor }} className={`flex h-full min-h-0 min-w-0 w-full flex-1 flex-row ${uiDarkMode ? 'bg-zinc-800' : 'bg-gray-50'}`}>
+        <div data-project-layout style={{ backgroundColor: themeColor }} className={`flex h-full min-h-0 min-w-0 w-full flex-1 flex-row ${uiDarkMode ? 'bg-zinc-800' : 'bg-gray-50'}`}>
           <AnimatePresence initial={false}>
             {isSidebarOpen && isUIVisible && (
               <MotionDiv
@@ -1697,9 +1708,9 @@ export default function App() {
                   willChange: projectSidebarIsDocked ? 'width' : 'transform, width',
                   boxShadow: projectSidebarIsFullWidth || projectSidebarIsDocked ? 'none' : undefined
                 }}
-                initial={projectSidebarIsDocked ? { width: 0 } : { x: '-100%' }}
-                animate={{ x: 0, width: projectSidebarDrawerWidthPx }}
-                exit={projectSidebarIsDocked ? { width: 0 } : { x: '-100%' }}
+                initial={vertical ? {height:0,width:"100%"} : projectSidebarIsDocked ? { width: 0 } : { x: '-100%' }}
+                animate={vertical ? {x:0,width:'100%',height:plazaReady ? Math.round(viewportH*.54) : projectSidebarIsFullWidth ? viewportH : Math.min(380,Math.round(viewportH*.46))} : {x:0,width:projectSidebarDrawerWidthPx,height:'100%'}}
+                exit={vertical ? {height:0} : projectSidebarIsDocked ? { width: 0 } : { x: '-100%' }}
                 transition={{
                   width: {
                     type: 'tween',
@@ -1805,10 +1816,10 @@ export default function App() {
         data-project-workspace=""
         onAnimationEnd={event=>{if(event.animationName==='launch-workspace')setArriving(false)}}
         initial={false}
-        animate={{ borderRadius: framed ? 24 : 0, marginLeft: framed ? 8 : 0, marginRight: framed ? 16 : 0, marginTop: framed ? 16 : 0, marginBottom: framed ? 16 : 0 }}
+        animate={{ borderRadius: framed ? 24 : 0, marginLeft: framed ? (vertical ? 16 : 8) : 0, marginRight: framed ? 16 : 0, marginTop: framed ? 16 : 0, marginBottom: framed ? (vertical ? 8 : 16) : 0 }}
         transition={{ duration: PROJECT_OPEN_SLIDE_DURATION_S, ease: PROJECT_OPEN_SLIDE_EASE }}
         className={`${roomsOpen && !roomId && !openingRoom ? "room-host " : ""}${arriving?'new-workspace ':''}relative z-0 min-w-0 min-h-0 flex-1 overflow-hidden${viewMode === 'table' ? ` ${tableGraphDataFileDrop.rootProps.className}` : ''}`}
-        style={{ ...(viewMode === 'table' ? tableGraphDataFileDrop.rootProps.style : {}), contain: plazaReady ? 'layout paint' : undefined, backgroundColor: uiDarkMode ? '#27272a' : '#f9fafb' }}
+        style={{ ...(viewMode === 'table' ? tableGraphDataFileDrop.rootProps.style : {}), contain: plazaReady || (vertical && framed) ? 'layout paint' : undefined, backgroundColor: uiDarkMode ? '#27272a' : '#f9fafb' }}
         onDragEnter={viewMode === 'table' ? tableGraphDataFileDrop.rootProps.onDragEnter : undefined}
         onDragOver={viewMode === 'table' ? tableGraphDataFileDrop.rootProps.onDragOver : undefined}
         onDragLeave={viewMode === 'table' ? tableGraphDataFileDrop.rootProps.onDragLeave : undefined}
@@ -1859,6 +1870,15 @@ export default function App() {
           />
       </Suspense></div>}
         {(roomId || activeProject) && !(!roomId && roomsOpen) && (
+        vertical ? (
+          !isEditorOpen && !mappingWorkspaceEditMode && isUIVisible && !inProjectHomeTransition &&
+          <button type="button" aria-label={isSidebarOpen?'收起项目栏':'展开项目栏'} aria-expanded={isSidebarOpen}
+            className="bottom-project-handle absolute bottom-0 left-1/2 z-[2005] flex w-14 -translate-x-1/2 items-center justify-center rounded-t-xl pt-2 text-theme-chrome-fg shadow-lg"
+            style={{backgroundColor:themeColor,paddingBottom:isSidebarOpen?'8px':'max(8px, var(--app-safe-bottom, 0px))'}}
+            onClick={()=>{if(isSidebarOpen)closeProjectSidebar();else{setSidebarDockedInline(true);setIsSidebarOpen(true)}}}>
+            <Menu size={18}/>
+          </button>
+        ) : (
         <WorkspaceChromePresence
           visible={!isEditorOpen && !mappingWorkspaceEditMode && isUIVisible && !isSidebarOpen}
           motion="slide-left"
@@ -1939,6 +1959,7 @@ export default function App() {
              <Menu size={18} />
           </button>
         </WorkspaceChromePresence>
+        )
         )}
         {roomsOpen ? null : activeProject ? (
           <>
@@ -2148,7 +2169,7 @@ export default function App() {
             <MapView previewPoint={incoming} key={plaza.id} project={plaza} projectId={plaza.id}
               workspaceEditMode={plazaEdit} onWorkspaceEditModeChange={setPlazaEdit}
               onToggleEditor={open=>{
-                setPlazaEditor(open);
+
                 if(!open && incoming)dismissPreview();
               }} onUpdateProject={savePlaza}
               onAddNote={note => incoming ? acceptPreview(note) : changePlazaNote(note.id, note)}
@@ -2156,22 +2177,6 @@ export default function App() {
               onDeleteNote={id => changePlazaNote(id)}
               themeColor={themeColor} mapStyleId={mapStyle} uiDarkMode={uiDarkMode}
               panelChromeStyle={panelChromeStyle} isUIVisible isWorkspaceSidebarOpen={false} />
-            {!incoming && !plazaEditor && !plazaEdit && <ChromeFloatingToolbar style={panelChromeStyle} className="rounded-2xl! [&_button]:rounded-xl! !z-[1050]"><button type="button" title="打开广场项目"
-              onClick={() => void handleSelectProject(plaza.id)}
-              className="rounded-xl px-2 py-1 text-sm font-medium hover:bg-zinc-500/10">
-              广场 ↗
-            </button>
-            <button type="button" disabled={savingPlaza} className="rounded-xl px-3 py-2 text-xs font-medium text-theme-chrome-fg" style={{backgroundColor:themeColor}} onClick={async()=>{
-              setSavingPlaza(true);
-              try {
-                const {builtinExampleId, ...source}=plaza;
-                const copy={...source,id:'project_'+crypto.randomUUID(),createdAt:Date.now(),name:'广场 · '+new Date().toLocaleString('sv-SE')};
-                await saveUserProject(copy);
-                await projectState.loadProjects();
-                window.alert('已保存到本地项目「'+copy.name+'」');
-              } catch(error){window.alert('保存失败：'+String(error))}
-              finally{setSavingPlaza(false)}
-            }}>{savingPlaza?'保存中…':'另存为项目'}</button></ChromeFloatingToolbar>}
           </section>
         ) : isProjectEnterTransition || isLoadingProject ? (
           workspaceProjectPendingPlaceholder

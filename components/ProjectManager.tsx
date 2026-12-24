@@ -1067,7 +1067,15 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
       window.visualViewport?.removeEventListener('resize',measure);
     };
   }, []);
-  const scrollWholeHome = homeLikeList && !transitionListOnly && pageHeight <= 2 * homeHeroMeasuredMaxH;
+  const [paneHeight,setPaneHeight]=useState(0);
+  React.useLayoutEffect(()=>{
+    const pane=document.querySelector<HTMLElement>('[data-home-pane]');
+    if(!pane)return;
+    const observer=new ResizeObserver(()=>setPaneHeight(pane.clientHeight));
+    observer.observe(pane);
+    return ()=>observer.disconnect();
+  },[]);
+  const scrollWholeHome = homeLikeList && !transitionListOnly && Math.min(pageHeight,paneHeight||pageHeight)<=2*homeHeroMeasuredMaxH;
   const containerClass = useTransitionShell
     ? 'h-full w-full min-h-0 overflow-hidden flex flex-col relative'
     : expandToHomeLayoutVisual
@@ -1392,7 +1400,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                 if (element) sidebarRightActionRefs.current.set('close', element);
                 else sidebarRightActionRefs.current.delete('close');
               }}
-              onClick={onCloseSidebar} 
+              data-sidebar-close="" onClick={onCloseSidebar}
               className={`${themeChromeInteractiveClass} shared-window-hover-item project-sidebar-action relative z-[1] w-10 h-10 p-2 rounded-xl flex items-center justify-center`}
               onMouseEnter={() => setHoveredSidebarRightActionId('close')}
               onFocus={() => setHoveredSidebarRightActionId('close')}
@@ -1597,7 +1605,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                 if (element) projectRowRefs.current.set('__home-rooms__', element);
                 else projectRowRefs.current.delete('__home-rooms__');
               }}
-              className={`${themeChromeInteractiveClass} project-list-row group relative isolate -mt-px first:mt-0 flex items-center justify-between overflow-hidden rounded-2xl border border-solid p-4`}
+              className={`${themeChromeInteractiveClass} project-list-row group relative isolate mt-4 flex items-center justify-between overflow-hidden rounded-2xl border border-solid p-4`}
               onMouseEnter={() => setHoveredProjectId('__home-rooms__')}
               onMouseLeave={() => setHoveredProjectId(null)}
             >
@@ -1607,7 +1615,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                 className="relative z-[1] flex w-full items-center gap-3 text-left"
               >
                 <MapIcon size={22} strokeWidth={2} aria-hidden />
-                <span className="project-list-title text-lg font-bold leading-tight">进入房间</span>
+                <span className="project-list-title text-base font-semibold leading-none">进入房间</span>
               </button>
             </MotionDiv>
           ) : null}
@@ -1637,7 +1645,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                 if (element) projectRowRefs.current.set('__home-create-project__', element);
                 else projectRowRefs.current.delete('__home-create-project__');
               }}
-              className={`${themeChromeInteractiveClass} project-list-row group ${!isSidebar && !compactProjectList ? 'ui-home-sticky-create' : 'relative'} z-[3] isolate -mt-px first:mt-0 flex items-center justify-between overflow-hidden rounded-2xl border border-solid p-4`}
+              className={`${themeChromeInteractiveClass} project-list-row group ${!isSidebar && !compactProjectList ? 'ui-home-sticky-create' : 'relative'} z-[3] isolate mb-12 flex items-center justify-between overflow-hidden rounded-2xl border border-solid p-4`}
               style={{ '--home-hero-height': `${homeHeroMeasuredMaxH}px` } as React.CSSProperties}
               onMouseEnter={() => setHoveredProjectId('__home-create-project__')}
               onMouseLeave={() => setHoveredProjectId(null)}
