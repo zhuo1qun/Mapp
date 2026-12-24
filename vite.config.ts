@@ -6,6 +6,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig(({ mode }) => {
+    const buildId = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15).replace('T', '.');
     const env = loadEnv(mode, '.', '');
     return {
       build: {
@@ -18,6 +19,9 @@ export default defineConfig(({ mode }) => {
         // basicSsl 在未显式配置时注入证书并启用 HTTPS；手机请打开 https://<电脑IP>:3000。
       },
       plugins: [
+        { name: 'mapp-version', transformIndexHtml() {
+          return [{ tag: 'meta', attrs: { name: 'mapp-build', content: buildId }, injectTo: 'head' as const }];
+        } },
         basicSsl(),
         tailwindcss(),
         react(),
@@ -112,7 +116,13 @@ export default defineConfig(({ mode }) => {
         }),
       ],
       define: {
-        __MAPP_BUILD__: JSON.stringify(new Date().toISOString().replace(/[-:]/g, '').slice(0, 15).replace('T', '.')),
+        ...(process.env.VERCEL_GIT_COMMIT_REF === 'feature/invite-rooms' ? {
+          'import.meta.env.VITE_ROOMS_ENABLED': JSON.stringify('true'),
+          'import.meta.env.VITE_SUPABASE_ENABLED': JSON.stringify('false'),
+          'import.meta.env.VITE_SUPABASE_URL': JSON.stringify('https://jsadahimtzndtxduymxn.supabase.co'),
+          'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': JSON.stringify('sb_publishable_HqEIFnceHB93bXN2vBQWSA_eTAidzrD')
+        } : {}),
+__MAPP_BUILD__: JSON.stringify(buildId),
         'process.env.API_KEY': JSON.stringify(env.GEMINI_API_KEY),
         'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY)
       },

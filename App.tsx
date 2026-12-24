@@ -1,3 +1,6 @@
+import {decodePoints,pointData,isPointLink,encodePoints} from './utils/clipboard/pointCode';
+import {buildNewNotesFromProjectJsonRaws} from './utils/import/projectDataImport';
+import {ChromeFloatingToolbar} from './components/ui/ChromeFloatingToolbar';
 import { loadProject as readPlaza } from './utils/persistence/storage';
 import { ProjectStorageDialog } from './components/ui/ProjectStorageDialog';
 
@@ -136,6 +139,7 @@ const HomePhysicsPlayground = lazy(() =>
     default: HomePhysicsPlayground
   }))
 );
+const InviteRoom = lazy(() => import('./components/InviteRoom'));
 const Playground = lazy(() =>
   import('./components/Playground').then(({ Playground }) => ({ default: Playground }))
 );
@@ -199,6 +203,28 @@ export default function App() {
   const [homeEasterEggMode, setHomeEasterEggMode] = useState(false);
   const [homeEasterEggGravityY, setHomeEasterEggGravityY] = useState(1.35);
   const [homeEasterEggMouseConstraintStiffness, setHomeEasterEggMouseConstraintStiffness] = useState(0.18);
+  const [roomTarget,setRoomTarget]=useState<string>();
+  const [savingPlaza,setSavingPlaza]=useState(false);
+  const [invite,setInvite]=useState<{id:string;code:string}>();
+  useEffect(()=>{
+    function receive(){
+      if(!location.hash.startsWith('#mapp-room='))return;
+      const params=new URLSearchParams(location.hash.slice(1));
+      const id=params.get('mapp-room'),code=params.get('code');
+      if(!id||!code||code.length>64){alert('房间邀请链接不完整');return}
+      if(import.meta.env.VITE_ROOMS_ENABLED!=='true'){alert('当前版本尚未开启协作房间');return}
+      history.replaceState(history.state,'',location.pathname+location.search);
+      setInvite({id,code});setRoomTarget(undefined);setRoomId(null);setRoomsOpen(true);
+    }
+    receive();window.addEventListener('hashchange',receive);
+    return ()=>window.removeEventListener('hashchange',receive);
+  },[]);
+  const [roomsOpen, setRoomsOpen] = useState(false);
+  const [arriving,setArriving]=useState(false);
+  const [launching,setLaunching]=useState(false);
+  const [openingRoom,setOpeningRoom]=useState<string>();
+  const [roomId,setRoomId]=useState<string|null>(null);
+  const changeRooms=(open:boolean)=>{setInvite(undefined);setRoomId(null);setRoomsOpen(open)};
   const [isPlaygroundOpen, setIsPlaygroundOpen] = useState(
     () =>
       isSupabaseEnabled() &&
@@ -400,7 +426,7 @@ export default function App() {
   const projectEnterLoadBarVisible =
     isProjectEnterFullWidth &&
     !isDeletingProject &&
-    (isLoadingProject ||
+    (!!openingRoom || isLoadingProject ||
       (!!activeProject &&
         !!currentProjectId &&
         activeProject.id === currentProjectId));
@@ -408,7 +434,7 @@ export default function App() {
     ? Math.max(5, loadingProgress)
     : 100;
 
-  const atSteadyProjectHome = !activeProject && !inProjectHomeTransition;
+  const atSteadyProjectHome = !roomId && !activeProject && !inProjectHomeTransition;
 
   // 离开稳定主页时自动退出彩蛋模式，避免把 UI/物理效果带到其他状态
   useEffect(() => {
@@ -425,12 +451,52 @@ export default function App() {
   const [plaza, setPlaza] = useState<Project | null>(null);
   const [plazaEdit, setPlazaEdit] = useState(false);
   const [plazaEditor, setPlazaEditor] = useState(false);
-  const showPlaza = atSteadyProjectHome && projectSidebarLargeViewport && !homeEasterEggMode && !!plazaId;
+  const [incoming,receivePoint]=useState<Note>();
+  const [receiving,setReceiving]=useState(false);
+  useEffect(()=>{
+    const receive=()=>{
+      if(!isPointLink(location.hash))return;
+      try {
+        const [raw]=decodePoints(pointData(location.hash));
+        const [note]=buildNewNotesFromProjectJsonRaws([raw as Note],[]);
+        if(!note?.coords)throw Error();
+        receivePoint(note);
+        if(activeProject||roomId)handleBackToHome();
+      }catch{alert('无法读取分享链接，请检查链接是否完整。')}
+    };
+    receive();window.addEventListener('hashchange',receive);
+    return ()=>window.removeEventListener('hashchange',receive);
+  },[activeProject?.id,roomId]);
+  function dismissPreview(){receivePoint(undefined);history.replaceState(history.state,'',location.pathname+location.search)}
+  async function acceptPreview(){
+    if(!incoming||!plazaId||receiving)return;
+    setReceiving(true);
+    try{
+      const save=async()=>{
+        const latest=await readPlaza(plazaId,false);
+        if(!latest)throw Error();
+        const key=encodePoints([incoming]);
+        if(latest.notes.some(n=>{try{return encodePoints([n])===key}catch{return false}})){
+          alert('广场已保存这个点位');setPlaza(latest);
+        }else await savePlaza({...latest,notes:[...latest.notes,incoming]});
+        dismissPreview();
+      };
+      if(navigator.locks)await navigator.locks.request('mapp-plaza-'+plazaId,save);else await save();
+    }catch{alert('保存失败，请重试')}finally{setReceiving(false)}
+  }
+  const showPlaza = atSteadyProjectHome && (projectSidebarLargeViewport || !!incoming) && !homeEasterEggMode && !!plazaId;
   useEffect(() => {
     let cancelled = false;
-    if (showPlaza && plazaId) {
-      void readPlaza(plazaId, true).then(data => {
-        if (!cancelled) setPlaza(data);
+    if ((showPlaza || !activeProject) && plazaId) {
+      void readPlaza(plazaId, false).then(async data => {
+        if(cancelled)return;
+        if(data?.name==='湘江'){
+          data=await saveUserProject({...data,builtinExampleId:'starter-board',name:'默认项目'});
+          const registry=JSON.parse(localStorage.getItem('mapp-builtin-example-projects-by-source-id')||'{}');
+          localStorage.setItem('mapp-builtin-example-projects-by-source-id',JSON.stringify({...registry,'starter-board':data.id}));
+          await projectState.loadProjects();
+        }
+        if(!cancelled)setPlaza(data);
       }).catch(error => console.error('Loading plaza failed', error));
     } else {
       setPlaza(null);
@@ -475,7 +541,7 @@ export default function App() {
     viewportWidthPx, plazaReady
   ]);
 
-  const framed = plazaReady || (projectSidebarLargeViewport && isSidebarOpen && sidebarDockedInline && !sidebarExpandingToHome && !isProjectEnterFullWidth && !!activeProject);
+  const framed = plazaReady || (projectSidebarLargeViewport && isSidebarOpen && sidebarDockedInline && !sidebarExpandingToHome && !isProjectEnterFullWidth && (!!activeProject || !!roomId));
   const projectSidebarIsFullWidth =
     atSteadyProjectHome || isProjectEnterFullWidth || sidebarExpandingToHome;
   /**
@@ -532,7 +598,7 @@ export default function App() {
     setSidebarExpandForProjectSwitch(false);
     setPendingEnterWorkspaceFromHome(false);
     setProjectEnterCollapsing(false);
-    if (!activeProject) {
+    if (!activeProject && !roomId) {
       // 无项目时侧栏即启动页：保持全宽 docked，不收到「空工作区」
       setIsSidebarOpen(true);
       setSidebarDockedInline(true);
@@ -540,7 +606,7 @@ export default function App() {
     }
     setSidebarDockedInline(false);
     setIsSidebarOpen(false);
-  }, [activeProject]);
+  }, [activeProject,roomId]);
 
   // 编辑模式只保留当前视图的编辑 chrome；项目侧栏沿用自身的抽屉退出动画收起。
   useEffect(() => {
@@ -632,6 +698,25 @@ export default function App() {
     completeProjectEnter
   ]);
 
+  const openRoomProject = async (id?:string) => {
+    if(openingRoom || isProjectEnterTransition)return;
+    if(id && id===roomId)return closeProjectSidebar();
+    if(id){
+      setOpeningRoom(id);
+      clearMapNavigation();
+      clearBoardNavigation();
+      await beginProjectEnter({projectId:id,mode:roomId || currentProjectId?'project-switch':'from-home',waitForExpand:true,setCurrentId:false});
+    }
+    setRoomTarget(id);
+    changeRooms(true);
+  };
+  const finishRoomRestore = () => {
+    setOpeningRoom(undefined);
+    setSidebarExpandForProjectSwitch(false);
+    setPendingEnterWorkspaceFromHome(false);
+    enterFromHomeKeepDockedRef.current=false;
+  };
+
   const handleBackToHome = useCallback(() => {
     if (sidebarExpandingToHome || returnHomeClearingSelection) return;
     // 窄屏留在 overlay、宽屏留在 docked：只改 width 拉到全屏，不换壳（避免先收到 0 再展开）。
@@ -642,12 +727,12 @@ export default function App() {
     if (projectSidebarLargeViewport) {
       setSidebarDockedInline(true);
     }
-    expandToHomeProjectIdRef.current = currentProjectId;
+    expandToHomeProjectIdRef.current = roomId ?? currentProjectId;
     setReturnHomeClearingSelection(true);
   }, [
     sidebarExpandingToHome,
     returnHomeClearingSelection,
-    currentProjectId,
+    currentProjectId,roomId,
     projectSidebarLargeViewport,
     setIsSidebarOpen
   ]);
@@ -672,6 +757,7 @@ export default function App() {
       if (pid) clearViewPositionCache(pid);
       clearMapNavigation();
       clearBoardNavigation();
+      setRoomsOpen(false);setRoomId(null);
       setCurrentProjectId(null);
       setActiveProject(null);
       setIsSidebarOpen(true);
@@ -701,7 +787,7 @@ export default function App() {
   useEffect(() => {
     if (isLoading) return;
     if (
-      !activeProject &&
+      !roomId && !activeProject &&
       !pendingEnterWorkspaceFromHome &&
       !sidebarExpandingToHome &&
       !sidebarExpandForProjectSwitch
@@ -711,7 +797,7 @@ export default function App() {
     }
   }, [
     isLoading,
-    activeProject,
+    activeProject,roomId,
     pendingEnterWorkspaceFromHome,
     sidebarExpandingToHome,
     sidebarExpandForProjectSwitch
@@ -1556,6 +1642,8 @@ export default function App() {
     <ChromeAppearanceContext.Provider value={chromeAppearance}>
     <ProjectStorageDialog themeColor={themeColor} surfaceStyle={panelChromeStyle} />
     <div
+      data-launching={launching || undefined}
+      data-rooms={(roomsOpen && !roomId && !openingRoom) || undefined}
       data-app-surface={appViewportSurface}
       className={`app-root w-full h-dvh max-h-dvh flex flex-col overflow-hidden relative ${
         uiDarkMode ? 'bg-zinc-800' : 'bg-gray-50'
@@ -1594,6 +1682,7 @@ export default function App() {
           <AnimatePresence initial={false}>
             {isSidebarOpen && isUIVisible && (
               <MotionDiv
+                data-home-pane=""
                 key="project-sidebar"
                 className={
                   projectSidebarIsDocked
@@ -1623,7 +1712,7 @@ export default function App() {
                   <ProjectManager
                   isSidebar
                   expandToHomeLayout={
-                    !activeProject || isProjectEnterTransition || sidebarExpandingToHome
+                    (!roomId && !activeProject) || isProjectEnterTransition || sidebarExpandingToHome
                   }
                   transitionListOnly={projectManagerTransitionListOnly}
                   showHomeHeroInTransition={pendingEnterWorkspaceFromHome}
@@ -1650,14 +1739,20 @@ export default function App() {
                   showProjectLoadBar={projectEnterLoadBarVisible}
                   projectLoadProgress={projectEnterLoadProgress}
                   projects={summariesToProjects(projectSummaries)}
-                  currentProjectId={currentProjectId}
-                  onCreateProject={handleCreateProject}
-                  onSelectProject={handleSelectProject}
+                  currentProjectId={openingRoom ?? roomId ?? currentProjectId}
+                  onCreateProject={async project=>{
+                    if(currentProjectId)return handleCreateProject(project);
+                    setLaunching(true);
+                    try { await handleCreateProject(project); setArriving(true); } finally { setLaunching(false); }
+                  }}
+                  onSelectProject={id=>{changeRooms(false);void handleSelectProject(id)}}
                   onDeleteProject={handleDeleteProject}
                   onUpdateProject={handleUpdateProject}
                   onDuplicateProject={handleDuplicateProject}
                   onCloseSidebar={closeProjectSidebar}
                   onBackToHome={handleBackToHome}
+                  plazaId={plazaId}
+                  onOpenRooms={import.meta.env.VITE_ROOMS_ENABLED === 'true' ? openRoomProject : undefined}
                   onOpenPlayground={isSupabaseEnabled() ? openPlayground : undefined}
                   viewMode={viewMode}
                   activeProject={activeProject}
@@ -1707,10 +1802,12 @@ export default function App() {
       </AnimatePresence>
 
       <MotionDiv
+        data-project-workspace=""
+        onAnimationEnd={event=>{if(event.animationName==='launch-workspace')setArriving(false)}}
         initial={false}
         animate={{ borderRadius: framed ? 24 : 0, marginLeft: framed ? 8 : 0, marginRight: framed ? 16 : 0, marginTop: framed ? 16 : 0, marginBottom: framed ? 16 : 0 }}
         transition={{ duration: PROJECT_OPEN_SLIDE_DURATION_S, ease: PROJECT_OPEN_SLIDE_EASE }}
-        className={`relative z-0 min-w-0 min-h-0 flex-1 overflow-hidden${viewMode === 'table' ? ` ${tableGraphDataFileDrop.rootProps.className}` : ''}`}
+        className={`${roomsOpen && !roomId && !openingRoom ? "room-host " : ""}${arriving?'new-workspace ':''}relative z-0 min-w-0 min-h-0 flex-1 overflow-hidden${viewMode === 'table' ? ` ${tableGraphDataFileDrop.rootProps.className}` : ''}`}
         style={{ ...(viewMode === 'table' ? tableGraphDataFileDrop.rootProps.style : {}), contain: plazaReady ? 'layout paint' : undefined, backgroundColor: uiDarkMode ? '#27272a' : '#f9fafb' }}
         onDragEnter={viewMode === 'table' ? tableGraphDataFileDrop.rootProps.onDragEnter : undefined}
         onDragOver={viewMode === 'table' ? tableGraphDataFileDrop.rootProps.onDragOver : undefined}
@@ -1732,11 +1829,36 @@ export default function App() {
         />
         <Suspense fallback={workspaceModuleLoadingFallback}>
         <WorkspaceErrorBoundary themeColor={themeColor}>
-        {activeProject ? (
-          <>
-        {/* 同步状态指示器 - 只在侧边栏打开时显示（在侧边栏内） */}
-        {/* 主视图中不再显示云图标，统一在侧边栏显示 */}
-        
+      {roomsOpen && <div className={roomId || openingRoom?"absolute inset-0":"fixed inset-0 z-[4000]"} style={{backgroundColor:'transparent'}}><Suspense fallback={null}>
+          <InviteRoom invitation={invite} restoring={!!openingRoom} onRestoreFailed={finishRoomRestore} key={invite?.id??roomTarget??'entry'} sidebar={!!roomId && isSidebarOpen} onEnter={id=>{
+              setRoomId(id);
+              if(id && openingRoom){
+                setActiveProject(null);
+                setCurrentProjectId(null);
+                void completeProjectEnter().finally(()=>setOpeningRoom(undefined));
+                return;
+              }
+              if(id){setSidebarDockedInline(false);setIsSidebarOpen(false)}
+            }} targetId={roomTarget}
+            onBack={() => changeRooms(false)}
+            themeColor={themeColor}
+            onThemeColorChange={handleThemeColorChange}
+            uiDarkMode={uiDarkMode}
+            onUiDarkModeChange={handleUiDarkModeChange}
+            initialMapStyle={mapStyle}
+            mapUiChromeOpacity={mapUiChromeOpacity}
+            mapUiChromeOpacityBottom={mapUiChromeOpacityBottom}
+            mapUiChromeBlurPx={mapUiChromeBlurPx}
+            onMapUiChromeOpacityChange={handleMapUiChromeOpacityChange}
+            onMapUiChromeOpacityBottomChange={handleMapUiChromeOpacityBottomChange}
+            onMapUiChromeBlurPxChange={handleMapUiChromeBlurPxChange}
+            onSaveAsProject={async (project) => {
+              await saveUserProject(project);
+              await projectState.loadProjects();
+            }}
+          />
+      </Suspense></div>}
+        {(roomId || activeProject) && !(!roomId && roomsOpen) && (
         <WorkspaceChromePresence
           visible={!isEditorOpen && !mappingWorkspaceEditMode && isUIVisible && !isSidebarOpen}
           motion="slide-left"
@@ -1817,7 +1939,9 @@ export default function App() {
              <Menu size={18} />
           </button>
         </WorkspaceChromePresence>
-
+        )}
+        {roomsOpen ? null : activeProject ? (
+          <>
         {viewMode === 'map' ? (
           isWorkspaceProjectDataStale ? (
           workspaceProjectPendingPlaceholder
@@ -2020,8 +2144,8 @@ export default function App() {
         )}
           </>
         ) : plazaReady && plaza ? (
-          <section data-plaza-host aria-label="广场" className="relative h-full w-full">
-            <MapView key={plaza.id} project={plaza} projectId={plaza.id}
+          <section data-plaza-host data-preview={incoming?true:undefined} aria-label="广场" className="relative h-full w-full">
+            <MapView previewPoint={incoming} key={plaza.id} project={plaza} projectId={plaza.id}
               workspaceEditMode={plazaEdit} onWorkspaceEditModeChange={setPlazaEdit}
               onToggleEditor={setPlazaEditor} onUpdateProject={savePlaza}
               onAddNote={note => changePlazaNote(note.id, note)}
@@ -2029,11 +2153,29 @@ export default function App() {
               onDeleteNote={id => changePlazaNote(id)}
               themeColor={themeColor} mapStyleId={mapStyle} uiDarkMode={uiDarkMode}
               panelChromeStyle={panelChromeStyle} isUIVisible isWorkspaceSidebarOpen={false} />
-            {!plazaEditor && !plazaEdit && <button type="button" title="打开广场项目"
+            {incoming && <div className="absolute inset-0 z-[1800] flex items-end justify-center pb-5" onPointerDown={e=>e.stopPropagation()}>
+              <ChromeFloatingToolbar style={panelChromeStyle} className="max-w-[94%] flex-col text-sm">
+                <strong>分享点位 · 尚未保存</strong>
+                <p className="max-h-32 overflow-auto whitespace-pre-wrap break-words">{incoming.emoji} {incoming.text}</p>
+                <span>{incoming.coords.lat}, {incoming.coords.lng}</span>
+                <div className="flex gap-4"><button disabled={receiving} onClick={dismissPreview}>取消</button><button className="rounded-xl px-3 py-2 text-white" style={{backgroundColor:themeColor}} disabled={receiving} onClick={acceptPreview}>保存到广场</button></div>
+              </ChromeFloatingToolbar></div>}
+            {!incoming && !plazaEditor && !plazaEdit && <ChromeFloatingToolbar style={panelChromeStyle} className="!z-[1050]"><button type="button" title="打开广场项目"
               onClick={() => void handleSelectProject(plaza.id)}
-              className="absolute bottom-5 left-1/2 z-[1050] -translate-x-1/2 rounded-full bg-white/95 px-4 py-2 text-sm font-medium text-gray-800 shadow-md hover:bg-white">
-              广场 · {plaza.name} ↗
-            </button>}
+              className="rounded-xl px-2 py-1 text-sm font-medium hover:bg-zinc-500/10">
+              广场 ↗
+            </button>
+            <button type="button" disabled={savingPlaza} className="rounded-xl px-3 py-2 text-xs font-medium text-theme-chrome-fg" style={{backgroundColor:themeColor}} onClick={async()=>{
+              setSavingPlaza(true);
+              try {
+                const {builtinExampleId, ...source}=plaza;
+                const copy={...source,id:'project_'+crypto.randomUUID(),createdAt:Date.now(),name:'广场 · '+new Date().toLocaleString('sv-SE')};
+                await saveUserProject(copy);
+                await projectState.loadProjects();
+                window.alert('已保存到本地项目「'+copy.name+'」');
+              } catch(error){window.alert('保存失败：'+String(error))}
+              finally{setSavingPlaza(false)}
+            }}>{savingPlaza?'保存中…':'另存为项目'}</button></ChromeFloatingToolbar>}
           </section>
         ) : isProjectEnterTransition || isLoadingProject ? (
           workspaceProjectPendingPlaceholder
@@ -2045,20 +2187,14 @@ export default function App() {
       </MotionDiv>
 
       <WorkspaceChromePresence
-        visible={!isEditorOpen && !!activeProject && !mappingWorkspaceEditMode && isUIVisible && !isSidebarOpen}
+        visible={!roomsOpen && !isEditorOpen && !!activeProject && !mappingWorkspaceEditMode && isUIVisible && !isSidebarOpen}
         motion="slide-up"
         className="ui-workspace-view-switcher fixed bottom-4 ui-workspace-center-x -translate-x-1/2 z-[var(--z-workspace-tabs)]"
       >
-        <div
-          ref={mobileViewSwitcherRef}
-          data-allow-context-menu
-          data-mobile-expanded={isMobileViewSwitcherExpanded ? 'true' : 'false'}
-          data-mapp-chrome-ui=""
-          className={`ui-workspace-bottom-bar p-1.5 rounded-2xl shadow-xl border flex flex-nowrap justify-center gap-1 ${
-            panelChromeStyle ? 'border-gray-100/80' : 'border-white/50 map-chrome-surface-fallback'
-          }`}
-          style={mapViewSwitcherStyle}
-        >
+        <div ref={mobileViewSwitcherRef}>
+        <ChromeFloatingToolbar placement="none" style={mapViewSwitcherStyle}
+          className="ui-workspace-bottom-bar !p-1.5 flex-nowrap justify-center !gap-1"
+          data-allow-context-menu data-mobile-expanded={isMobileViewSwitcherExpanded ? 'true' : 'false'} data-mapp-chrome-ui="">
           <button
               onClick={() => handleWorkspaceViewTabClick('map')}
               data-active={viewMode === 'map' ? 'true' : 'false'}
@@ -2101,6 +2237,7 @@ export default function App() {
             <Table2 size={20} />
             <span className="ui-workspace-view-tab-label">Table</span>
           </button>
+        </ChromeFloatingToolbar>
         </div>
       </WorkspaceChromePresence>
             </div>

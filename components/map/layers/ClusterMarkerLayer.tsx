@@ -80,6 +80,7 @@ interface ClusterMarkerLayerProps {
   isPreviewMode?: boolean;
   isEditMode?: boolean;
   /** Playground 等受限数据源可按单条记录控制拖动权限。 */
+  isOwnPin?: (note: Note) => boolean;
   canEditNote?: (note: Note) => boolean;
   onMarkerDragEnd?: (note: Note, e: DragEndEvent) => void;
   onMarkerDrag?: (note: Note, e: any) => void;
@@ -112,6 +113,7 @@ function ClusterMarkerLayerInner({
   selectedNoteIds = null,
   isPreviewMode = false,
   isEditMode = false,
+  isOwnPin,
   canEditNote,
   onMarkerDragEnd,
   onMarkerDrag,
@@ -326,7 +328,7 @@ function ClusterMarkerLayerInner({
                 pinSize={pinSize}
                 imageSize={imageSize}
                 showMedia={showMedia}
-                themeColor={themeColor}
+                themeColor={isOwnPin && !isOwnPin(note) ? themeColor + '80' : themeColor}
                 selected={pinSelected(note)}
                 clusterFadeIn={clusterFadeTransition?.fadeInGroupKeys.has(groupKey)}
                 clusterPulse={clusterFadeTransition?.pulseGroupKeys.has(groupKey)}
@@ -378,7 +380,7 @@ function ClusterMarkerLayerInner({
                 pinSize={pinSize}
                 imageSize={imageSize}
                 showMedia={showMedia}
-                themeColor={themeColor}
+                themeColor={isOwnPin && !isOwnPin(topNote) ? themeColor + '80' : themeColor}
                 selected={false}
                 clusterFadeIn={clusterFadeTransition?.fadeInGroupKeys.has(groupKey)}
                 clusterPulse={clusterFadeTransition?.pulseGroupKeys.has(groupKey)}
@@ -404,7 +406,7 @@ function ClusterMarkerLayerInner({
             pinSize={pinSize}
             imageSize={imageSize}
             showMedia={showMedia}
-            themeColor={themeColor}
+            themeColor={isOwnPin && !isOwnPin(departure.note) ? themeColor + '80' : themeColor}
             zIndexOffset={19000 + zBoost(departure.note)}
             interactive={false}
             selected={false}
@@ -433,7 +435,7 @@ function ClusterMarkerLayerInner({
             pinSize={pinSize}
             imageSize={imageSize}
             showMedia={showMedia}
-            themeColor={themeColor}
+            themeColor={isOwnPin && !isOwnPin(note) ? themeColor + '80' : themeColor}
             selected={pinSelected(note)}
             zIndexOffset={zBoost(note, pinSelected(note))}
             onClick={(e) => {

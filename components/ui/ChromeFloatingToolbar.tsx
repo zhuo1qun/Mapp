@@ -25,7 +25,8 @@ export function ChromeFloatingToolbar({
   className = '',
   style,
   appearance: appearanceProp,
-  placement = 'bottom'
+  placement = 'bottom',
+  ...attrs
 }: Props) {
   const appearance = useChromeAppearance(appearanceProp);
   const surfaceStyle = style ?? mapChromeContentStyle(
@@ -39,7 +40,7 @@ export function ChromeFloatingToolbar({
       : '';
 
   return (
-    <div
+    <div {...attrs}
       className={`${placeCls} map-chrome-content-${appearance} ${CHROME_DIALOG_SURFACE_SHELL_CLASS} flex items-center gap-2 px-3 py-2 ${className}`.trim()}
       style={surfaceStyle}
       onPointerDown={(e) => e.stopPropagation()}

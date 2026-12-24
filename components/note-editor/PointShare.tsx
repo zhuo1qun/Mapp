@@ -16,7 +16,7 @@ export async function copyPoints(notes: SharePoint[]) {
 
 export function CopySelection({ notes, className }: { notes: SharePoint[]; className?: string }) {
   const [done, setDone] = useState(false);
-  return <button type="button" className={className} title="复制到剪贴板" aria-label="复制到剪贴板"
+  return <button type="button" className={className} title="分享为网址" aria-label="分享为网址"
     onPointerDown={e => e.stopPropagation()} onClick={async e => {
       e.stopPropagation();
       if (await copyPoints(notes)) { setDone(true); setTimeout(() => setDone(false), 1500); }
@@ -42,7 +42,7 @@ export function PointShare({ note, navigate, size = 22 }: { note: SharePoint; na
         <ChromeMenuItem autoFocus icon={<Copy size={16} />} onClick={async () => {
           open(null);
           if (await copyPoints([note])) { setDone(true); setTimeout(() => setDone(false), 1500); }
-        }}>复制到剪贴板</ChromeMenuItem>
+        }}>分享为网址</ChromeMenuItem>
         {media && <p className="px-4 py-1 text-xs text-gray-500">不含图片和涂鸦</p>}
         {navigate && <ChromeMenuItem icon={<Navigation size={16} />} onClick={() => { open(null); navigate(); }}>出发</ChromeMenuItem>}
       </ChromeMenuShell>

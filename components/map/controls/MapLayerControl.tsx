@@ -9,6 +9,7 @@ import { useChromeMenuTop } from '../../../utils/ui/chromeMenuPosition';
 import type { MapChromeAppearance } from '../../../utils/map/mapChromeStyle';
 
 interface MapLayerControlProps {
+  roomPointList?: boolean;
   showPanel: boolean;
   onTogglePanel: () => void;
   /** 遮罩关闭只关不切，避免与文档捕获阶段的 outside-close 叠成 toggle 再打开。 */
@@ -39,6 +40,7 @@ interface MapLayerControlProps {
 }
 
 export const MapLayerControl: React.FC<MapLayerControlProps> = ({
+  roomPointList,
   showPanel,
   onTogglePanel,
   onClosePanel,
@@ -81,7 +83,7 @@ export const MapLayerControl: React.FC<MapLayerControlProps> = ({
       pressThemeFlash
       nonChromeIdleHover="imperative-gray100"
       onClick={() => onTogglePanel()}
-      tooltip="筛选"
+      tooltip={roomPointList?'全部点位':'筛选'}
     >
       <LayerToolbarIcon layerGroupStandard={layerGroupStandard} />
     </ChromeIconButton>

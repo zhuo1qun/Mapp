@@ -1,3 +1,5 @@
+import {ChromeActionButton} from './ui/ChromeActionButton';
+import {subscribeRooms,readRooms} from '../utils/roomRows';
 import { UpdateSettings } from './AppUpdates';
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
@@ -142,6 +144,8 @@ interface ProjectManagerProps {
   onCloseSidebar?: () => void;
   onBackToHome?: () => void;
   /** 打开独立的临时公共地图，不与本地项目数据混存。 */
+  plazaId?: string;
+  onOpenRooms?: (id?: string) => void;
   onOpenPlayground?: () => void;
   viewMode?: 'map' | 'board' | 'table';
   activeProject?: Project | null;
@@ -196,6 +200,8 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
   expandToHomeLayout = false,
   onCloseSidebar,
   onBackToHome,
+  plazaId,
+  onOpenRooms,
   onOpenPlayground,
   viewMode = 'map',
   activeProject,
@@ -242,14 +248,15 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
     }
   }, [projects]);
 
+  const roomRows=React.useSyncExternalStore(subscribeRooms, readRooms);
   const displayProjects = useMemo(() => {
-    return [...projects].sort((a, b) => {
+    return [...projects,...(onOpenRooms?roomRows:[])].sort((a, b) => {
       const ax = builtinExampleIds.has(a.id) ? 0 : 1;
       const bx = builtinExampleIds.has(b.id) ? 0 : 1;
       if (ax !== bx) return ax - bx; // 示例项目置顶
       return (b.createdAt ?? 0) - (a.createdAt ?? 0);
     });
-  }, [projects, builtinExampleIds]);
+  }, [projects, builtinExampleIds, roomRows, onOpenRooms]);
   const chromeAppearance = useChromeAppearance();
   const mapChromeSurface = mapChromeSurfaceStyle(
     mapUiChromeOpacity,
@@ -258,6 +265,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
   );
   const mapChromeHoverBg = mapChromeHoverBackground(mapUiChromeOpacity, chromeAppearance);
   const themeChromeInteractiveClass = `theme-chrome-interactive theme-chrome-interactive--${chromeAppearance}`;
+
   const [isCreating, setIsCreating] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
   const [newProjectNameShake, setNewProjectNameShake] = useState(false);
@@ -509,7 +517,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
   }, [rosterSelectionProjectId, rosterProjectIdsKey]);
 
   const canUpdateBuiltinExample = (project: Project) =>
-    builtinExampleIds.has(project.id) && project.name === LEGACY_BUILTIN_EXAMPLE_NAME;
+    project.id !== plazaId && builtinExampleIds.has(project.id) && project.name === LEGACY_BUILTIN_EXAMPLE_NAME;
 
   const handleConfirmBuiltinExampleUpdate = async () => {
     const target = pendingBuiltinExampleUpdate;
@@ -1571,6 +1579,26 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
               willChange: 'transform, width, height, opacity'
             }}
           />
+          {homeLikeList && !transitionListOnly && !easterEggMode && onOpenRooms ? (
+            <MotionDiv
+              ref={(element) => {
+                if (element) projectRowRefs.current.set('__home-rooms__', element);
+                else projectRowRefs.current.delete('__home-rooms__');
+              }}
+              className={`${themeChromeInteractiveClass} project-list-row group relative isolate -mt-px first:mt-0 flex items-center justify-between overflow-hidden rounded-2xl border border-solid p-4`}
+              onMouseEnter={() => setHoveredProjectId('__home-rooms__')}
+              onMouseLeave={() => setHoveredProjectId(null)}
+            >
+              <button
+                type="button"
+                onClick={()=>onOpenRooms()}
+                className="relative z-[1] flex w-full items-center gap-3 text-left"
+              >
+                <MapIcon size={22} strokeWidth={2} aria-hidden />
+                <span className="project-list-title text-lg font-bold leading-tight">进入房间</span>
+              </button>
+            </MotionDiv>
+          ) : null}
           {homeLikeList && !transitionListOnly && !easterEggMode && onOpenPlayground ? (
             <MotionDiv
               ref={(element) => {
@@ -1613,6 +1641,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
             </MotionDiv>
           ) : null}
           {displayProjects.map(p => {
+            const room = "owner" in p;
             // 仅在「项目 -> 主页」中间态取消选中高亮；收束可见行的逻辑仍使用原 currentProjectId。
             const isCurrentOpen =
               !clearSelectionInTransition &&
@@ -1647,7 +1676,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
             >
               <div
                 className="relative z-[1] flex-1 cursor-pointer"
-                onClick={() => !editingProjectId && onSelectProject(p.id)}
+                onClick={() => !editingProjectId && (room ? onOpenRooms?.(p.id) : onSelectProject(p.id))}
               >
                 {editingProjectId === p.id ? (
                   <div className="flex items-center gap-2">
@@ -1699,18 +1728,18 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                       <div className="project-list-title text-lg font-bold leading-tight">
                         {p.name}
                       </div>
-                      {builtinExampleIds.has(p.id) ? (
+                      {room || p.id===plazaId || builtinExampleIds.has(p.id) ? (
                         <span
                           className="project-list-kind-badge shrink-0 rounded-lg border px-2 py-0.5 text-[10px] font-bold"
-                          title="示例项目"
+                          title={room ? "协作项目" : p.id===plazaId ? "广场" : "示例项目"}
                         >
-                          示例
+                          {room ? "协作" : p.id===plazaId ? "广场" : "示例"}
                         </span>
                       ) : null}
                     </div>
                     <div className="project-list-meta mt-1 flex items-center gap-1 text-xs">
                       <MapIcon size={12} />
-                      <span>{formatDate(p.createdAt)}</span>
+                      <span>{room && !p.createdAt ? "协作房间" : formatDate(p.createdAt ?? 0)}</span>
                       {projectStorageLabels[p.id] ? (
                         <span className="ml-1">· {projectStorageLabels[p.id]}</span>
                       ) : null}
@@ -1719,7 +1748,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                 )}
               </div>
 
-              <div className="relative z-[1]">
+              {!room && <div className="relative z-[1]">
                 <button
                   type="button"
                   data-pm-more-btn
@@ -1732,7 +1761,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                 >
                   <MoreHorizontal size={20} />
                 </button>
-              </div>
+              </div>}
             </MotionDiv>
             );
           })}
@@ -1818,7 +1847,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="新建项目"
-        className="flex w-[calc(100vw-1.5rem)] max-h-[min(85dvh,85vh)] min-w-0 max-w-md flex-col sm:w-[min(32rem,calc(100vw-2rem))] sm:max-w-lg"
+        className="home-create-window flex w-[calc(100vw-1.5rem)] max-h-[min(85dvh,85vh)] min-w-0 max-w-md flex-col sm:w-[min(32rem,calc(100vw-2rem))] sm:max-w-lg"
         style={mapChromeSurface}
         onDragEnter={handleCreateDialogDragEnter}
         onDragOver={handleCreateDialogDragOver}
@@ -1878,14 +1907,9 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
               <Upload size={14} strokeWidth={2} aria-hidden />
               上传 JSON
             </button>
-            <button
-              type="button"
-              onClick={handleCreate}
-              className="flex-1 rounded-lg px-3 py-2 text-xs font-medium text-theme-chrome-fg transition-opacity hover:opacity-90"
-              style={{ backgroundColor: themeColor }}
-            >
+            <ChromeActionButton themeColor={themeColor} tone="primary" className="flex-1" onClick={handleCreate}>
               创建
-            </button>
+            </ChromeActionButton>
           </div>
         </div>
       </ChromeWindow>

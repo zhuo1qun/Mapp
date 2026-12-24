@@ -149,8 +149,11 @@ interface MapViewProps {
   panelChromeStyle?: React.CSSProperties;
   chromeAppearance?: MapChromeAppearance;
   /** Playground 复用 Mapping 地图时关闭项目专属的筛选入口。 */
+  previewPoint?: Note;
+  roomPointList?: boolean;
   showLayerControl?: boolean;
   /** 单条记录的服务端所有权；未传入时保持普通项目的全量可编辑行为。 */
+  isOwnPin?: (note: Note) => boolean;
   canEditNote?: (note: Note) => boolean;
   /** 无权编辑时给宿主展示说明；真正的写入仍由宿主服务端二次校验。 */
   onEditDenied?: (note: Note) => void;
@@ -202,7 +205,10 @@ export const MapView: React.FC<MapViewProps> = ({
   setWaypoints: _setWaypoints,
   panelChromeStyle: panelChromeStyleProp,
   chromeAppearance: chromeAppearanceProp,
+  previewPoint,
+  roomPointList,
   showLayerControl = true,
+  isOwnPin,
   canEditNote,
   onEditDenied,
   directMapPlacement = false,
@@ -496,6 +502,13 @@ export const MapView: React.FC<MapViewProps> = ({
    * 临时点与保存后的正式点都交给同一个 marker 图层，以稳定的 note id 交接。
    * 未保存时只是局部状态；保存后真实 note 替换同 id 的临时数据，不会卸载图钉。
    */
+  React.useEffect(()=>{
+    if(!mapInstance || !previewPoint?.coords)return;
+    const pos=previewPoint.coords;
+    const marker=L.marker([pos.lat,pos.lng],{interactive:false,icon:L.divIcon({className:'',html:'<span style="font-size:32px">📍</span>',iconSize:[36,40],iconAnchor:[18,38]})}).addTo(mapInstance);
+    const timer=setTimeout(()=>{mapInstance.invalidateSize();mapInstance.setView([pos.lat,pos.lng],16,{animate:false})},350);
+    return ()=>{clearTimeout(timer);marker.remove()};
+  },[mapInstance,previewPoint]);
   const mapMarkerNotes = useMemo(() => {
     const withIntro =
       !introNote?.id || !introNote.coords || mapRenderedNotes.some((note) => note.id === introNote.id)
@@ -1099,7 +1112,7 @@ export const MapView: React.FC<MapViewProps> = ({
           onClose={dismissLocationError}
         />
         
-        <ClusterMarkerLayer
+        <ClusterMarkerLayer isOwnPin={isOwnPin}
           clusteredMarkers={clusteredMarkers}
           fallbackNotes={mapMarkerNotes}
           noteStackRank={mapNoteStackRank}
@@ -1172,7 +1185,7 @@ export const MapView: React.FC<MapViewProps> = ({
                     hideCompactCreate={isMapToolbarEditMode}
                     allowPhotoImport={allowPhotoImport}
                   />
-                  {showLayerControl ? <MapLayerControl
+                  {showLayerControl ? <MapLayerControl roomPointList={roomPointList}
                     showPanel={showFrameLayerPanel}
                     onTogglePanel={handleToggleLayerPanel}
                     onClosePanel={handleCloseLayerPanel}
@@ -1286,13 +1299,13 @@ export const MapView: React.FC<MapViewProps> = ({
                     return {
                       align: 'start' as const,
                       surface: 'window' as const,
-                      backdropLabel: '关闭筛选',
+                      backdropLabel: roomPointList?'关闭全部点位':'关闭筛选',
                       className: CHROME_TOOLBAR_WINDOW_CLASS,
                       style: menuStyle,
                       role: 'dialog',
-                      'aria-label': '筛选',
-                      children: onUpdateProject ? (
-                        <ProjectNotesLayerPanel
+                      'aria-label': roomPointList?'全部点位':'筛选',
+                      children: roomPointList || onUpdateProject ? (
+                        <ProjectNotesLayerPanel pointsOnly={roomPointList}
                           themeColor={themeColor}
                           panelChromeStyle={mapChromeContentSurface}
                           chromeAppearance={mapChromeTone}
@@ -1312,6 +1325,10 @@ export const MapView: React.FC<MapViewProps> = ({
                           onUpdateFrame={onUpdateProject ? handleMapUpdateFrame : undefined}
                           onActivateNote={(note) => {
                             if (!mapInstance || !noteHasRenderableMapPosition(note)) return;
+                            if(roomPointList){
+                              handleCloseLayerPanel();
+                              selectOnly(note.id);
+                            }
                             mapInstance.flyTo(
                               [note.coords.lat, note.coords.lng],
                               Math.max(mapInstance.getZoom(), 15),

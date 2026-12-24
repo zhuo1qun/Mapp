@@ -63,6 +63,7 @@ export interface ProjectNotesLayerPanelProps {
   onUpdateNote: (note: Note) => void;
   onBatchUpdateNotes?: (nextNotes: Note[]) => void | Promise<void>;
   frames: Frame[];
+  pointsOnly?: boolean;
   onActivateNote?: (note: Note) => void;
   /** 当前连出到右侧窗口的记录：高亮行并作为贝塞尔起点。 */
   linkedNoteId?: string | null;
@@ -104,6 +105,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
   onUpdateNote,
   onBatchUpdateNotes,
   frames,
+  pointsOnly,
   onActivateNote,
   linkedNoteId = null,
   embed = false,
@@ -582,6 +584,17 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
         tableMode ? 'max-h-none overflow-visible' : 'max-h-[min(24rem,70vh)] overflow-hidden'
       } rounded-xl border border-gray-100/80 shadow-xl`;
   const appearanceCls = hosted ? '' : `map-chrome-content-${chromeAppearance}`;
+
+  if(pointsOnly)return <div className="room-point-list flex min-h-0 flex-col p-2">
+    <h2 className="px-2 py-1 text-xs font-medium text-gray-500">全部点位 · {notes.length}</h2>
+    <div className="max-h-[60dvh] overflow-y-auto theme-surface-scrollbar">
+      {!notes.length && <p className="p-2 text-xs opacity-60">暂无点位</p>}
+      {notes.slice().reverse().map((note,index)=><button key={note.id} type="button"
+        style={{animationDelay:Math.min(index,10)*32+'ms'}}
+        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-gray-500/10"
+        onClick={()=>onActivateNote?.(note)}><span>{note.emoji}</span><span className="min-w-0 flex-1 truncate text-left text-xs text-gray-500">{note.text||'未命名点位'}</span></button>)}
+    </div>
+  </div>;
 
   const panelBody = (
     <AnchoredWorkspaceWindow

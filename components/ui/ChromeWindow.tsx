@@ -265,6 +265,6 @@ export const ChromeWindow: React.FC<ChromeWindowProps> = ({
         );
       }}
     </ChromePresence>,
-    document.querySelector<HTMLElement>('[data-plaza-host] #map-view-container') ?? document.body
+    centered ? document.body : document.querySelector<HTMLElement>('[data-plaza-host] #map-view-container') ?? document.body
   );
 };

@@ -2551,3 +2551,52 @@ body {
     animation-duration: 1ms;
   }
 }
+
+/* Keep the editor inside the actual map or board even when the sidebar is docked. */
+[data-project-workspace]:has(.note-editor-overlay) { contain: layout paint; }
+[data-project-workspace] .note-editor-overlay {
+  inset: 0; width: 100%; height: 100%; max-height: 100%;
+  align-items: center; justify-content: center; padding: min(2%, 1rem);
+}
+[data-project-workspace] .note-editor-overlay .note-editor-shell {
+  width: min(500px,100%); height: auto; max-width: 100%; max-height: 100%; min-height: 0;
+  align-items: center; overflow: auto;
+}
+[data-project-workspace] .note-editor-overlay .note-editor-panel {
+  width: 100%; max-width: 100%; min-height: 0; max-height: 100%;
+}
+/* Shared home launch choreography */
+[data-home-pane], [data-project-workspace]:has([data-plaza-host]) {
+  transition: translate .34s cubic-bezier(.22,.8,.3,1);
+}
+body:has(.home-create-window) [data-home-pane],
+.app-root:is([data-rooms],[data-launching]) [data-home-pane] {
+  translate:-105% 0; pointer-events:none; visibility:hidden; transition:translate .34s cubic-bezier(.22,.8,.3,1),visibility 0s .34s;
+}
+body:has(.home-create-window,[aria-labelledby="home-settings-title"]) [data-project-workspace]:has([data-plaza-host]),
+.app-root[data-launching] [data-project-workspace] {
+  translate:100% 0;pointer-events:none;visibility:hidden;transition:translate .34s cubic-bezier(.22,.8,.3,1),visibility 0s .34s;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .room-window > div,.home-create-window.chrome-responsive-anchored-entering {animation: launch-window .28s ease-out both;}
+  .room-workspace:not(.from-project-list),.app-root:not([data-launching]):has([data-project-workspace]) [data-project-workspace].new-workspace {
+    animation: launch-workspace .8s cubic-bezier(.22,.8,.3,1) backwards; transition: none;
+  }
+  @keyframes launch-window {from {opacity:0;translate:0 20px}}
+  @keyframes launch-workspace {
+    0% {clip-path:inset(16px 16px 16px calc(54% + 8px) round 24px);translate:50vw 0}
+    48% {clip-path:inset(16px 16px 16px calc(54% + 8px) round 24px);translate:0 0}
+    100% {clip-path:inset(0 round 0);translate:0 0}
+  }
+}
+@media (prefers-reduced-motion:reduce){[data-home-pane],[data-project-workspace]{transition:none!important}}
+
+.room-host {position:fixed!important; inset:0; margin:0!important; z-index:3000!important; contain:none!important; background:transparent!important;}
+.room-workspace {contain:layout paint;}
+
+@media (prefers-reduced-motion:no-preference) {
+  .room-point-list button {animation: room-point-enter .22s ease-out backwards;}
+  @keyframes room-point-enter {from {opacity:0; translate:0 6px}}
+}
+
+[data-project-workspace]:has([data-preview=true]){position:fixed!important;inset:0;z-index:3100!important;margin:0!important;border-radius:0!important;}
