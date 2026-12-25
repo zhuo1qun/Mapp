@@ -36,3 +36,7 @@
 | --- | --- | --- |
 | [筛选面板](../../components/layer/ProjectNotesLayerPanel.tsx) 底部 copyVisible、saveVisible | 两个原生 button 重复写 h-8、text-xs、font-medium、禁用态，通用操作按钮默认 font-semibold | 保留设置页同款浅底与等宽布局，先比较共享按钮叠加 chrome-field 的效果 |
 | 房间底部操作组 | 通过父级选择器强制修改所有内部按钮的圆角 | 若有第二个相同场景，将内外圆角一起收进工具栏变体，避免影响其他按钮 |
+
+## 筛选面板
+
+末级记录默认透明，悬停显示底色。Table 隐藏可见统计、复制和另存操作。Board 点击末级记录只将画布移至目标。

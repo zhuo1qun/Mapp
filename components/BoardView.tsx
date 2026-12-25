@@ -1349,10 +1349,7 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
                                 ? handleBoardUpdateFrame
                                 : undefined
                             }
-                            onActivateNote={(n) => {
-                              panBoardToNoteCenter(n);
-                              openBoardNoteEditor(n);
-                            }}
+                            onActivateNote={panBoardToNoteCenter}
                             linkedNoteId={editingNote && !isIntroPending ? editingNote.id : null}
                           />
                         </div>

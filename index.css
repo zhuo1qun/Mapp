@@ -1655,8 +1655,10 @@ body {
 }
 
 /* 图层中的末级便签行不再固定使用浅灰底；深色地图上保持与玻璃容器同一明度层级。 */
-.map-layer-note-row {
-  background-color: rgb(243 244 246 / 0.9);
+@media (hover: hover) {
+  .map-layer-note-row:hover:not(.map-layer-note-row--linked):not(.map-layer-note-row--drop-target) {
+    background-color: rgb(243 244 246 / 0.9);
+  }
 }
 
 .map-layer-note-row--linked {
@@ -1684,8 +1686,10 @@ body {
   background-color: rgb(229 231 235 / 0.95);
 }
 
-.map-chrome-content-dark .map-layer-note-row {
-  background-color: rgb(255 255 255 / 0.1) !important;
+@media (hover: hover) {
+  .map-chrome-content-dark .map-layer-note-row:hover:not(.map-layer-note-row--linked):not(.map-layer-note-row--drop-target) {
+    background-color: rgb(255 255 255 / 0.1) !important;
+  }
 }
 
 .map-chrome-content-dark .map-layer-note-row--drop-target {

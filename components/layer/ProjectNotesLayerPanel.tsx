@@ -1105,7 +1105,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
           })
           )}
         </div>
-        {pointActions}
+        {!tableMode && pointActions}
       </div>
 
       {tagColorBatchEditor && (
