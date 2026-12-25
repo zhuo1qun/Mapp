@@ -25,8 +25,10 @@ function portable(n: SharePoint) {
   };
 }
 
+export type PortablePointV1 = ReturnType<typeof portable>;
+export interface PointBundleV1 { format:'mapp-points'; version:1; notes:PortablePointV1[] }
 export function encodePoints(notes: SharePoint[]) {
-  return JSON.stringify({ format: 'mapp-points', version: 1, notes: notes.map(portable) });
+  return JSON.stringify({ format: 'mapp-points', version: 1, notes: notes.map(portable) } satisfies PointBundleV1);
 }
 
 const marker = '#mapp-point=';

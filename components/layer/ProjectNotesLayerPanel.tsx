@@ -1,3 +1,6 @@
+import {isNoteVisibleInUnifiedLayer as included} from '../../utils/layer/unifiedNoteLayer';
+import {copyPoints} from '../note-editor/PointShare';
+import {ChromeActionButton as Action} from '../ui/ChromeActionButton';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -596,6 +599,10 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
     </div>
   </div>;
 
+  const visiblePoints=Array.from(new Map(notes.filter(n=>included(n,merged,layerGroupStandard)).map(n=>[n.id,n])).values());
+  function saveVisible(){
+    window.dispatchEvent(new CustomEvent('mapp:save-subset',{detail:visiblePoints}));
+  }
   const panelBody = (
     <AnchoredWorkspaceWindow
       data-graph-top-left-panel
@@ -635,6 +642,12 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
             />
           </div>
         ) : null}
+        <div className="flex shrink-0 flex-wrap items-center gap-1 px-2 py-1 text-xs">
+          <span className="mr-auto">可见 {visiblePoints.length} / {notes.length}</span>
+          <Action disabled={!visiblePoints.length} onClick={()=>void copyPoints(visiblePoints)}>{visiblePoints.length===1?'复制网址':'复制点位代码'}</Action>
+          <Action disabled={!visiblePoints.length} themeColor={themeColor} tone="primary" onClick={saveVisible}>另存为项目</Action>
+          <span className="w-full opacity-70">复制不含图片和涂鸦</span>
+        </div>
         {!hideStandardToggle ? (
           <div className="shrink-0">
             <ChromeSegmentedControl

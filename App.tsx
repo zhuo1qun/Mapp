@@ -1,3 +1,4 @@
+import {SubsetWindow} from './components/SubsetWindow';
 import {decodePoints,pointData,isPointLink,encodePoints} from './utils/clipboard/pointCode';
 import {buildNewNotesFromProjectJsonRaws} from './utils/import/projectDataImport';
 import {ChromeFloatingToolbar} from './components/ui/ChromeFloatingToolbar';
@@ -450,6 +451,11 @@ export default function App() {
   const [plaza, setPlaza] = useState<Project | null>(null);
   const [plazaEdit, setPlazaEdit] = useState(false);
 
+  useEffect(()=>{
+    const refresh=()=>void projectState.loadProjects();
+    window.addEventListener('mapp:subset-saved',refresh);
+    return ()=>window.removeEventListener('mapp:subset-saved',refresh);
+  },[projectState.loadProjects]);
   const [incoming,receivePoint]=useState<Note>();
   const [linkOpening,setLinkOpening]=useState(()=>isPointLink(location.hash));
   const [receiving,setReceiving]=useState(false);
@@ -1676,6 +1682,7 @@ export default function App() {
 
   return (
     <ChromeAppearanceContext.Provider value={chromeAppearance}>
+    <SubsetWindow themeColor={themeColor} surface={panelChromeStyle}/>
     <ProjectStorageDialog themeColor={themeColor} surfaceStyle={panelChromeStyle} />
     <div
       data-vertical={vertical || undefined}
