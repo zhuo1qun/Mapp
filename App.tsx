@@ -1,3 +1,4 @@
+import { loadEditorResource } from './utils/resources/featureResources';
 import {SubsetWindow} from './components/SubsetWindow';
 import {decodePoints,pointData,isPointLink,encodePoints} from './utils/clipboard/pointCode';
 import {buildNewNotesFromProjectJsonRaws} from './utils/import/projectDataImport';
@@ -120,9 +121,8 @@ async function deleteUnreferencedNoteMedia(removedNotes: Note[], remainingNotes:
   ]);
 }
 
-// These workspaces have independent, sizeable dependency trees (Leaflet, Cytoscape,
-// Matter.js, editors, and export helpers). Loading them only when their surface is
-// opened keeps the initial shell responsive, especially on the project home screen.
+// Keep workspace chunks separate so the home screen can load first.
+const loadProjectManager = () => import('./components/ProjectManager');
 const MapView = lazy(() =>
   loadMapResource().then(({ MapView }) => ({ default: MapView }))
 );
@@ -133,7 +133,7 @@ const TableView = lazy(() =>
   loadTableResource().then(({ TableView }) => ({ default: TableView }))
 );
 const ProjectManager = lazy(() =>
-  import('./components/ProjectManager').then(({ ProjectManager }) => ({ default: ProjectManager }))
+  loadProjectManager().then(({ ProjectManager }) => ({ default: ProjectManager }))
 );
 const HomePhysicsPlayground = lazy(() =>
   import('./components/HomePhysicsPlayground').then(({ HomePhysicsPlayground }) => ({
@@ -1656,6 +1656,26 @@ export default function App() {
     window.addEventListener('popstate', syncRoute);
     return () => window.removeEventListener('popstate', syncRoute);
   }, []);
+
+  React.useEffect(() => {
+    if (isLoading) return;
+    let cancelled = false;
+    let cancelIdle: (() => void) | undefined;
+    const preload = () => {
+      if (!cancelled) void Promise.allSettled([loadEditorResource(), loadBoardResource(), loadTableResource()]);
+    };
+    void Promise.all([loadProjectManager(), loadMapResource()]).then(() => {
+      if (cancelled) return;
+      if (typeof window.requestIdleCallback === 'function') {
+        const handle = window.requestIdleCallback(preload, { timeout: 1500 });
+        cancelIdle = () => window.cancelIdleCallback(handle);
+      } else {
+        const handle = window.setTimeout(preload, 100);
+        cancelIdle = () => window.clearTimeout(handle);
+      }
+    }, () => { /* Skip speculative downloads if a primary module failed. */ });
+    return () => { cancelled = true; cancelIdle?.(); };
+  }, [isLoading]);
 
   if (isLoading) {
     return (

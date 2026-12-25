@@ -1077,7 +1077,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
           )}
         </div>
         <footer className="relative shrink-0 px-2 pb-2 pt-1">
-          <div className="mb-2 flex justify-between text-xs text-gray-500"><span>可见 {visiblePoints.length} / {notes.length}</span><span>复制不含图片和涂鸦</span></div>
+          <div className="mb-2 flex justify-between text-xs text-gray-500"><span>可见 {visiblePoints.length} / {notes.length}</span></div>
           <div className="flex gap-2">
             <button type="button" disabled={!visiblePoints.length} className="chrome-field flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-700 transition-colors flex-1 disabled:opacity-50" onClick={copyVisible}>{visiblePoints.length===1?'复制网址':'复制点位代码'}</button>
             <button type="button" disabled={!visiblePoints.length} className="chrome-field flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-700 transition-colors flex-1 disabled:opacity-50" onClick={saveVisible}>另存为项目</button>
