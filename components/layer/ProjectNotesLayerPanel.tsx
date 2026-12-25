@@ -1,6 +1,6 @@
 import {isNoteVisibleInUnifiedLayer as included} from '../../utils/layer/unifiedNoteLayer';
 import {copyPoints} from '../note-editor/PointShare';
-import {ChromeActionButton as Action} from '../ui/ChromeActionButton';
+
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -599,6 +599,16 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
     </div>
   </div>;
 
+  const [copied,setCopied]=React.useState('');
+  const toastTimer=React.useRef<number | undefined>(undefined);
+  React.useEffect(()=>()=>window.clearTimeout(toastTimer.current),[]);
+  async function copyVisible(){
+    setCopied('');
+    if(!await copyPoints(visiblePoints))return;
+    window.clearTimeout(toastTimer.current);
+    setCopied(visiblePoints.length===1?'点位网址已复制':'已复制 '+visiblePoints.length+' 个点位的代码');
+    toastTimer.current=window.setTimeout(()=>setCopied(''),2000);
+  }
   const visiblePoints=Array.from(new Map(notes.filter(n=>included(n,merged,layerGroupStandard)).map(n=>[n.id,n])).values());
   function saveVisible(){
     window.dispatchEvent(new CustomEvent('mapp:save-subset',{detail:visiblePoints}));
@@ -642,12 +652,6 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
             />
           </div>
         ) : null}
-        <div className="flex shrink-0 flex-wrap items-center gap-1 px-2 py-1 text-xs">
-          <span className="mr-auto">可见 {visiblePoints.length} / {notes.length}</span>
-          <Action disabled={!visiblePoints.length} onClick={()=>void copyPoints(visiblePoints)}>{visiblePoints.length===1?'复制网址':'复制点位代码'}</Action>
-          <Action disabled={!visiblePoints.length} themeColor={themeColor} tone="primary" onClick={saveVisible}>另存为项目</Action>
-          <span className="w-full opacity-70">复制不含图片和涂鸦</span>
-        </div>
         {!hideStandardToggle ? (
           <div className="shrink-0">
             <ChromeSegmentedControl
@@ -1072,6 +1076,14 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
           })
           )}
         </div>
+        <footer className="relative shrink-0 px-2 pb-2 pt-1">
+          <div className="mb-2 flex justify-between text-xs text-gray-500"><span>可见 {visiblePoints.length} / {notes.length}</span><span>复制不含图片和涂鸦</span></div>
+          <div className="flex gap-2">
+            <button type="button" disabled={!visiblePoints.length} className="chrome-field flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-700 transition-colors flex-1 disabled:opacity-50" onClick={copyVisible}>{visiblePoints.length===1?'复制网址':'复制点位代码'}</button>
+            <button type="button" disabled={!visiblePoints.length} className="chrome-field flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-700 transition-colors flex-1 disabled:opacity-50" onClick={saveVisible}>另存为项目</button>
+          </div>
+          {copied&&<div role="status" className="pointer-events-none absolute bottom-full left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-xl bg-zinc-900/90 px-3 py-2 text-xs text-white shadow-lg">{copied}</div>}
+        </footer>
       </div>
 
       {tagColorBatchEditor && (
