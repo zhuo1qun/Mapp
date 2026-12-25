@@ -29,3 +29,7 @@
 同组文字操作优先保持字号、字重、高度一致。quiet 默认灰字，primary 使用主题色与浅阴影，danger 使用红色强调。筛选面板的中等字重与通用按钮存在差异，详见组件规范。
 
 房间底部浮窗采用外 rounded-2xl、内 rounded-xl。类似嵌套操作组建议外层比内层大一级。目前共享窗口有 rounded-xl 分支，房间确认弹窗沿用 ChromeDialogSurface，尚无全局统一圆角表。新增窗口先沿用组件默认值。
+
+## Mapping 点位描边
+
+普通水滴点位采用 3px 主题色描边，媒体点位采用 4px 主题色描边。两种宽度由 [createMapNoteIcon.ts](../../utils/map/createMapNoteIcon.ts) 中的 MAP_PIN_BORDER_PX 统一管理。普通媒体描边计入外框尺寸。套索和抠图沿透明轮廓向外描边，四向偏移共用媒体描边宽度。

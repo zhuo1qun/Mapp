@@ -29,6 +29,8 @@ function escapeHtmlAttr(s: string): string {
     .replace(/"/g, '&quot;');
 }
 
+const MAP_PIN_BORDER_PX = { standard: 3, media: 4 } as const;
+
 function mapPinScale(pinSize: number | undefined, isFavorite: boolean): number {
   const mapped = pinSize
     ? ((pinSize - 0.5) * (1.2 - 0.2)) / (2.0 - 0.5) + 0.2
@@ -115,13 +117,13 @@ export function buildMapNoteIconModel(
           width:${edge}px;height:${edge}px;display:flex;align-items:center;justify-content:center;
           overflow:visible;background:transparent;
           filter:
-            drop-shadow(1.25px 0 0 ${themeColor}) drop-shadow(-1.25px 0 0 ${themeColor})
-            drop-shadow(0 1.25px 0 ${themeColor}) drop-shadow(0 -1.25px 0 ${themeColor})
+            drop-shadow(${MAP_PIN_BORDER_PX.media}px 0 0 ${themeColor}) drop-shadow(-${MAP_PIN_BORDER_PX.media}px 0 0 ${themeColor})
+            drop-shadow(0 ${MAP_PIN_BORDER_PX.media}px 0 ${themeColor}) drop-shadow(0 -${MAP_PIN_BORDER_PX.media}px 0 ${themeColor})
             drop-shadow(0 8px 7px rgba(15,23,42,0.24)) drop-shadow(0 1px 1px rgba(15,23,42,0.12));
         ">${image}</div>`
       : `<div style="
           width:${edge}px;height:${edge}px;border-radius:${radius}px;overflow:hidden;
-          background:#f3f4f6;border:2px solid ${themeColor};box-sizing:border-box;
+          background:#f3f4f6;border:${MAP_PIN_BORDER_PX.media}px solid ${themeColor};box-sizing:border-box;
           box-shadow:0 4px 6px -1px rgba(0,0,0,0.2);
         ">${image}</div>`;
     const inner = `${media}${clusterBadgeHtml(clusterCount, themeColor, imageScale, true)}`;
@@ -149,7 +151,7 @@ export function buildMapNoteIconModel(
       border-radius:50% 50% 50% 0;transform:rotate(-45deg);
       display:flex;align-items:center;justify-content:center;
       box-shadow:0 4px 6px -1px rgba(0,0,0,0.2);
-      border:3px solid ${themeColor};overflow:hidden;
+      border:${MAP_PIN_BORDER_PX.standard}px solid ${themeColor};overflow:hidden;
     ">${content}</div>${clusterBadgeHtml(clusterCount, themeColor, pinScale, false)}`;
 
   return {
