@@ -219,6 +219,25 @@ export default function App() {
     receive();window.addEventListener('hashchange',receive);
     return ()=>window.removeEventListener('hashchange',receive);
   },[]);
+  const archivePending = useRef(false);
+  const [roomNotice,setRoomNotice]=useState('');
+  useEffect(()=>{
+    if(import.meta.env.VITE_ROOMS_ENABLED!=='true')return;
+    const check=()=>{
+      if(document.hidden || !navigator.onLine)return;
+      void import('./components/InviteRoom').then(m=>m.pruneClosedRooms()).catch(()=>{});
+    };
+    check();
+    const timer=setInterval(check,60000);
+    window.addEventListener('online',check);
+    window.addEventListener('focus',check);
+    return ()=>{clearInterval(timer);window.removeEventListener('online',check);window.removeEventListener('focus',check)};
+  },[]);
+  useEffect(()=>{
+    if(!roomNotice)return;
+    const timer=setTimeout(()=>setRoomNotice(''),5000);
+    return ()=>clearTimeout(timer);
+  },[roomNotice]);
   const [roomsOpen, setRoomsOpen] = useState(false);
   const [arriving,setArriving]=useState(false);
   const [launching,setLaunching]=useState(false);
@@ -794,6 +813,7 @@ export default function App() {
       if (pid) clearViewPositionCache(pid);
       clearMapNavigation();
       clearBoardNavigation();
+      if(archivePending.current){archivePending.current=false;void projectState.loadProjects()}
       setRoomsOpen(false);setRoomId(null);
       setCurrentProjectId(null);
       setActiveProject(null);
@@ -1682,6 +1702,7 @@ export default function App() {
 
   return (
     <ChromeAppearanceContext.Provider value={chromeAppearance}>
+    {roomNotice&&<div role="status" className="fixed left-1/2 top-12 z-[9999] w-max max-w-[90vw] -translate-x-1/2 rounded-2xl bg-zinc-900/90 px-4 py-3 text-sm text-white shadow-lg">{roomNotice}</div>}
     <SubsetWindow themeColor={themeColor} surface={panelChromeStyle}/>
     <ProjectStorageDialog themeColor={themeColor} surfaceStyle={panelChromeStyle} />
     <div
@@ -1883,7 +1904,7 @@ export default function App() {
         <Suspense fallback={workspaceModuleLoadingFallback}>
         <WorkspaceErrorBoundary themeColor={themeColor}>
       {roomsOpen && <div className={roomId || openingRoom?"absolute inset-0":"fixed inset-0 z-[4000]"} style={{backgroundColor:'transparent'}}><Suspense fallback={null}>
-          <InviteRoom invitation={invite} restoring={!!openingRoom} onRestoreFailed={finishRoomRestore} key={invite?.id??roomTarget??'entry'} sidebar={!!roomId && isSidebarOpen} onEnter={id=>{
+          <InviteRoom onEnded={msg=>{setRoomNotice(msg);handleBackToHome()}} invitation={invite} restoring={!!openingRoom} onRestoreFailed={finishRoomRestore} key={invite?.id??roomTarget??'entry'} sidebar={!!roomId && isSidebarOpen} onEnter={id=>{
               setRoomId(id);
               if(id && openingRoom){
                 setActiveProject(null);
@@ -1907,7 +1928,7 @@ export default function App() {
             onMapUiChromeBlurPxChange={handleMapUiChromeBlurPxChange}
             onSaveAsProject={async (project) => {
               await saveUserProject(project);
-              await projectState.loadProjects();
+              archivePending.current=true; // Refresh the roster after the room transition, without unmounting the live map.
             }}
           />
       </Suspense></div>}

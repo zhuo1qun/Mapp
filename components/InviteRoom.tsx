@@ -1,3 +1,4 @@
+import {ChromeWindow} from './ui/ChromeWindow';
 import {ChromeSearchField} from './ui/ChromeSearchField';
 import {ChromeActionButton} from './ui/ChromeActionButton';
 import {ChromeWindowHeader} from './ui/ChromeWindowHeader';
@@ -18,21 +19,78 @@ const key = env.VITE_SUPABASE_PUBLISHABLE_KEY || env.VITE_SUPABASE_ANON_KEY;
 const db = env.VITE_SUPABASE_URL && key ? createClient(env.VITE_SUPABASE_URL,key,{
   auth:{storageKey:'mapp-invite-session', detectSessionInUrl:false}
 }) : null;
-type Point = {mine?:boolean;id:string; revision:number; createdAt:number; body:Pick<Note,'coords'|'tags'|'emoji'|'text'>};
-type Room = {id:string; owner:boolean; version:number; name:string; online:number; capacity:number; points:Point[]};
+import {loadImage as readPhoto, saveImage as storePhoto} from '../utils/persistence/storage';
+const bucket=db?.storage.from('room-media');
+const downloads=new Map<string,Promise<string>>();
+function download(path:string){
+  const cached=downloads.get(path);
+  if(cached)return cached;
+  const job=(async()=>{
+    const {data,error}=await bucket!.download(path);
+    if(error)throw error;
+    const url=await new Promise<string>((resolve,reject)=>{
+      const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(reader.error);reader.readAsDataURL(data);
+    });
+    // Room notes must use the same persistent asset IDs as local editor drafts.
+    const assetId = await storePhoto(url);
+    if (!await readPhoto(assetId)) throw Error('房间图片缓存失败，请重试');
+    return assetId;
+  })();
+  if(downloads.size>=50)downloads.delete(downloads.keys().next().value!);
+  downloads.set(path,job);job.catch(()=>downloads.delete(path));return job;
+}
+async function publishPhoto(room:string,ref:string){
+  const src=ref.startsWith('img-')?await readPhoto(ref):ref;
+  if(!src?.startsWith('data:image/'))throw Error('无法读取本地图片');
+  const img=new Image();img.src=src;await img.decode();
+  const canvas=document.createElement('canvas');
+  for(const size of [1920,1440,960,640]){
+    const scale=Math.min(1,size/Math.max(img.width,img.height));
+    canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
+    canvas.getContext('2d')!.drawImage(img,0,0,canvas.width,canvas.height);
+    const blob=await new Promise<Blob|null>(done=>canvas.toBlob(done,'image/webp',.82));
+    if(!blob||blob.type!=='image/webp')throw Error('当前浏览器不能编码 WebP');
+    if(blob.size>1048576)continue;
+    const uid=(await db!.auth.getSession()).data.session?.user.id;
+    if(!uid)throw Error('请重新加入房间');
+    const path=[room,uid,crypto.randomUUID()+'.webp'].join('/');
+    const {error}=await bucket!.upload(path,blob,{contentType:'image/webp'});
+    if(error)throw error;
+    return path;
+  }
+  throw Error('图片压缩后仍超过 1 MB');
+}
+type Point = {mine?:boolean;id:string; revision:number; createdAt:number; images?:string[];body:{photos?:string[]}&Pick<Note,'coords'|'tags'|'emoji'|'text'>};
+type Room = {inviteCode?:string;id:string; owner:boolean; version:number; name:string; online:number; capacity:number; points:Point[]};
 async function rpc(action:string,args:Record<string,unknown>={}) {
   if(!db) throw Error('尚未配置房间服务');
   const {data,error}=await db.rpc('mapp_room',{action,args});
   if(error) throw Error(error.message);
-  return data as Room;
+  const result=data as Room;
+  if(result?.points){
+    for(const p of result.points){
+      const paths=p.body.photos??[];
+      p.images=await Promise.all(paths.map(download));
+    }
+  }
+  return result;
 }
 function projectOf(r:Room):Project {
   return {id:r.id,name:r.name,type:'map',projectKind:'mapping',createdAt:0,
-    notes:r.points.map(({id,revision,createdAt,body:{text,emoji,tags,coords}})=>({
-      id,revision,createdAt,text,emoji,tags,coords,fontSize:2,images:[],boardX:0,boardY:0,isInitialPosition:true,variant:'standard'
+    notes:r.points.map(({id,revision,createdAt,images,body:{text,emoji,tags,coords}})=>({
+      id,revision,createdAt,text,emoji,tags,coords,fontSize:2,images:images??[],
+      imageRefs:(images??[]).map(assetId=>({assetId})),
+      media:(images??[]).map((assetId,index)=>({id:'mid-'+id+'-'+index+'-'+assetId,kind:'image' as const,assetId})),boardX:0,boardY:0,isInitialPosition:true,variant:'standard'
     }))};
 }
-export default function InviteRoom({invitation,restoring,onRestoreFailed,onEnter,sidebar,targetId,onBack,onSaveAsProject,initialMapStyle,...appearance}:React.ComponentProps<typeof Playground> & {invitation?:{id:string;code:string};restoring:boolean;onRestoreFailed:()=>void;onEnter:(id:string|null)=>void;sidebar:boolean;targetId?:string}){
+export async function pruneClosedRooms(){
+  const ids=readRooms().map(row=>row.id);
+  if(!ids.length || !db || !(await db.auth.getSession()).data.session)return;
+  const {data,error}=await db.rpc('mapp_closed_rooms',{ids});
+  if(!error && Array.isArray(data))for(const id of data)if(ids.includes(id))updateRoomRow(id);
+}
+
+export default function InviteRoom({onEnded,invitation,restoring,onRestoreFailed,onEnter,sidebar,targetId,onBack,onSaveAsProject,initialMapStyle,...appearance}:React.ComponentProps<typeof Playground> & {onEnded:(message:string)=>void;invitation?:{id:string;code:string};restoring:boolean;onRestoreFailed:()=>void;onEnter:(id:string|null)=>void;sidebar:boolean;targetId?:string}){
   const [inviteUsed,setInviteUsed]=useState(false);
   const invited=invitation && !inviteUsed;
   const codeRef=React.useRef('');
@@ -43,6 +101,17 @@ export default function InviteRoom({invitation,restoring,onRestoreFailed,onEnter
     const url=new URL('/',location.origin);
     url.hash=new URLSearchParams({'mapp-room':room.id,code:code.trim()}).toString();
     setLink(url.href);
+  }
+  const [existing,setExisting]=useState<Room|null>(null);
+  const ending=React.useRef(false);
+  function endView(roomId:string,message:string){
+    if(ending.current)return;
+    ending.current=true;
+    updateRoomRow(roomId);
+    dialog.current?.close();
+    shareDialog.current?.close();
+    copyDialog.current?.close();
+    onEnded(message);
   }
   const [room,setRoom]=useState<Room|null>(null);
   const [message,say]=useState('');
@@ -58,7 +127,7 @@ export default function InviteRoom({invitation,restoring,onRestoreFailed,onEnter
   React.useLayoutEffect(()=>{
     if(room)updateRoomRow(room.id,room);
     onEnter(id??null);
-    return ()=>{if(id)void rpc('release',{room:id}).catch(()=>{})};
+    return ()=>{downloads.clear();if(id)void rpc('release',{room:id}).catch(()=>{})};
   },[id]);
   useEffect(()=>{
     if(!target || id || (!restoring && !account))return;
@@ -79,14 +148,14 @@ export default function InviteRoom({invitation,restoring,onRestoreFailed,onEnter
     const listener=db?.auth.onAuthStateChange((_,s)=>setAccount(s?.user.email||''));
     return ()=>listener?.data.subscription.unsubscribe();
   },[]);
-  function merge(next:Room){setRoom(old=>old?.id===next.id && old.version<=next.version && (old.version!==next.version || old.online!==next.online)?next:old)}
+  function merge(next:Room){setRoom(old=>old?.id===next.id && old.version<=next.version && (old.version!==next.version || old.online!==next.online || old.inviteCode!==next.inviteCode)?next:old)}
   useEffect(()=>{
     if(!db||!id)return;
     const client=db;
     let disposed=false;
     const refresh=async()=>{
       try {const next=await rpc('read',{room:id}); if(!disposed)merge(next)}
-      catch(e){if(disposed)return; const msg=(e as Error).message; say(msg);setLive(false);if(msg.includes('共享已结束'))updateRoomRow(id);
+      catch(e){if(disposed)return; const msg=(e as Error).message; say(msg);setLive(false);if(msg.includes('共享已结束')){endView(id,'管理员已结束共享，已保存的本地副本仍可使用');return}
         if(/共享已结束|已满|请凭码/.test(msg))setRoom(null)}
     };
     const channel=client.channel('invite-'+id).on('postgres_changes',{
@@ -153,7 +222,7 @@ export default function InviteRoom({invitation,restoring,onRestoreFailed,onEnter
         </div>
       </>:pane==='创建房间'?<>
         <form className="grid gap-3" onSubmit={e=>{e.preventDefault();const args=Object.fromEntries(new FormData(e.currentTarget));void run(async()=>{
-          const active=await rpc('mine');if(active){updateRoomRow(active.id,active);say('已有活动房间「'+active.name+'」，请从项目列表打开并结束共享后再创建。');return}
+          const active=await rpc('mine');if(active){updateRoomRow(active.id,active);setExisting(active);return}
           setRoom(await rpc('create',args));codeRef.current=String(args.code);
         })}}>
           <ChromeSearchField themeColor={accent} showLeadingIcon={false} containerClassName="min-w-0 flex-1"  required maxLength={80} name="name" placeholder="新房间名称"/>
@@ -172,34 +241,69 @@ export default function InviteRoom({invitation,restoring,onRestoreFailed,onEnter
 
         })}}><ChromeSearchField themeColor={accent} showLeadingIcon={false} containerClassName="min-w-0 flex-1"  name="email" required type="email" placeholder="管理员邮箱"/><ChromeSearchField themeColor={accent} showLeadingIcon={false} containerClassName="min-w-0 flex-1"  name="password" required type="password" placeholder="密码"/><ChromeActionButton themeColor={accent} disabled={busy} type="submit" tone="primary">登录</ChromeActionButton></form>
       </>}
-    </div></div></main>;
+    </div></div>
+    <ChromeWindow open={!!existing} onClose={()=>setExisting(null)} placement="center" compactBehavior="none" presenceKind="dialog" backdropLabel="取消" role="dialog" aria-label="已有活动房间" style={glass} className="w-[min(24rem,92vw)]">
+      <ChromeWindowHeader title="已有活动房间" onClose={()=>setExisting(null)}/>
+      {existing&&<div className="grid gap-3 p-3 text-sm"><strong>{existing.name} · 协作</strong>
+        <span>{existing.online}/{existing.capacity} 人在线 · {existing.points.length} 个点位</span>
+        <p>请先保存并结束这个房间的共享，再创建新房间。</p>
+        <div className="flex justify-end gap-2"><ChromeActionButton onClick={()=>setExisting(null)}>取消</ChromeActionButton>
+        <ChromeActionButton tone="primary" themeColor={accent} onClick={()=>{setRoom(existing);setExisting(null)}}>进入已有房间</ChromeActionButton></div></div>}
+    </ChromeWindow></main>;
 
+  async function archivePhotos(project:Project){
+    for(const note of project.notes){
+      const ids=[];
+      for(const src of note.images){
+        const key=src.startsWith('img-')?src:await storePhoto(src);
+        if(!await readPhoto(key))throw Error('本地图片校验失败');
+        ids.push(key);
+      }
+      note.images=ids;
+    }
+    await onSaveAsProject(project);
+    const persisted=await loadProject(project.id);
+    if(!persisted||persisted.notes.length!==project.notes.length)throw Error('本地项目校验失败');
+    for(const n of persisted.notes){
+      const expected=project.notes.find(p=>p.id===n.id);
+      if(!expected||expected.images.length!==n.images.length)throw Error('图片数量不符');
+      for(const key of n.images)if(!await readPhoto(key))throw Error('图片未成功保存');
+    }
+  }
   async function copyPoint(){
     const note=projectOf(room!).notes.find(n=>n.id===selected?.id);
     if(!note)throw Error('点位已移除');
     const local:Project={id:'project_'+crypto.randomUUID(),type:'map',projectKind:'mapping',name:room!.name+' · 点位副本',createdAt:Date.now(),notes:[{...note,id:'note_'+crypto.randomUUID(),revision:1}]};
-    await onSaveAsProject(local);
+    await archivePhotos(local);
     say('已保存到「'+local.name+'」，请返回首页打开副本编辑');
   }
   function write(action:string,n:Note){return run(async()=>{
     if(action==='edit'&&!mine.has(n.id))throw Error('请保存到本地后编辑');
-    if(n.images?.length||n.media?.length||n.sketch)throw Error('请将媒体链接粘贴到正文，暂不支持上传文件');
+    if(n.sketch||n.media?.some(m=>m.kind==='sketch'))throw Error('房间暂不支持涂鸦');
+    const refs=n.media ? n.media.filter(m=>m.kind==='image').map(m=>m.assetId) : n.images??[];
+    if(refs.length>5)throw Error('每个点位最多 5 张图片');
+    const previous=room!.points.find(p=>p.id===n.id);
+    const photos:string[]=[];
+    for(const ref of refs){
+      const index=previous?.images?.indexOf(ref)??-1;
+      photos.push(previous?.body.photos?.[index]??await publishPhoto(room!.id,ref));
+    }
     const {coords,text,emoji,tags}=n;
-    merge(await rpc(action,{room:id,point:action==='add'?undefined:n.id,revision:n.revision,body:{coords,text,emoji,tags}}));
+    merge(await rpc(action,{room:id,point:action==='add'?undefined:n.id,revision:n.revision,body:{coords,text,emoji,tags,photos}}));
   },true)}
   function save(close:boolean){return run(async()=>{
     const snapshot=await rpc(close?'archive':'read',{room:id});
     const source=projectOf(snapshot);
     const stamp=new Date().toLocaleString('sv-SE',{hour12:false});
     const copy:Project={...source,name:source.name+' · '+stamp,id:'project_'+crypto.randomUUID(),createdAt:Date.now(),notes:source.notes.map(n=>({...n,id:'note_'+crypto.randomUUID(),revision:1}))};
-    await onSaveAsProject(copy);
+    await archivePhotos(copy);
     const saved=await loadProject(copy.id);
     if(!saved||saved.notes.length!==copy.notes.length||saved.notes.some((n,i)=>n.id!==copy.notes[i].id))throw Error('本地保存校验失败，房间仍保留');
     const receipt='已保存「'+copy.name+'」 · '+saved.notes.length+' 个点位';
     if(close){
-      try{await rpc('close',{room:id,version:snapshot.version})}
-      catch(e){say(receipt+'。未确认关闭，请检查房间状态。'+(e as Error).message);return}
-      updateRoomRow(snapshot.id);setTarget(undefined);setRoom(null);
+      try{ending.current=true;await rpc('close',{room:id,version:snapshot.version})}
+      catch(e){ending.current=false;say(receipt+'。未确认关闭，请检查房间状态。'+(e as Error).message);return}
+      ending.current=false;endView(snapshot.id,receipt+'，共享已结束');return;
     }
     say(receipt+(close?'，共享已结束':'，共享继续'));
   })}
@@ -208,7 +312,7 @@ export default function InviteRoom({invitation,restoring,onRestoreFailed,onEnter
       onAddNote={n=>write('add',n)} onUpdateNote={n=>write('edit',n)} onDeleteNote={point=>run(async()=>{
         merge(await rpc('delete',{room:id,point,revision:room.points.find(p=>p.id===point)?.revision}));
       },true)} onToggleEditor={()=>{}} mapStyleId={style} onMapStyleChange={setStyle} showBorderPanel={search} setShowBorderPanel={setSearch}
-      borderGeoJSON={border} setBorderGeoJSON={setBorder} directMapPlacement allowPhotoImport={false}/>
+      borderGeoJSON={border} setBorderGeoJSON={setBorder} directMapPlacement allowPhotoImport={true}/>
     <ChromeFloatingToolbar style={glass} className="rounded-2xl! [&_button]:rounded-xl! !z-[var(--z-map-toolbar)] w-max max-w-[94%] flex-wrap justify-center text-sm">
       {notice}
       <div className="px-2">
@@ -216,18 +320,15 @@ export default function InviteRoom({invitation,restoring,onRestoreFailed,onEnter
         <div className="flex items-center gap-1 text-xs opacity-80"><span className={'h-2 w-2 rounded-full '+(live?'bg-[var(--room-accent)]':'bg-amber-500')}/>{live?'实时同步':'定时刷新'} · {room.online}/{room.capacity} 在线 · {room.points.length} 点</div>
       </div>
       <button disabled={busy} className={button+' flex items-center gap-1'} onClick={()=>void save(false)}><Download size={15}/>{busy?'处理中…':'保存到本地'}</button>
-      {room.owner&&<ChromeActionButton themeColor={accent} onClick={()=>{setLink('');prepareLink(codeRef.current);shareDialog.current?.showModal()}}>分享房间</ChromeActionButton>}
+      {room.owner&&<ChromeActionButton themeColor={accent} onClick={()=>{setLink('');prepareLink(room.inviteCode||codeRef.current);shareDialog.current?.showModal()}}>分享房间</ChromeActionButton>}
       {room.owner&&<button className={secondary} disabled={busy} onClick={()=>dialog.current?.showModal()}>结束共享</button>}
     </ChromeFloatingToolbar>
     <dialog ref={shareDialog} style={glass} className={panel+' m-auto w-[min(24rem,92vw)] rounded-3xl p-3 backdrop:bg-black/30'}>
       <ChromeWindowHeader title={'分享房间 · '+room.name} onClose={()=>shareDialog.current?.close()}/>
       <p className="p-3 text-sm">链接包含房间码，获得链接的人可加入。请仅发送给受邀成员。</p>
-      {link?<div className="grid gap-3"><input readOnly aria-label="邀请网址" value={link} onFocus={e=>e.target.select()} className="chrome-field w-full p-2 text-xs"/>
+      {link?<div className="grid gap-3"><label className="text-sm">房间码<input className="chrome-field w-full p-2 font-mono" readOnly value={room.inviteCode||codeRef.current.trim()} onFocus={e=>e.target.select()}/></label><input readOnly aria-label="邀请网址" value={link} onFocus={e=>e.target.select()} className="chrome-field w-full p-2 text-xs"/>
       <ChromeActionButton tone="primary" themeColor={accent} onClick={async()=>{try{await navigator.clipboard.writeText(link);shareDialog.current?.close();say('房间邀请链接已复制')}catch{shareDialog.current?.querySelector('input')?.select()}}}>复制邀请链接</ChromeActionButton></div>:
-      <form className="grid gap-3" onSubmit={e=>{e.preventDefault();prepareLink(String(new FormData(e.currentTarget).get('code')))}}>
-        <ChromeSearchField themeColor={accent} showLeadingIcon={false} name="code" required minLength={8} maxLength={64} placeholder="重新输入当前房间码"/>
-        <ChromeActionButton type="submit" themeColor={accent} tone="primary">生成邀请链接</ChromeActionButton>
-      </form>}
+      <p className="p-3 text-sm">旧房间尚未记录可显示的房间码。更新服务后，用原房间码加入一次即可恢复显示。</p>}
     </dialog>
     <dialog ref={copyDialog} style={glass} className={panel+' m-auto w-[min(22rem,90vw)] rounded-3xl p-6 backdrop:bg-black/30'}>
       <strong>其他成员的点位</strong>
@@ -238,7 +339,7 @@ export default function InviteRoom({invitation,restoring,onRestoreFailed,onEnter
     </dialog>
     <dialog ref={dialog} style={glass} className={panel+' m-auto w-[min(22rem,90vw)] rounded-3xl bg-transparent p-6 backdrop:bg-black/30 backdrop:backdrop-blur-sm'}>
       <h2 className="text-lg font-bold">保存并结束共享？</h2>
-      <p className="my-4 break-words text-sm leading-6">「{room.name}」当前有 {room.points.length} 个点位。将最新内容另存为带时间的本地项目，保留之前的副本。保存成功后，所有成员将停止访问。</p>
+      <p className="my-4 break-words text-sm leading-6">「{room.name}」有 {room.points.length} 个点位、{room.points.reduce((n,p)=>n+(p.body.photos?.length??0),0)} 张图片。另有 {Math.max(0,room.online-1)} 名成员在线。关闭后，其他成员将无法再保存房间内容。将最新内容另存为带时间的本地项目，保留之前的副本。保存成功后，所有成员将停止访问。</p>
       <div className="flex justify-end gap-2"><button className={secondary} onClick={()=>dialog.current?.close()}>继续协作</button>
       <button className={button} disabled={busy} onClick={()=>{dialog.current?.close();void save(true)}}>保存并结束</button></div>
     </dialog>
