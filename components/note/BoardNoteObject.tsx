@@ -1,3 +1,6 @@
+import { getLabelText, chromeLabelShellStyle } from '../../utils/map/boardMapLabel';
+import { useChromeAppearance } from '../ui/chromeAppearanceContext';
+import { mapChromeTextLabelInlineCss, DEFAULT_MAP_UI_CHROME_OPACITY, DEFAULT_MAP_UI_CHROME_BLUR_PX } from '../../utils/map/mapChromeStyle';
 import React, { forwardRef, useCallback, useImperativeHandle, useRef, type CSSProperties, type ElementType, type ReactNode } from 'react';
 import type { Note } from '../../types';
 import { noteOrderedDisplayMediaSources, noteRendersAsBoardSticker } from '../../utils/persistence/mediaDisplay';
@@ -7,6 +10,7 @@ import { getExpandedNoteLayout } from '../../utils/note/expandedNoteLayout';
 import type { BoardMediaMode } from '../../utils/board/boardMediaPresentation';
 
 type Props = {
+  onMediaAspect?: (id:string, ratio:number)=>void;
   note: Note;
   selected: boolean;
   active?: boolean;
@@ -38,7 +42,7 @@ export function boardAttachedStickerBottomClass(note: Note, expanded: boolean): 
 export const BoardNoteObject = forwardRef<HTMLElement, Props>(function BoardNoteObject({
   note,
   selected,
-  active = selected,
+  onMediaAspect, active = selected,
   rootAs = 'div',
   rootProps,
   className = '',
@@ -59,7 +63,9 @@ export const BoardNoteObject = forwardRef<HTMLElement, Props>(function BoardNote
   const alphaMapRef = useRef<{ data: Uint8ClampedArray; width: number; height: number } | null>(null);
   useImperativeHandle(ref, () => rootRef.current as HTMLElement);
   const Root = rootAs as ElementType;
+  const appearance = useChromeAppearance();
   const isSticker = noteRendersAsBoardSticker(note);
+  const mediaTitle = isSticker ? getLabelText(note.text || '') : '';
   const src = mediaSrc === undefined ? boardNoteMediaSource(note) : mediaSrc;
   const backgroundColor = paperBackground ?? (
     noteHasRenderableMapPosition(note) ? note.color || '#FFFFFF' : '#FFFDF5'
@@ -167,9 +173,16 @@ export const BoardNoteObject = forwardRef<HTMLElement, Props>(function BoardNote
                 draggable={false}
                 className="board-sticker-elevation pointer-events-none h-full w-full object-contain"
                 alt=""
-                onLoad={refreshAlphaMap}
+                onLoad={event=>{
+                  refreshAlphaMap();
+                  const img=event.currentTarget;
+                  if(img.naturalHeight) onMediaAspect?.(note.id,img.naturalWidth/img.naturalHeight);
+                }}
               />
             ) : fallbackMedia}
+            {mediaTitle && <div className="pointer-events-none absolute left-1/2 top-full mt-2 w-max max-w-full -translate-x-1/2">
+              <div className="rounded-lg px-2 py-1 text-sm font-medium" ref={element=>{if(element)element.style.cssText=chromeLabelShellStyle({chromeCss: mapChromeTextLabelInlineCss(DEFAULT_MAP_UI_CHROME_OPACITY, DEFAULT_MAP_UI_CHROME_BLUR_PX, '', appearance),color: appearance === 'dark' ? '#fff' : '#374151',paddingY:4,paddingX:6,fontSize:14,fontWeight:500,pointerEvents:'none',display:'flex'})}}><span className="block truncate">{mediaTitle}</span></div>
+            </div>}
           </div>
         </div>
       ) : (

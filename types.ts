@@ -243,6 +243,7 @@ export interface Note extends SyncEntityMetadata {
   layoutScale?: number; // Scale factor for layout (default 1)
   /** Board 文本便签尺寸；缺省为 standard。图片贴纸仍由 imageWidth/imageHeight 决定。 */
   boardSize?: 'standard' | 'expanded';
+  boardPresentation?: 'auto' | 'summary' | 'detail' | 'media';
 
   // Lightweight note group (not a visual Frame; used for multi-select auto-group)
   noteGroupId?: string;

@@ -1,3 +1,4 @@
+import { getLabelText, chromeLabelShellStyle } from '../../utils/map/boardMapLabel';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Marker, Pane, useMap, useMapEvents } from 'react-leaflet';
 import type { Note, Coordinates } from '../../types';
@@ -47,18 +48,7 @@ interface TextLabelsLayerProps {
   chromeAppearance?: MapChromeAppearance;
 }
 
-function getLabelText(rawText: string): string {
-  if (!rawText) return '';
-  const separators = ['\n', ', '];
-  let endIndex = rawText.length;
-  for (const sep of separators) {
-    const idx = rawText.indexOf(sep);
-    if (idx !== -1) endIndex = Math.min(endIndex, idx);
-  }
-  const firstChunk = rawText.slice(0, endIndex).trim();
-  if (!firstChunk) return '';
-  return firstChunk.replace(/^#{1,6}\s+/, '').trim();
-}
+
 
 /**
  * 标签属于便签内容，而不是图钉外观。照片型点位补充文字后也应与普通点位
@@ -104,35 +94,7 @@ function textLabelZIndexOffset(
 }
 
 /** 玻璃框 + 文字排版（强调态只改字色/字重，框本身跟全局 chrome 一致） */
-function chromeLabelShellStyle(opts: {
-  chromeCss: string;
-  color: string;
-  paddingY: number;
-  paddingX: number;
-  fontSize: number;
-  fontWeight: string | number;
-  pointerEvents: string;
-  display?: string;
-  extra?: string;
-}): string {
-  return [
-    opts.chromeCss,
-    `color:${opts.color}`,
-    `padding:${opts.paddingY}px ${opts.paddingX}px`,
-    `font-size:${opts.fontSize}px`,
-    `font-weight:${opts.fontWeight}`,
-    'white-space:nowrap',
-    'overflow:hidden',
-    'text-overflow:ellipsis',
-    `pointer-events:${opts.pointerEvents}`,
-    `display:${opts.display ?? 'inline-flex'}`,
-    'align-items:flex-start',
-    'width:fit-content',
-    opts.extra ?? ''
-  ]
-    .filter(Boolean)
-    .join(';');
-}
+
 
 function labelInnerHtml(
   text: string,

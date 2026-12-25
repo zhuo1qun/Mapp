@@ -1,5 +1,12 @@
+import {useState,useRef} from 'react';
+import {Check,ChevronDown} from 'lucide-react';
+import {ChromeMenuShell} from '../ui/ChromeMenuShell';
+import {ChromeMenuItem} from '../ui/ChromeMenuItem';
+const choices = ['auto','summary','detail','media'] as const;
+const labels = {auto:'自动',summary:'摘要',detail:'详情',media:'媒体',mixed:'混合'};
+type Presentation = NonNullable<import('../../types').Note['boardPresentation']>;
 import React, { CSSProperties, RefObject } from 'react';
-import { Clock, Tag as TagIcon, Trash2, Undo2, Pencil, Group, Ungroup, MapPin, Maximize2, Minimize2, BringToFront, SendToBack } from 'lucide-react';
+import { Clock, Tag as TagIcon, Trash2, Undo2, Pencil, Group, Ungroup, MapPin, BringToFront, SendToBack } from 'lucide-react';
 import { AnchoredTransientOverlay } from '../ui/AnchoredTransientOverlay';
 
 type MultiBatchPanel = 'none' | 'tag' | 'time';
@@ -19,9 +26,9 @@ export type BoardMultiSelectToolbarProps = {
   /** 1 = 单选（与多选同一套工具栏，文案/追踪入口不同）。 */
   selectionCount: number;
   onLocateOnMap?: () => void;
-  canToggleNoteSize?: boolean;
-  noteSizeExpanded?: boolean;
-  onToggleNoteSize?: () => void;
+  presentation?: Presentation | 'mixed';
+  canShowMedia?: boolean;
+  onPresentationChange?: (value: Presentation) => void;
   onBringToFront?: () => void;
   onSendToBack?: () => void;
 
@@ -67,9 +74,7 @@ export const BoardMultiSelectToolbar: React.FC<BoardMultiSelectToolbarProps> = (
     onRunBatchDelete,
     selectionCount,
     onLocateOnMap,
-    canToggleNoteSize = false,
-    noteSizeExpanded = false,
-    onToggleNoteSize,
+
     onBringToFront,
     onSendToBack,
     canGroup,
@@ -101,6 +106,8 @@ export const BoardMultiSelectToolbar: React.FC<BoardMultiSelectToolbarProps> = (
     props.onStopToolbarEvent?.(e);
   };
 
+  const [menu,setMenu]=useState(false);
+  const trigger=useRef<HTMLButtonElement>(null);
   const isMulti = selectionCount > 1;
   const iconButtonClass = `cursor-pointer border-0 p-2 rounded-lg transition-colors ${
     isDark ? 'text-gray-100 hover:bg-white/10' : 'text-gray-600 hover:bg-gray-100'
@@ -144,6 +151,22 @@ export const BoardMultiSelectToolbar: React.FC<BoardMultiSelectToolbarProps> = (
         }`}
         style={panelChromeStyle}
       >
+        {props.onPresentationChange && (
+          <div className="relative shrink-0" onPointerDown={e=>e.stopPropagation()} onClick={e=>e.stopPropagation()}
+            onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setMenu(false)}}
+            onKeyDown={e=>{if(menu && e.key==='Escape'){e.stopPropagation();setMenu(false);trigger.current?.focus()}}}>
+            <button type="button" ref={trigger} aria-expanded={menu} aria-label={'展示形式，'+labels[props.presentation ?? 'auto']}
+              className={iconButtonClass+' flex items-center gap-1 text-xs'} onClick={()=>setMenu(!menu)}>
+              {labels[props.presentation ?? 'auto']}<ChevronDown size={14}/>
+            </button>
+            {menu && <ChromeMenuShell appearance={isDark?'dark':'light'} style={panelChromeStyle}
+              className={'absolute left-0 top-full z-10 mt-2 w-32 overflow-y-auto max-h-[45dvh]'}>
+              {choices.map(value=><ChromeMenuItem key={value} disabled={value==='media'&&!props.canShowMedia}
+                aria-pressed={props.presentation===value} icon={<Check size={14} style={{color:themeColor,visibility:props.presentation===value?'visible':'hidden'}}/>}
+                onClick={()=>{setMenu(false);trigger.current?.focus();props.onPresentationChange?.(value)}}>{labels[value]}</ChromeMenuItem>)}
+            </ChromeMenuShell>}
+          </div>
+        )}
         {isMulti ? (isEditMode ? (
           <>
             <button
@@ -216,11 +239,6 @@ export const BoardMultiSelectToolbar: React.FC<BoardMultiSelectToolbarProps> = (
             ) : null}
             {onBringToFront ? (
               <button type="button" onClick={(e) => { stopToolbarEvent(e); onBringToFront(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} title="置于顶层 (⌘⇧])"><BringToFront size={16} /></button>
-            ) : null}
-            {canToggleNoteSize ? (
-              <button type="button" onClick={(e) => { stopToolbarEvent(e); onToggleNoteSize?.(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} title={noteSizeExpanded ? '收起便签' : '展开便签'}>
-                {noteSizeExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-              </button>
             ) : null}
             {!isEditMode ? <button type="button" onClick={(e) => { stopToolbarEvent(e); onEnterEditModeFromBrowse(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} title="进入编辑模式"><Pencil size={16} /></button> : null}
           </>

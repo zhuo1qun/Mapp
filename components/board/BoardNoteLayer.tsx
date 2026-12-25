@@ -17,6 +17,8 @@ interface BoardNoteLayerProps {
   leavingNoteIds: Set<string>;
   isNoteVisible: (note: Note) => boolean;
   showMedia: boolean;
+  fitMedia: (note:Note)=>Note,
+  onMediaAspect?: (id:string,ratio:number)=>void;
   mediaMode: BoardMediaMode;
   workspaceEditMode: boolean;
   standardSizeScale: number;
@@ -56,7 +58,7 @@ export function BoardNoteLayer({
   leavingNoteIds,
   isNoteVisible,
   showMedia,
-  mediaMode,
+  fitMedia, onMediaAspect, mediaMode,
   workspaceEditMode,
   standardSizeScale,
   selectedNoteId,
@@ -105,7 +107,7 @@ export function BoardNoteLayer({
                   ? 'board-note-motion--enter'
                   : '';
           const resizePreview = imageResizePreview?.id === note.id ? imageResizePreview : null;
-          const pose = resolveBoardNoteRenderPose(note, {
+          const pose = resolveBoardNoteRenderPose(fitMedia(note), {
             imageResizePreview: resizePreview,
             selectionScalePreview: selectionScalePreview?.get(note.id),
             isDragging,
@@ -156,6 +158,7 @@ export function BoardNoteLayer({
               staticInteraction={!!resizePreview || isDragging || (isMultiSelectDragging && isInMultiSelect)}
               contentWidth={pose.width - 48}
               showMedia={showMedia}
+              onMediaAspect={onMediaAspect}
               mediaMode={mediaMode}
               className={`pointer-events-auto ${motionClass} ${workspaceEditMode ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
               style={{

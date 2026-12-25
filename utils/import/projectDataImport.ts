@@ -74,6 +74,7 @@ export function buildNewNotesFromProjectJsonRaws(rawNotes: Note[], existingNotes
       imageWidth: raw.imageWidth,
       imageHeight: raw.imageHeight,
       layoutScale: raw.layoutScale,
+      boardPresentation: ['auto','summary','detail','media'].includes(raw.boardPresentation) ? raw.boardPresentation : undefined,
       boardSize: raw.boardSize === 'expanded' ? 'expanded' : undefined,
       groupId: raw.groupId,
       groupName: raw.groupName,

@@ -14,7 +14,7 @@ export function BoardPaperNoteContent({ note, contentWidth, compact = false, vis
   const reserveStickerBottom = Boolean(media && mediaMode === 'sticker' && !compact);
   return <div className={`relative flex h-full w-full flex-col overflow-hidden text-gray-800 ${dense ? 'gap-1.5 p-3' : `gap-2 px-6 pt-6 ${reserveStickerBottom ? 'pb-10' : 'pb-6'}`}`}>
     {background ? <img src={background} alt="" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-cover grayscale opacity-35" /> : null}
-    <NoteCardTextContent className={`relative z-10 ${dense ? 'gap-1' : ''}`} text={note.text || ''} emoji={note.emoji} fontSize={note.fontSize} isBold={note.isBold} contentWidth={contentWidth} compact={compact} visualScale={visualScale} expanded={expanded} detailLineCount={detailLineCount} />
+    <NoteCardTextContent className={`relative z-10 ${dense ? 'gap-1' : ''}`} text={expanded ? note.text || '' : (note.text || '').trimStart()} emoji={note.emoji} fontSize={note.fontSize} isBold={note.isBold} contentWidth={contentWidth} compact={compact} visualScale={visualScale} expanded={expanded} detailLineCount={detailLineCount} />
     {note.linkPreview ? (
       <a
         href={note.linkPreview.url}

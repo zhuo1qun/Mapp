@@ -61,7 +61,7 @@ export function buildDraftPatch(
     imageWidth: draft.imageWidth,
     imageHeight: draft.imageHeight,
     isFavorite: draft.isFavorite,
-    fontSize: 3,
+    fontSize: initial?.fontSize ?? 3,
     isBold: false,
     color: '#FFFFFF'
   });

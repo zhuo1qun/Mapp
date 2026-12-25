@@ -1,3 +1,4 @@
+import {noteHasBoardMedia, boardPresentationOf} from '../utils/persistence/mediaDisplay';
 import { usePointClipboard } from './hooks/usePointClipboard';
 import { CopySelection } from './note-editor/PointShare';
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
@@ -402,6 +403,18 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
     batchTimeEndStr,
     setMultiBatchPanel
   });
+  const [mediaRatios,setMediaRatios]=useState(()=>new Map<string,number>());
+  const recordAspect=useCallback((id:string,ratio:number)=>{
+    if(ratio>0 && Number.isFinite(ratio))setMediaRatios(old=>old.get(id)===ratio?old:new Map(old).set(id,ratio));
+  },[]);
+  const fitMedia=useCallback((note:Note)=>{
+    const ratio=mediaRatios.get(note.id);
+    if(!ratio || !noteRendersAsBoardSticker(note))return note;
+    const {width,height}=boardNoteDimensions(note);
+    const imageWidth=Math.min(width,height*ratio);
+    const imageHeight=Math.min(height,width/ratio);
+    return {...note,imageWidth,imageHeight,boardX:note.boardX+(width-imageWidth)/2,boardY:note.boardY+(height-imageHeight)/2};
+  },[mediaRatios]);
   const selectedBoardNotes = useMemo(
     () => notes.filter((note) => selectedNoteIds.has(note.id) && isNoteBoardPlaced(note)),
     [notes, selectedNoteIds]
@@ -425,20 +438,15 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
     return () => window.clearTimeout(timer);
   }, [selectedBoardNoteKey]);
 
-  const selectedTextBoardNotes = useMemo(
-    () => selectedBoardNotes.filter((note) => !noteRendersAsBoardSticker(note)),
-    [selectedBoardNotes]
-  );
-  const selectedTextNotesExpanded =
-    selectedTextBoardNotes.length > 0 && selectedTextBoardNotes.every((note) => note.boardSize === 'expanded');
-  const toggleSelectedNoteSize = useCallback(() => {
-    if (!selectedTextBoardNotes.length) return;
-    const selectedIds = new Set(selectedTextBoardNotes.map((note) => note.id));
-    const boardSize: Note['boardSize'] = selectedTextNotesExpanded ? 'standard' : 'expanded';
+  const presentations = new Set(selectedBoardNotes.map(boardPresentationOf));
+  const applyPresentation = (boardPresentation: NonNullable<Note['boardPresentation']>) => {
+    if (!selectedBoardNotes.length) return;
+    const selectedIds = new Set(selectedBoardNotes.map(note => note.id));
+    const boardSize: Note['boardSize'] = boardPresentation === 'detail' ? 'expanded' : 'standard';
     const nextNotes = notes.map((note) => {
       if (!selectedIds.has(note.id)) return note;
       const before = boardNoteDimensions(note);
-      const resized = { ...note, boardSize };
+      const resized = { ...note, boardSize, boardPresentation };
       const after = boardNoteDimensions(resized);
       return {
         ...resized,
@@ -451,7 +459,7 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
     } else {
       nextNotes.filter((note) => selectedIds.has(note.id)).forEach(onUpdateNote);
     }
-  }, [notes, onUpdateNote, onUpdateProject, project, selectedTextBoardNotes, selectedTextNotesExpanded]);
+  };
   const applyBoardLayerOrder = useCallback((command: BoardLayerOrderCommand) => {
     if (!selectedNoteIds.size) return;
     const nextNotes = reorderBoardNoteLayers(notes, selectedNoteIds, command);
@@ -804,7 +812,7 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
   });
   const { handleFrameSelect, handleFrameDragStart, handleFrameResizeStart, handleSelectionChromeHandleStart } =
     useBoardResizeHandles({
-      machine, viewport, previews, containerRef, notes, workspaceEditMode, selectedNoteIds,
+      machine, viewport, previews, containerRef, notes: notes.map(fitMedia), workspaceEditMode, selectedNoteIds,
       setSelectedNoteId, setSelectedFrameId, capturePointer: capture.capturePointer
     });
 
@@ -1065,7 +1073,7 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
             </React.Fragment>
           )          })}
 
-          <BoardNoteLayer
+          <BoardNoteLayer onMediaAspect={recordAspect} fitMedia={fitMedia}
             notes={boardDisplayNotes}
             frames={frames}
             leavingNoteIds={leavingBoardNoteIds}
@@ -1105,7 +1113,7 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
           {/* 选中包围盒：单选与多选同一套虚线描边 + 工具栏（编辑 / 浏览 Shift 共用） */}
           {selectedNoteIds.size >= 1 && (() => {
             // 被移进待定箱的记录即使父级项目更新尚未回写，也不能继续留在 Board 的选中框里。
-            const selectedNotes = selectedBoardNotes;
+            const selectedNotes = selectedBoardNotes.map(fitMedia);
             if (selectedNotes.length === 0) return null;
             
             const padding = 10;
@@ -1167,9 +1175,9 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
                   onRunBatchDelete={runBatchDelete}
                   selectionCount={selectedNoteIds.size}
                   onLocateOnMap={onLocateOnMap}
-                  canToggleNoteSize={selectedTextBoardNotes.length > 0}
-                  noteSizeExpanded={selectedTextNotesExpanded}
-                  onToggleNoteSize={toggleSelectedNoteSize}
+                  presentation={presentations.size === 1 ? boardPresentationOf(selectedBoardNotes[0]) : 'mixed'}
+                  canShowMedia={showBoardMedia && selectedBoardNotes.every(noteHasBoardMedia)}
+                  onPresentationChange={applyPresentation}
                   onBringToFront={() => applyBoardLayerOrder('front')}
                   onSendToBack={() => applyBoardLayerOrder('back')}
                   canGroup={canGroup}

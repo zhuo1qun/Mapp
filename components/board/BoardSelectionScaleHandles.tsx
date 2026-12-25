@@ -1,17 +1,5 @@
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { SelectionScaleCorner } from '../../utils/board/boardSelectionScale';
-
-const CORNERS: Array<{
-  corner: SelectionScaleCorner;
-  className: string;
-  left: string;
-  top: string;
-}> = [
-  { corner: 'tl', className: 'cursor-nwse-resize', left: '0%', top: '0%' },
-  { corner: 'tr', className: 'cursor-nesw-resize', left: '100%', top: '0%' },
-  { corner: 'bl', className: 'cursor-nesw-resize', left: '0%', top: '100%' },
-  { corner: 'br', className: 'cursor-nwse-resize', left: '100%', top: '100%' }
-];
 
 type BoardSelectionScaleHandlesProps = {
   themeColor: string;
@@ -32,36 +20,21 @@ export function BoardSelectionScaleHandles({
   onResizeStart
 }: BoardSelectionScaleHandlesProps) {
   const inv = 1 / Math.max(0.05, canvasScale);
-  const handleStyle: CSSProperties = {
-    width: 14,
-    height: 14,
-    marginLeft: -7,
-    marginTop: -7,
-    backgroundColor: '#fff',
-    border: `2px solid ${themeColor}`,
-    borderRadius: '50%',
-    boxShadow: '0 1px 4px rgba(15,23,42,0.18)',
-    transform: `scale(${inv})`,
-    transformOrigin: 'center center',
-    touchAction: 'none'
-  };
-
   return (
-    <>
-      {CORNERS.map(({ corner, className, left, top }) => (
-        <div
-          key={corner}
-          data-mapp-selection-scale-handle={corner}
-          title={handleTitle}
-          className={`absolute z-[60] pointer-events-auto ${className}`}
-          style={{ ...handleStyle, left, top }}
-          onPointerDown={(event) => {
-            event.stopPropagation();
-            event.preventDefault();
-            onResizeStart(event, corner);
-          }}
-        />
-      ))}
-    </>
+    <div
+      data-mapp-selection-scale-handle="br"
+      title={handleTitle}
+      className="absolute left-full top-full z-[60] pointer-events-auto flex size-[36px] cursor-nwse-resize touch-none items-center justify-center"
+      style={{ transformOrigin: 'bottom right', transform: 'translate(-100%, -100%) scale(' + inv + ')', color: themeColor }}
+      onPointerDown={(event) => {
+        event.stopPropagation();
+        event.preventDefault();
+        onResizeStart(event, 'br');
+      }}
+    >
+      <svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36">
+        <path d="M6 24H24V6A6 6 0 0 1 36 6V36H6A6 6 0 0 1 6 24Z" fill="currentColor" />
+      </svg>
+    </div>
   );
 }

@@ -85,13 +85,16 @@ export function noteHasBoardMedia(
 
 /**
  * Board 上是否应按媒体贴纸呈现（非文本卡片）。
- * 媒体贴纸由内容决定：只有标题和正文都为空、且存在媒体时才呈现为媒体。
+ * 自动模式按内容决定，手动模式优先。没有媒体时回退到文字卡。
  * 套索裁剪仅决定媒体的像素来源，不改变此判断。
  */
 export function noteRendersAsBoardSticker(
-  note: Pick<Note, 'text' | 'images' | 'imageRefs' | 'media' | 'sketch'>
+  note: Pick<Note, 'text' | 'images' | 'imageRefs' | 'media' | 'sketch' | 'boardPresentation'>
 ): boolean {
-  return !noteHasBoardTextContent(note) && noteHasBoardMedia(note);
+  if (!noteHasBoardMedia(note)) return false;
+  if (note.boardPresentation === 'media') return true;
+  if (note.boardPresentation === 'summary' || note.boardPresentation === 'detail') return false;
+  return !noteHasBoardTextContent(note);
 }
 
 /**
@@ -130,4 +133,8 @@ export function noteNeedsMediaResolve(note: Note): boolean {
   if (images.length < refs.length) return true;
   if (images.some((img) => !isDisplayableImageSrc(img))) return true;
   return false;
+}
+
+export function boardPresentationOf(note: Pick<Note, 'boardPresentation' | 'boardSize'>): NonNullable<Note['boardPresentation']> {
+  return note.boardPresentation ?? (note.boardSize === 'expanded' ? 'detail' : 'auto');
 }
