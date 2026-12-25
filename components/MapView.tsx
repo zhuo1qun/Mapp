@@ -151,6 +151,7 @@ interface MapViewProps {
   /** Playground 复用 Mapping 地图时关闭项目专属的筛选入口。 */
   previewPoint?: Note;
   roomPointList?: boolean;
+  onRoomVisibility?: (hidden:Set<string>)=>void;
   showLayerControl?: boolean;
   /** 单条记录的服务端所有权；未传入时保持普通项目的全量可编辑行为。 */
   isOwnPin?: (note: Note) => boolean;
@@ -206,7 +207,7 @@ export const MapView: React.FC<MapViewProps> = ({
   panelChromeStyle: panelChromeStyleProp,
   chromeAppearance: chromeAppearanceProp,
   previewPoint,
-  roomPointList,
+  roomPointList, onRoomVisibility,
   showLayerControl = true,
   isOwnPin,
   canEditNote,
@@ -1311,7 +1312,7 @@ export const MapView: React.FC<MapViewProps> = ({
                       role: 'dialog',
                       'aria-label': roomPointList?'全部点位':'筛选',
                       children: roomPointList || onUpdateProject ? (
-                        <ProjectNotesLayerPanel pointsOnly={roomPointList}
+                        <ProjectNotesLayerPanel pointsOnly={roomPointList} onRoomVisibility={onRoomVisibility}
                           themeColor={themeColor}
                           panelChromeStyle={mapChromeContentSurface}
                           chromeAppearance={mapChromeTone}

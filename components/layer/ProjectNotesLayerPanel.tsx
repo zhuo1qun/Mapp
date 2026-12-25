@@ -67,6 +67,7 @@ export interface ProjectNotesLayerPanelProps {
   onBatchUpdateNotes?: (nextNotes: Note[]) => void | Promise<void>;
   frames: Frame[];
   pointsOnly?: boolean;
+  onRoomVisibility?: (hidden:Set<string>)=>void;
   onActivateNote?: (note: Note) => void;
   /** 当前连出到右侧窗口的记录：高亮行并作为贝塞尔起点。 */
   linkedNoteId?: string | null;
@@ -108,7 +109,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
   onUpdateNote,
   onBatchUpdateNotes,
   frames,
-  pointsOnly,
+  pointsOnly, onRoomVisibility,
   onActivateNote,
   linkedNoteId = null,
   embed = false,
@@ -588,17 +589,6 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
       } rounded-xl border border-gray-100/80 shadow-xl`;
   const appearanceCls = hosted ? '' : `map-chrome-content-${chromeAppearance}`;
 
-  if(pointsOnly)return <div className="room-point-list flex min-h-0 flex-col p-2">
-    <h2 className="px-2 py-1 text-xs font-medium text-gray-500">全部点位 · {notes.length}</h2>
-    <div className="max-h-[60dvh] overflow-y-auto theme-surface-scrollbar">
-      {!notes.length && <p className="p-2 text-xs opacity-60">暂无点位</p>}
-      {notes.slice().reverse().map((note,index)=><button key={note.id} type="button"
-        style={{animationDelay:Math.min(index,10)*32+'ms'}}
-        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-gray-500/10"
-        onClick={()=>onActivateNote?.(note)}><span>{note.emoji}</span><span className="min-w-0 flex-1 truncate text-left text-xs text-gray-500">{note.text||'未命名点位'}</span></button>)}
-    </div>
-  </div>;
-
   const [copied,setCopied]=React.useState('');
   const toastTimer=React.useRef<number | undefined>(undefined);
   React.useEffect(()=>()=>window.clearTimeout(toastTimer.current),[]);
@@ -609,9 +599,48 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
     setCopied(visiblePoints.length===1?'点位网址已复制':'已复制 '+visiblePoints.length+' 个点位的代码');
     toastTimer.current=window.setTimeout(()=>setCopied(''),2000);
   }
-  const visiblePoints=Array.from(new Map(notes.filter(n=>included(n,merged,layerGroupStandard)).map(n=>[n.id,n])).values());
+  const visiblePoints=Array.from(new Map(notes.filter(n=>pointsOnly?!n.layerItemHidden:included(n,merged,layerGroupStandard)).map(n=>[n.id,n])).values());
   function saveVisible(){
     window.dispatchEvent(new CustomEvent('mapp:save-subset',{detail:visiblePoints}));
+  }
+  const pointActions=(
+        <footer className="relative shrink-0 px-2 pb-2 pt-1">
+          <div className="mb-2 flex justify-between text-xs text-gray-500"><span>可见 {visiblePoints.length} / {notes.length}</span></div>
+          <div className="flex gap-2">
+            <button type="button" disabled={!visiblePoints.length} className="chrome-field flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-700 transition-colors flex-1 disabled:opacity-50" onClick={copyVisible}>{visiblePoints.length===1?'复制网址':'复制点位代码'}</button>
+            <button type="button" disabled={!visiblePoints.length} className="chrome-field flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-700 transition-colors flex-1 disabled:opacity-50" onClick={saveVisible}>另存为项目</button>
+          </div>
+          {copied&&<div role="status" className="pointer-events-none absolute bottom-full left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-xl bg-zinc-900/90 px-3 py-2 text-xs text-white shadow-lg">{copied}</div>}
+        </footer>
+  );
+  if(pointsOnly){
+    const hidden=new Set(notes.filter(n=>n.layerItemHidden).map(n=>n.id));
+    const allVisible=visiblePoints.length===notes.length;
+    function toggle(id:string){
+      const next=new Set(hidden);
+      if(next.has(id))next.delete(id);else next.add(id);
+      onRoomVisibility?.(next);
+    }
+    return <div className="room-point-list flex min-h-0 max-h-[70dvh] flex-col py-2">
+      <div className="flex shrink-0 items-center justify-between px-3 text-xs font-medium text-gray-500">
+        <h2>全部点位</h2>
+        <button type="button" disabled={!notes.length} className="rounded-lg p-2 hover:bg-gray-500/10" onClick={()=>onRoomVisibility?.(new Set(allVisible?notes.map(n=>n.id):[]))}>{allVisible?'全部隐藏':'全部显示'}</button>
+      </div>
+      <div className="min-h-0 overflow-y-auto px-2 theme-surface-scrollbar">
+        {!notes.length&&<p className="p-2 text-xs opacity-60">暂无点位</p>}
+        {notes.slice().reverse().map((note,index)=>{
+          const off=hidden.has(note.id);
+          const label=note.text||'未命名点位';
+          return <div key={note.id} className="flex items-center rounded-lg hover:bg-gray-500/10">
+            <button type="button" style={{animationDelay:Math.min(index,10)*32+'ms'}} className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-left text-xs" onClick={()=>{if(off)toggle(note.id);onActivateNote?.(note)}}>
+              <span>{note.emoji}</span><span className={'truncate text-gray-500'+(off?' opacity-50':'')}>{label}</span>
+            </button>
+            <button type="button" aria-label={(off?'显示':'隐藏')+label} className="rounded-lg p-2 text-gray-500 hover:bg-gray-500/10" onClick={()=>toggle(note.id)}>{off?<EyeOff size={16}/>:<Eye size={16}/>}</button>
+          </div>
+        })}
+      </div>
+      {pointActions}
+    </div>;
   }
   const panelBody = (
     <AnchoredWorkspaceWindow
@@ -1076,14 +1105,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
           })
           )}
         </div>
-        <footer className="relative shrink-0 px-2 pb-2 pt-1">
-          <div className="mb-2 flex justify-between text-xs text-gray-500"><span>可见 {visiblePoints.length} / {notes.length}</span></div>
-          <div className="flex gap-2">
-            <button type="button" disabled={!visiblePoints.length} className="chrome-field flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-700 transition-colors flex-1 disabled:opacity-50" onClick={copyVisible}>{visiblePoints.length===1?'复制网址':'复制点位代码'}</button>
-            <button type="button" disabled={!visiblePoints.length} className="chrome-field flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-700 transition-colors flex-1 disabled:opacity-50" onClick={saveVisible}>另存为项目</button>
-          </div>
-          {copied&&<div role="status" className="pointer-events-none absolute bottom-full left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-xl bg-zinc-900/90 px-3 py-2 text-xs text-white shadow-lg">{copied}</div>}
-        </footer>
+        {pointActions}
       </div>
 
       {tagColorBatchEditor && (

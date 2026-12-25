@@ -24,13 +24,15 @@
 2. 设置 role、aria-modal 和名称。标题关闭、遮罩和取消共用同一个关闭逻辑。表单忙碌时检查每条关闭路径。
 3. 名称字段传 themeColor、autoFocus、aria-label 和 showLeadingIcon={false}。取消与提交按钮用 flex-1 等分，提交走表单 onSubmit。保存失败时保留输入。
 
+## 协作房间
+
+[房间](../../components/InviteRoom.tsx) 分享、复制确认和结束共享使用 ActionDialog，分享字段使用只读 ChromeTextField。全部点位与普通筛选复用 ProjectNotesLayerPanel 的底栏。显隐仅影响当前房间视图，点击隐藏项名称会显示并定位。底栏另存取可见点位，工具栏保存和结束共享取完整快照。
+
 ## 仍未统一
 
 这些是当前差异和后续建议，尚未改动界面。
 
 | 位置 | 源码现状 | 下次调整时的处理 |
 | --- | --- | --- |
-| [房间流程](../../components/InviteRoom.tsx) 的 existing、shareDialog、copyDialog 和结束共享 | 已有房间用 ChromeWindow，后三者使用原生 dialog，分别设置宽度、圆角和遮罩 | 先核对焦点归还、Esc、遮罩与异步关闭，再决定迁移到共享窗口的方式 |
-| 房间分享与命名 | 分享使用只读 input 和 chrome-field，命名使用 ChromeSearchField | 评估 ChromeTextField 能否保留只读、聚焦全选和复制失败后的手动选择 |
 | [筛选面板](../../components/layer/ProjectNotesLayerPanel.tsx) 底部 copyVisible、saveVisible | 两个原生 button 重复写 h-8、text-xs、font-medium、禁用态，通用操作按钮默认 font-semibold | 保留设置页同款浅底与等宽布局，先比较共享按钮叠加 chrome-field 的效果 |
 | 房间底部操作组 | 通过父级选择器强制修改所有内部按钮的圆角 | 若有第二个相同场景，将内外圆角一起收进工具栏变体，避免影响其他按钮 |

@@ -1,3 +1,5 @@
+import { ActionDialog } from './ui/ActionDialog';
+import { ChromeTextField } from './ui/ChromeTextField';
 import {ChromeWindow} from './ui/ChromeWindow';
 import {ChromeSearchField} from './ui/ChromeSearchField';
 import {ChromeActionButton} from './ui/ChromeActionButton';
@@ -93,24 +95,17 @@ export async function pruneClosedRooms(){
 export default function InviteRoom({onEnded,invitation,restoring,onRestoreFailed,onEnter,sidebar,targetId,onBack,onSaveAsProject,initialMapStyle,...appearance}:React.ComponentProps<typeof Playground> & {onEnded:(message:string)=>void;invitation?:{id:string;code:string};restoring:boolean;onRestoreFailed:()=>void;onEnter:(id:string|null)=>void;sidebar:boolean;targetId?:string}){
   const [inviteUsed,setInviteUsed]=useState(false);
   const invited=invitation && !inviteUsed;
-  const codeRef=React.useRef('');
-  const shareDialog=React.useRef<HTMLDialogElement>(null);
-  const [link,setLink]=useState('');
-  function prepareLink(code:string){
-    if(!room?.owner||!code.trim())return;
-    const url=new URL('/',location.origin);
-    url.hash=new URLSearchParams({'mapp-room':room.id,code:code.trim()}).toString();
-    setLink(url.href);
-  }
+  const [modal,setModal]=useState<'share'|'copy'|'end'|null>(null);
+  const dismiss=()=>setModal(null);
+  const linkField=React.useRef<HTMLInputElement>(null);
+  const [hidden,setHidden]=useState<Set<string>>(()=>new Set());
   const [existing,setExisting]=useState<Room|null>(null);
   const ending=React.useRef(false);
   function endView(roomId:string,message:string){
     if(ending.current)return;
     ending.current=true;
     updateRoomRow(roomId);
-    dialog.current?.close();
-    shareDialog.current?.close();
-    copyDialog.current?.close();
+    dismiss();
     onEnded(message);
   }
   const [room,setRoom]=useState<Room|null>(null);
@@ -174,8 +169,6 @@ export default function InviteRoom({onEnded,invitation,restoring,onRestoreFailed
     try{await task()}catch(e){say((e as Error).message);if(propagate)throw e}finally{setBusy(false)}
   }
   const [selected,setSelected]=useState<Note|null>(null);
-  const copyDialog=React.useRef<HTMLDialogElement>(null);
-  const dialog=React.useRef<HTMLDialogElement>(null);
   const accent = appearance.themeColor;
   const glass = {
     ...mapChromeContentStyle(appearance.mapUiChromeOpacity,appearance.mapUiChromeBlurPx,useChromeAppearance()),
@@ -186,7 +179,12 @@ export default function InviteRoom({onEnded,invitation,restoring,onRestoreFailed
   const secondary='rounded-xl px-3 py-2 text-sm font-medium transition hover:bg-zinc-500/15 active:scale-95 disabled:opacity-50';
   const button=secondary+' !bg-[var(--room-accent)] text-white hover:brightness-95';
   const notice=message&&<button role="status" onClick={()=>say('')} className="rounded-xl bg-zinc-500/10 p-3 text-left text-sm break-words">{message} ×</button>;
-  const project=React.useMemo(()=>room?projectOf(room):null,[room]);
+  const project=React.useMemo(()=>{
+    if(!room)return null;
+    const view=projectOf(room);
+    for(const note of view.notes) note.layerItemHidden=hidden.has(note.id);
+    return view;
+  },[room,hidden]);
   const mine=React.useMemo(()=>new Set(room?.points.filter(p=>p.mine).map(p=>p.id)),[room]);
   const ownership=React.useMemo(()=>new Map(room?.points.map(p=>[p.id,p.mine])),[room]);
   const editable=React.useCallback((note:Note)=>!ownership.has(note.id)||ownership.get(note.id)===true,[ownership]);
@@ -223,7 +221,7 @@ export default function InviteRoom({onEnded,invitation,restoring,onRestoreFailed
       </>:pane==='创建房间'?<>
         <form className="grid gap-3" onSubmit={e=>{e.preventDefault();const args=Object.fromEntries(new FormData(e.currentTarget));void run(async()=>{
           const active=await rpc('mine');if(active){updateRoomRow(active.id,active);setExisting(active);return}
-          setRoom(await rpc('create',args));codeRef.current=String(args.code);
+          setRoom(await rpc('create',args));
         })}}>
           <ChromeSearchField themeColor={accent} showLeadingIcon={false} containerClassName="min-w-0 flex-1"  required maxLength={80} name="name" placeholder="新房间名称"/>
           <ChromeSearchField themeColor={accent} showLeadingIcon={false} containerClassName="min-w-0 flex-1"  required minLength={8} maxLength={64} name="code" placeholder="自定房间码，至少 8 位"/>
@@ -307,8 +305,15 @@ export default function InviteRoom({onEnded,invitation,restoring,onRestoreFailed
     }
     say(receipt+(close?'，共享已结束':'，共享继续'));
   })}
+  const code=room.owner ? room.inviteCode || '' : '';
+  const link=code ? new URL('/#'+new URLSearchParams({'mapp-room':room.id,code}),location.origin).href : '';
+  const common={themeColor:accent,surfaceStyle:glass,onCancel:dismiss,busy};
+  async function copyInvite(){
+    try{await navigator.clipboard.writeText(link);dismiss();say('房间邀请链接已复制')}
+    catch{linkField.current?.focus();linkField.current?.select()}
+  }
   return <div className={"room-workspace relative h-full overflow-hidden"+(targetId?" from-project-list":"")}>
-    <MapView {...appearance} roomPointList isWorkspaceSidebarOpen={sidebar} isUIVisible={!sidebar} isOwnPin={pinOwned} canEditNote={editable} onEditDenied={note=>{if(ownership.get(note.id)==null){say("服务器未返回点位归属，请更新房间权限函数");return}setSelected(note);copyDialog.current?.showModal()}} project={project} projectId={room.id} workspaceEditMode={edit} onWorkspaceEditModeChange={setEdit}
+    <MapView {...appearance} roomPointList onRoomVisibility={setHidden} isWorkspaceSidebarOpen={sidebar} isUIVisible={!sidebar} isOwnPin={pinOwned} canEditNote={editable} onEditDenied={note=>{if(ownership.get(note.id)==null){say("服务器未返回点位归属，请更新房间权限函数");return}setSelected(note);setModal('copy')}} project={project} projectId={room.id} workspaceEditMode={edit} onWorkspaceEditModeChange={setEdit}
       onAddNote={n=>write('add',n)} onUpdateNote={n=>write('edit',n)} onDeleteNote={point=>run(async()=>{
         merge(await rpc('delete',{room:id,point,revision:room.points.find(p=>p.id===point)?.revision}));
       },true)} onToggleEditor={()=>{}} mapStyleId={style} onMapStyleChange={setStyle} showBorderPanel={search} setShowBorderPanel={setSearch}
@@ -320,28 +325,25 @@ export default function InviteRoom({onEnded,invitation,restoring,onRestoreFailed
         <div className="flex items-center gap-1 text-xs opacity-80"><span className={'h-2 w-2 rounded-full '+(live?'bg-[var(--room-accent)]':'bg-amber-500')}/>{live?'实时同步':'定时刷新'} · {room.online}/{room.capacity} 在线 · {room.points.length} 点</div>
       </div>
       <button disabled={busy} className={button+' flex items-center gap-1'} onClick={()=>void save(false)}><Download size={15}/>{busy?'处理中…':'保存到本地'}</button>
-      {room.owner&&<ChromeActionButton themeColor={accent} onClick={()=>{setLink('');prepareLink(room.inviteCode||codeRef.current);shareDialog.current?.showModal()}}>分享房间</ChromeActionButton>}
-      {room.owner&&<button className={secondary} disabled={busy} onClick={()=>dialog.current?.showModal()}>结束共享</button>}
+      {room.owner&&<ChromeActionButton themeColor={accent} onClick={()=>{setModal('share')}}>分享房间</ChromeActionButton>}
+      {room.owner&&<button className={secondary} disabled={busy} onClick={()=>setModal('end')}>结束共享</button>}
     </ChromeFloatingToolbar>
-    <dialog ref={shareDialog} style={glass} className={panel+' m-auto w-[min(24rem,92vw)] rounded-3xl p-3 backdrop:bg-black/30'}>
-      <ChromeWindowHeader title={'分享房间 · '+room.name} onClose={()=>shareDialog.current?.close()}/>
-      <p className="p-3 text-sm">链接包含房间码，获得链接的人可加入。请仅发送给受邀成员。</p>
-      {link?<div className="grid gap-3"><label className="text-sm">房间码<input className="chrome-field w-full p-2 font-mono" readOnly value={room.inviteCode||codeRef.current.trim()} onFocus={e=>e.target.select()}/></label><input readOnly aria-label="邀请网址" value={link} onFocus={e=>e.target.select()} className="chrome-field w-full p-2 text-xs"/>
-      <ChromeActionButton tone="primary" themeColor={accent} onClick={async()=>{try{await navigator.clipboard.writeText(link);shareDialog.current?.close();say('房间邀请链接已复制')}catch{shareDialog.current?.querySelector('input')?.select()}}}>复制邀请链接</ChromeActionButton></div>:
-      <p className="p-3 text-sm">旧房间尚未记录可显示的房间码。更新服务后，用原房间码加入一次即可恢复显示。</p>}
-    </dialog>
-    <dialog ref={copyDialog} style={glass} className={panel+' m-auto w-[min(22rem,90vw)] rounded-3xl p-6 backdrop:bg-black/30'}>
-      <strong>其他成员的点位</strong>
-      <p className="my-4 max-h-[40dvh] overflow-auto break-words whitespace-pre-wrap">{selected?.text}</p>
-      <p className="mb-4 text-sm">另存为本地项目后即可编辑，修改仅保存在副本中。</p>
-      <button className={secondary} onClick={()=>copyDialog.current?.close()}>取消</button>
-      <button className={button} disabled={busy} onClick={()=>{copyDialog.current?.close();void run(copyPoint)}}>保存本地点位副本</button>
-    </dialog>
-    <dialog ref={dialog} style={glass} className={panel+' m-auto w-[min(22rem,90vw)] rounded-3xl bg-transparent p-6 backdrop:bg-black/30 backdrop:backdrop-blur-sm'}>
-      <h2 className="text-lg font-bold">保存并结束共享？</h2>
+    {modal==='share'&&room.owner&&<ActionDialog {...common} title={'分享房间 · '+room.name}
+      confirmLabel={link?'复制邀请链接':'知道了'} cancelLabel={link?'取消':undefined} onConfirm={link?copyInvite:dismiss}>
+      {link?<>
+        <p>链接包含房间码，请仅发送给受邀成员。</p>
+        <label className="block">房间码<ChromeTextField themeColor={accent} readOnly value={code} onFocus={e=>e.currentTarget.select()}/></label>
+        <label className="block">邀请网址<ChromeTextField ref={linkField} themeColor={accent} readOnly value={link} onFocus={e=>e.currentTarget.select()}/></label>
+      </>:<p>暂时无法读取房间码，请用原房间码重新加入一次。</p>}
+    </ActionDialog>}
+    {modal==='copy'&&<ActionDialog {...common} title="其他成员的点位" cancelLabel="取消" confirmLabel="保存本地点位副本"
+      onConfirm={()=>{dismiss();void run(copyPoint)}}>
+      <p className="max-h-[40dvh] overflow-auto break-words whitespace-pre-wrap">{selected?.text}</p>
+      <p>另存为本地项目后即可编辑，修改仅保存在副本中。</p>
+    </ActionDialog>}
+    {modal==='end'&&room.owner&&<ActionDialog {...common} title="保存并结束共享？" cancelLabel="继续协作" confirmLabel="保存并结束"
+      onConfirm={()=>{dismiss();void save(true)}}>
       <p className="my-4 break-words text-sm leading-6">「{room.name}」有 {room.points.length} 个点位、{room.points.reduce((n,p)=>n+(p.body.photos?.length??0),0)} 张图片。另有 {Math.max(0,room.online-1)} 名成员在线。关闭后，其他成员将无法再保存房间内容。将最新内容另存为带时间的本地项目，保留之前的副本。保存成功后，所有成员将停止访问。</p>
-      <div className="flex justify-end gap-2"><button className={secondary} onClick={()=>dialog.current?.close()}>继续协作</button>
-      <button className={button} disabled={busy} onClick={()=>{dialog.current?.close();void save(true)}}>保存并结束</button></div>
-    </dialog>
+    </ActionDialog>}
   </div>
 }
