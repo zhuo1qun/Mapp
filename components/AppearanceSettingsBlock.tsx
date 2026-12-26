@@ -1,3 +1,4 @@
+import { useMessages } from '../utils/i18n';
 import React from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { ThemeColorSettingRow } from './ThemeColorSettingRow';
@@ -42,26 +43,29 @@ export const AppearanceSettingsBlock: React.FC<AppearanceSettingsBlockProps> = (
   onEasterEggGravityYChange,
   easterEggMouseConstraintStiffness,
   onEasterEggMouseConstraintStiffnessChange
-}) => (
+}) => {
+  const msg = useMessages();
+  return (
   <div>
     <div className="space-y-3 pl-0.5">
+      <div className="settings-detail-heading">{msg("外观")}</div>
       <ThemeColorSettingRow themeColor={themeColor} onRequestEdit={onRequestThemeEdit} />
 
       <SettingsToggleSwitch
-        label="暗色模式"
+        label={msg("暗色模式")}
         checked={uiDarkMode}
         onChange={onUiDarkModeChange}
         themeColor={themeColor}
       />
 
-      <div className="settings-detail-heading">细节设置</div>
+      <div className="settings-detail-heading">{msg("玻璃效果")}</div>
       <div className="grid grid-cols-1 gap-x-3 gap-y-3 sm:grid-cols-2">
         <div className="min-w-0">
           <SettingsCompactSlider
-            label="面板背景透明度（上端）"
+            label={msg("面板不透明度（上端）")}
             hint={
               <HelpHint>
-                控制工具栏、设置、搜索等玻璃浮层顶部的不透明度。
+                {msg("控制工具栏、设置、搜索等玻璃浮层顶部的不透明度。")}
               </HelpHint>
             }
             labelExtra={
@@ -70,9 +74,9 @@ export const AppearanceSettingsBlock: React.FC<AppearanceSettingsBlockProps> = (
                   tone="warning"
                   content={
                     <p>
-                      当前透明度低于 40%，浮层上的文字与按钮可能
-                      <strong className="font-semibold">难以辨认</strong>
-                      。若看不清界面，请向右调高滑块。
+                      {msg("当前透明度低于 40%，浮层上的文字与按钮可能")}
+                      <strong className="font-semibold">{msg("难以辨认")}</strong>
+                      {msg("。若看不清界面，请向右调高滑块。")}
                     </p>
                   }
                 >
@@ -80,7 +84,7 @@ export const AppearanceSettingsBlock: React.FC<AppearanceSettingsBlockProps> = (
                     type="button"
                     tabIndex={0}
                     className="inline-flex h-5 w-5 cursor-default items-center justify-center rounded-full text-amber-600 outline-none hover:text-amber-800 focus-visible:text-amber-900 focus-visible:ring-2 focus-visible:ring-amber-500/50 focus-visible:ring-offset-1"
-                    aria-label="可读性提示：透明度偏低"
+                    aria-label={msg("可读性提示：透明度偏低")}
                   >
                     <AlertTriangle size={14} strokeWidth={2} />
                   </button>
@@ -94,17 +98,17 @@ export const AppearanceSettingsBlock: React.FC<AppearanceSettingsBlockProps> = (
             step={0.05}
             onChange={onMapUiChromeOpacityChange}
             formatValue={(v) => `${Math.round(v * 100)}%`}
-            minCaption="更透"
-            maxCaption="更不透明"
+            minCaption={msg("更透")}
+            maxCaption={msg("更不透明")}
           />
         </div>
 
         <div className="min-w-0">
           <SettingsCompactSlider
-            label="面板背景透明度（下端）"
+            label={msg("面板不透明度（下端）")}
             hint={
               <HelpHint>
-                控制玻璃浮层底部的不透明度；与上端数值不同会形成从上到下的透明度渐变。
+                {msg("控制玻璃浮层底部的不透明度；与上端数值不同会形成从上到下的透明度渐变。")}
               </HelpHint>
             }
             labelExtra={
@@ -113,9 +117,9 @@ export const AppearanceSettingsBlock: React.FC<AppearanceSettingsBlockProps> = (
                   tone="warning"
                   content={
                     <p>
-                      当前透明度低于 40%，浮层上的文字与按钮可能
-                      <strong className="font-semibold">难以辨认</strong>
-                      。若看不清界面，请向右调高滑块。
+                      {msg("当前透明度低于 40%，浮层上的文字与按钮可能")}
+                      <strong className="font-semibold">{msg("难以辨认")}</strong>
+                      {msg("。若看不清界面，请向右调高滑块。")}
                     </p>
                   }
                 >
@@ -123,7 +127,7 @@ export const AppearanceSettingsBlock: React.FC<AppearanceSettingsBlockProps> = (
                     type="button"
                     tabIndex={0}
                     className="inline-flex h-5 w-5 cursor-default items-center justify-center rounded-full text-amber-600 outline-none hover:text-amber-800 focus-visible:text-amber-900 focus-visible:ring-2 focus-visible:ring-amber-500/50 focus-visible:ring-offset-1"
-                    aria-label="可读性提示：下端透明度偏低"
+                    aria-label={msg("可读性提示：下端透明度偏低")}
                   >
                     <AlertTriangle size={14} strokeWidth={2} />
                   </button>
@@ -137,19 +141,19 @@ export const AppearanceSettingsBlock: React.FC<AppearanceSettingsBlockProps> = (
             step={0.05}
             onChange={onMapUiChromeOpacityBottomChange}
             formatValue={(v) => `${Math.round(v * 100)}%`}
-            minCaption="更透"
-            maxCaption="更不透明"
+            minCaption={msg("更透")}
+            maxCaption={msg("更不透明")}
           />
         </div>
 
         <div className="min-w-0 sm:col-span-2">
           <SettingsCompactSlider
-            label="背景模糊半径"
+            label={msg("背景模糊半径")}
             hint={
               <HelpHint>
-                对浮层背后内容做毛玻璃模糊（对应 CSS{' '}
+                {msg("对浮层背后内容做毛玻璃模糊（对应 CSS")}{' '}
                 <code className="rounded bg-white/15 px-1 font-mono text-[11px] text-gray-100">backdrop-filter: blur()</code>
-                ）。设为 0 可关闭模糊以省电或避免旧设备卡顿。
+                {msg("）。设为 0 可关闭模糊以省电或避免旧设备卡顿。")}
               </HelpHint>
             }
             themeColor={themeColor}
@@ -170,12 +174,12 @@ export const AppearanceSettingsBlock: React.FC<AppearanceSettingsBlockProps> = (
       easterEggMouseConstraintStiffness !== undefined &&
       onEasterEggMouseConstraintStiffnessChange ? (
         <>
-          <div className="pt-2 text-xs font-medium text-gray-500">彩蛋模式</div>
+          <div className="pt-2 text-xs font-medium text-gray-500">{msg("彩蛋模式")}</div>
           <div className="grid grid-cols-1 gap-x-3 gap-y-3 sm:grid-cols-2">
             <div className="min-w-0">
               <SettingsCompactSlider
-                label="Gravity"
-                hint={<HelpHint>控制彩蛋物理世界的重力强度（越大下落越快）。</HelpHint>}
+                label={msg("重力")}
+                hint={<HelpHint>{msg("控制彩蛋物理世界的重力强度（越大下落越快）。")}</HelpHint>}
                 themeColor={themeColor}
                 value={easterEggGravityY}
                 min={0}
@@ -189,8 +193,8 @@ export const AppearanceSettingsBlock: React.FC<AppearanceSettingsBlockProps> = (
             </div>
             <div className="min-w-0">
               <SettingsCompactSlider
-                label="Mouse Constraint Stiffness"
-                hint={<HelpHint>拖拽刚体时的“跟手”硬度；越大越紧，越小越软。</HelpHint>}
+                label={msg("拖拽刚度")}
+                hint={<HelpHint>{msg("拖拽刚体时的“跟手”硬度；越大越紧，越小越软。")}</HelpHint>}
                 themeColor={themeColor}
                 value={easterEggMouseConstraintStiffness}
                 min={0.02}
@@ -198,8 +202,8 @@ export const AppearanceSettingsBlock: React.FC<AppearanceSettingsBlockProps> = (
                 step={0.01}
                 onChange={onEasterEggMouseConstraintStiffnessChange}
                 formatValue={(v) => v.toFixed(2)}
-                minCaption="软"
-                maxCaption="硬"
+                minCaption={msg("软")}
+                maxCaption={msg("硬")}
               />
             </div>
           </div>
@@ -208,3 +212,4 @@ export const AppearanceSettingsBlock: React.FC<AppearanceSettingsBlockProps> = (
     </div>
   </div>
 );
+};

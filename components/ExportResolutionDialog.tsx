@@ -1,3 +1,4 @@
+import { useMessages } from '../utils/i18n';
 import React, { useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { mapChromeSurfaceStyle } from '../utils/map/mapChromeStyle';
@@ -41,6 +42,7 @@ export const ExportResolutionDialog: React.FC<ExportResolutionDialogProps> = ({
   mapUiChromeOpacity = 0.6,
   mapUiChromeBlurPx = 4
 }) => {
+  const msg = useMessages();
   const chromeAppearance = useChromeAppearance();
   const exportChromeStyle = mapChromeSurfaceStyle(
     mapUiChromeOpacity,
@@ -69,17 +71,17 @@ export const ExportResolutionDialog: React.FC<ExportResolutionDialogProps> = ({
   }> =
     view === 'map'
       ? [
-          { id: 'includeBackground', label: '底图背景' },
-          { id: 'includeBorder', label: '边界' },
-          { id: 'includePins', label: '标记' }
+          { id: 'includeBackground', label: msg("底图背景") },
+          { id: 'includeBorder', label: msg("边界") },
+          { id: 'includePins', label: msg("标记") }
         ]
       : view === 'board'
         ? [
-            { id: 'includeBackground', label: '画布背景' },
+            { id: 'includeBackground', label: msg("画布背景") },
             { id: 'includeBorder', label: 'Frame' },
-            { id: 'includePins', label: '便签' }
+            { id: 'includePins', label: msg("便签") }
           ]
-        : [{ id: 'includeBackground', label: '画布背景' }];
+        : [{ id: 'includeBackground', label: msg("画布背景") }];
   const selectedOptionsCount = optionDefinitions.filter(({ id }) => exportOptions[id]).length;
   const allOptionsSelected = selectedOptionsCount === optionDefinitions.length;
   const hasRenderableContent =
@@ -106,21 +108,21 @@ export const ExportResolutionDialog: React.FC<ExportResolutionDialogProps> = ({
     <ChromeWindow
       open={isOpen}
       onClose={onClose}
-      backdropLabel="关闭导出当前视图"
+      backdropLabel={msg("关闭导出当前视图")}
       placement="center"
       compactBehavior="fullscreen"
       presenceKind="dialog"
       role="dialog"
       aria-modal="true"
-      aria-label="导出当前视图"
+      aria-label={msg("导出当前视图")}
       className="w-[min(20rem,calc(100vw-2rem))] max-w-[320px] p-0"
       style={exportChromeStyle}
     >
-      <ChromeWindowHeader title="导出快照" onClose={onClose} />
+      <ChromeWindowHeader title={msg("导出快照")} onClose={onClose} />
       <div className="px-3 pb-3 pt-2">
         <div className="mb-4 space-y-3">
           <div className="flex items-center gap-2">
-            <span className="shrink-0 text-xs font-medium text-gray-600">导出选项</span>
+            <span className="shrink-0 text-xs font-medium text-gray-600">{msg("导出选项")}</span>
             <div className="relative min-w-0 flex-1">
               <button
                 type="button"
@@ -158,9 +160,9 @@ export const ExportResolutionDialog: React.FC<ExportResolutionDialogProps> = ({
             </div>
           </div>
 
-          <div className="settings-detail-heading">细节设置</div>
+          <div className="settings-detail-heading">{msg("细节设置")}</div>
           <SettingsCompactSlider
-            label="分辨率倍数"
+            label={msg("分辨率倍数")}
             value={selectedRatio}
             min={1}
             max={4}
@@ -173,7 +175,7 @@ export const ExportResolutionDialog: React.FC<ExportResolutionDialogProps> = ({
 
           <div className="chrome-inset rounded-lg px-2.5 py-2">
             <div className="mb-1 flex items-center justify-between">
-              <span className="text-xs font-medium text-gray-600">预计尺寸</span>
+              <span className="text-xs font-medium text-gray-600">{msg("预计尺寸")}</span>
               <span className="rounded-md bg-white/70 px-1.5 py-0.5 font-mono text-[10px] text-gray-500">
                 {!exportOptions.includeBackground ? 'PNG' : 'JPG'}
               </span>
@@ -195,7 +197,7 @@ export const ExportResolutionDialog: React.FC<ExportResolutionDialogProps> = ({
               }}
               className="chrome-field flex-1 rounded-lg px-3 py-2 text-xs font-medium text-gray-700 transition-colors"
             >
-              导出 HTML
+              {msg("导出 HTML")}
             </button>
           ) : null}
           <button
@@ -208,7 +210,7 @@ export const ExportResolutionDialog: React.FC<ExportResolutionDialogProps> = ({
             className="flex-1 rounded-lg px-3 py-2 text-xs font-medium text-theme-chrome-fg transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             style={{ backgroundColor: themeColor }}
           >
-            开始导出
+            {msg("开始导出")}
           </button>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React, { useRef, useState } from 'react';
 import { Download, X } from 'lucide-react';
 import type { NoteMediaItem } from '../../types';
@@ -35,6 +36,7 @@ export const MediaSection: React.FC<MediaSectionProps> = ({
   moreActionsSlot,
   mediaLoading = false
 }) => {
+  const msg = useMessages();
   const dismiss = onDismissOverlays ?? (() => {});
   const hasMedia = mediaItems.length > 0;
   const canReorder = mediaItems.length > 1;
@@ -138,13 +140,13 @@ export const MediaSection: React.FC<MediaSectionProps> = ({
       className={`relative flex shrink-0 flex-col ${
         standalone ? '' : 'before:absolute before:top-0 before:left-3 before:right-3 before:border-t before:border-gray-400/50'
       }`}
-      aria-label="媒体"
+      aria-label={msg("媒体")}
     >
       <div
         data-workspace-link-anchor="editor-media-title"
         className="px-4 pt-2 pb-0 flex items-center justify-between gap-2"
       >
-        <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wide">媒体</span>
+        <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wide">{msg("媒体")}</span>
         {moreActionsSlot}
       </div>
       {hasMedia ? (
@@ -177,10 +179,10 @@ export const MediaSection: React.FC<MediaSectionProps> = ({
                 onClick={() => openPreview(index, src)}
               >
                 {showImg ? (
-                  <img src={src} alt="媒体" draggable={false} referrerPolicy="no-referrer" className={THUMB_IMG} />
+                  <img src={src} alt={msg("媒体")} draggable={false} referrerPolicy="no-referrer" className={THUMB_IMG} />
                 ) : (
                   <div className="text-[10px] text-gray-400 pointer-events-none">
-                    {mediaLoading ? '加载中' : '无法显示'}
+                    {mediaLoading ? msg("加载中") : msg("无法显示")}
                   </div>
                 )}
                 {item.source?.kind === 'remote' ? (
@@ -193,8 +195,8 @@ export const MediaSection: React.FC<MediaSectionProps> = ({
                     }}
                     onPointerDown={(e) => e.stopPropagation()}
                     className="absolute bottom-0.5 left-0.5 z-10 rounded-full border-0 bg-white/90 p-1 text-gray-600 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 cursor-pointer"
-                    title="保存本地副本"
-                    aria-label="保存本地副本"
+                    title={msg("保存本地副本")}
+                    aria-label={msg("保存本地副本")}
                   >
                     <Download size={12} />
                   </button>
@@ -208,7 +210,7 @@ export const MediaSection: React.FC<MediaSectionProps> = ({
                   }}
                   onPointerDown={(e) => e.stopPropagation()}
                   className="absolute top-0.5 right-0.5 z-10 bg-red-500 text-white p-1 rounded-full opacity-0 group-hover:opacity-100 transition-opacity border-0 cursor-pointer"
-                  title="移除"
+                  title={msg("移除")}
                 >
                   <X size={12} />
                 </button>
@@ -217,7 +219,7 @@ export const MediaSection: React.FC<MediaSectionProps> = ({
           })}
         </div>
       ) : (
-        <div className="px-4 pb-3 pt-1 text-[11px] text-gray-300">暂无附件</div>
+        <div className="px-4 pb-3 pt-1 text-[11px] text-gray-300">{msg("暂无附件")}</div>
       )}
     </section>
   );

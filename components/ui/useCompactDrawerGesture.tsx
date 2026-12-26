@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '../../utils/preferences/motion';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 
 const COMPLETE_PROGRESS = 0.42;
@@ -63,7 +64,7 @@ export function useCompactDrawerGesture<T extends HTMLElement>(
     expandTimerRef.current = window.setTimeout(() => {
       expandTimerRef.current = null;
       onExpand();
-    }, 180);
+    }, prefersReducedMotion() ? 0 : 180);
   }, [onExpand, resetDrag]);
 
   const queueSettle = useCallback((target: 'collapsed' | 'dismiss' | 'restore') => {
@@ -72,6 +73,12 @@ export function useCompactDrawerGesture<T extends HTMLElement>(
     setSettlingOffset(releaseOffset);
     if (settleFrameRef.current != null) window.cancelAnimationFrame(settleFrameRef.current);
     if (settleTargetFrameRef.current != null) window.cancelAnimationFrame(settleTargetFrameRef.current);
+    if (prefersReducedMotion()) {
+      setSettlingOffset(null);
+      if (target === 'collapsed') setExpanded(false);
+      if (target === 'dismiss') onDismiss?.();
+      return;
+    }
     // 先让「transition: none」的跟手态卸下并绘制一帧，再改变目标几何。
     settleFrameRef.current = window.requestAnimationFrame(() => {
       settleTargetFrameRef.current = window.requestAnimationFrame(() => {
@@ -89,7 +96,7 @@ export function useCompactDrawerGesture<T extends HTMLElement>(
           dismissTimerRef.current = window.setTimeout(() => {
             dismissTimerRef.current = null;
             onDismiss();
-          }, 180);
+          }, prefersReducedMotion() ? 0 : 180);
         }
       });
     });

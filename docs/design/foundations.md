@@ -1,6 +1,6 @@
 # Mapp 基础样式
 
-2026-12-25 核对。以下值来自组件默认类和样式函数。实际显示还受调用方覆盖、断点和用户设置影响。组件选择见[组件规范](components.md)。
+2026-12-26 核对。以下值来自组件默认类和样式函数。实际显示还受调用方覆盖、断点和用户设置影响。组件选择见[组件规范](components.md)。
 
 ## 主题与玻璃表面
 
@@ -33,3 +33,15 @@
 ## Mapping 点位描边
 
 普通水滴点位采用 3px 主题色描边，媒体点位采用 4px 主题色描边。两种宽度由 [createMapNoteIcon.ts](../../utils/map/createMapNoteIcon.ts) 中的 MAP_PIN_BORDER_PX 统一管理。普通媒体描边计入外框尺寸。套索和抠图沿透明轮廓向外描边，四向偏移共用媒体描边宽度。
+
+## 界面语言、动效与可访问性
+
+- 在[常规设置](preferences-and-links.md)中读取用户选择。根节点 lang 与 data-motion 覆盖工作区和挂在 body 上的浮层。中英文切换时，图标的可访问名称、帮助文本与可见标签一起切换。长文案优先换行，保留图标和关闭操作的点击面积。
+- 互斥选择沿用 ChromeSegmentedControl 的 radiogroup 语义，明确组名。图标选项给出 title 或 ariaLabel。焦点和选中态要在任何动画设置下可见。
+- 减少动画时，CSS 过渡即时完成。依赖 animationend 的关键帧保留 1ms 单次执行，Leaflet 的缩放提交也保留必要的结束事件。JavaScript 控制的转场、飞行、自动平移和等待时长都要使用相同偏好。进度、成功、失败和选中状态要能静态辨认。
+
+## 设置面板布局
+
+- 分组标题使用 settings-detail-heading，组内控件间距使用 gap-3。界面语言和动画效果用分段控件，显隐用 SettingsToggleSwitch，数值用 SettingsCompactSlider。滑块标注实际控制的量，玻璃面板用不透明度，数值越大越实。
+- 设置控件共用 `.chrome-well` 内凹槽。标准高度窄屏 36px、640px 起 40px，内缩 3px。紧凑槽高 28px，内缩 2px。输入框和下拉框使用 10px 圆角矩形。页签槽和滑块槽使用 `.chrome-well--pill`，槽和凸起块均为胶囊形，明暗模式的凸起块均使用 20% 不透明度的白色。
+- 标题栏置于滚动区之上，内容区使用 min-h-0、overflow-y-auto 和 isolate，底部操作保持可见。窄屏验证滚到末尾仍能关闭窗口。常规设置打开子页后保留窗口尺寸约束，关闭主题色选择时保留父窗口。

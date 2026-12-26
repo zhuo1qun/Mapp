@@ -31,28 +31,23 @@ export function ChromeSegmentedControl<T extends string>({
 }: ChromeSegmentedControlProps<T>) {
   const n = Math.max(1, options.length);
   const index = Math.max(0, options.findIndex((o) => o.id === value));
-  const padPx = size === 'sm' ? 2 : 4;
   const compact = size === 'sm';
 
   return (
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className={`chrome-inset relative flex overflow-hidden ${
-        compact ? 'rounded-full p-0.5' : 'rounded-xl p-1'
+      className={`chrome-well chrome-well--pill relative p-[var(--well-pad)] flex overflow-hidden ${
+        compact ? 'chrome-well--compact' : ''
       } ${className}`.trim()}
     >
-      <div
-        aria-hidden
-        className={`chrome-raised pointer-events-none absolute transition-all duration-200 ${
-          compact ? 'inset-y-0.5 rounded-full' : 'inset-y-1 rounded-lg'
-        }`}
-        style={{
-          width: `calc((100% - ${padPx * 2}px) / ${n})`,
-          left: `calc(${padPx}px + ${index} * (100% - ${padPx * 2}px) / ${n})`
-        }}
-      />
-      {options.map((opt) => {
+      <div aria-hidden className="chrome-well-rail">
+        <div
+          className="chrome-raised transition-transform duration-200"
+          style={{ width: `${100 / n}%`, transform: `translateX(${index * 100}%)` }}
+        />
+      </div>
+      {options.map((opt, i) => {
         const active = opt.id === value;
         return (
           <button
@@ -60,11 +55,27 @@ export function ChromeSegmentedControl<T extends string>({
             type="button"
             role="radio"
             aria-checked={active}
+            tabIndex={index === i ? 0 : -1}
+            onKeyDown={(event) => {
+              if (event.altKey || event.ctrlKey || event.metaKey) return;
+              let next: number;
+              switch (event.key) {
+                case 'ArrowLeft': case 'ArrowUp': next = (i + n - 1) % n; break;
+                case 'ArrowRight': case 'ArrowDown': next = (i + 1) % n; break;
+                case 'Home': next = 0; break;
+                case 'End': next = n - 1; break;
+                default: return;
+              }
+              event.preventDefault();
+              event.stopPropagation();
+              event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('button[role="radio"]')[next]?.focus();
+              if (next !== index) onChange(options[next].id);
+            }}
             title={opt.title}
             aria-label={opt.ariaLabel ?? opt.title}
             onClick={() => onChange(opt.id)}
             className={`relative z-10 flex min-w-0 flex-1 items-center justify-center border-0 bg-transparent font-bold transition-colors ${
-              compact ? 'min-w-[2.25rem] px-2 py-0.5 text-[10px] tracking-wide' : 'px-2 py-1.5 text-xs'
+              compact ? 'min-w-[2.25rem] px-2 py-0.5 text-[10px] tracking-wide' : 'px-2 text-xs'
             } ${active ? 'text-gray-800' : 'text-gray-500 hover:text-gray-700'}`}
           >
             {opt.label}

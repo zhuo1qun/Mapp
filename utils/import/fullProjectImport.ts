@@ -50,6 +50,7 @@ export function createImportedProjectShell(
     createdAt: now(),
     notes: importedProject.notes || [],
     frames: importedProject.frames || [],
+    ...(importedProject.mapStyleId ? { mapStyleId: importedProject.mapStyleId } : {}),
     themeColor: importedProject.themeColor,
     backgroundOpacity: importedProject.backgroundOpacity
   };

@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '../../../utils/preferences/motion';
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Marker, useMap } from 'react-leaflet';
 import L from 'leaflet';
@@ -171,7 +172,7 @@ export const NoteMarker = React.memo<NoteMarkerProps>(function NoteMarker({
   useEffect(() => {
     const element = markerRef.current?.getElement();
     if (!element || (!clusterFadeIn && !clusterFadeOut && !clusterPulse && !clusterMotion)) return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if (prefersReducedMotion()) return;
 
     const animations: Animation[] = [];
     if (clusterFadeIn || clusterFadeOut) {

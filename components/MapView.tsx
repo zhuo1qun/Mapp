@@ -1,3 +1,5 @@
+import { useI18n } from '../utils/i18n';
+import { mapMotionOptions } from '../utils/map/mapMotion';
 import { usePointClipboard } from './hooks/usePointClipboard';
 import { CopySelection } from './note-editor/PointShare';
 import { desktopMarkdown } from '../utils/map/desktopMarkdown';
@@ -215,6 +217,7 @@ export const MapView: React.FC<MapViewProps> = ({
   directMapPlacement = false,
   allowPhotoImport = true
 }) => {
+  const { msg, t } = useI18n();
   // 触摸设备在拖动时只在停下后补瓦片，避免请求队列反过来拖慢手势；
   // 鼠标设备则沿用 Leaflet 的实时补图路径，横向平移不会等到松手才开始加载。
   const [isTouchFirstInput] = useState(
@@ -248,8 +251,8 @@ export const MapView: React.FC<MapViewProps> = ({
   const mapChromeHoverBg = mapChromeControlHoverBackground(mapUiChromeOpacity, mapChromeTone);
   const compactViewport = useCompactViewport();
   const {
-    showTextLabels, setShowTextLabels, showMapMedia, setShowMapMedia, showMapScale, setShowMapScale,
-    pinSize, setPinSize, imageSize, setImageSize, labelSize, setLabelSize, clusterThreshold, setClusterThreshold
+    showTextLabels, setShowTextLabels, showMapMedia, showMapScale,
+    pinSize, imageSize, labelSize, clusterThreshold
   } = useMapDisplayControls();
   const selection = useMapNoteSelection(notes, isUIVisible, showTextLabels);
   const {
@@ -321,7 +324,7 @@ export const MapView: React.FC<MapViewProps> = ({
     if (!isUIVisible) onWorkspaceEditModeChange(false);
   }, [isUIVisible, onWorkspaceEditModeChange]);
 
-  useMapLabelShortcut(isEditorOpen, setShowTextLabels);
+  useMapLabelShortcut(isEditorOpen || !isUIVisible || isWorkspaceSidebarOpen, setShowTextLabels);
 
   const [photoImportNotice, setPhotoImportNotice] = useState<string | null>(null);
   const photoImportNoticeTimerRef = useRef<number | null>(null);
@@ -387,15 +390,15 @@ export const MapView: React.FC<MapViewProps> = ({
         const positionedCount = newNotes.length - unplacedCount;
         const importNotice =
           newNotes.length === 0
-            ? '已有重复图片，未重复导入。'
+            ? t('已有重复图片，未重复导入。', 'Skipped duplicate images.')
             : unplacedCount === newNotes.length
-              ? `已放入待定位箱 ${unplacedCount} 项，可在地图编辑模式中定位。`
+              ? t(`已放入待定位箱 ${unplacedCount} 项，可在地图编辑模式中定位。`, `Added ${unplacedCount} to the inbox. Place them in map edit mode.`)
               : unplacedCount > 0
-                ? `已创建 ${positionedCount} 个照片点位；${unplacedCount} 项已放入待定位箱。`
-                : `已创建 ${newNotes.length} 个照片点位，可点击地图上的点位补充文字。`;
+                ? t(`已创建 ${positionedCount} 个照片点位，${unplacedCount} 项已放入待定位箱。`, `Photo points: ${positionedCount}. In the inbox: ${unplacedCount}.`)
+                : t(`已创建 ${newNotes.length} 个照片点位，可点击地图上的点位补充文字。`, `Created ${newNotes.length} photo points. Select a pin to add text.`);
         setPhotoImportNotice(
           duplicateCount > 0 && newNotes.length > 0
-            ? `${importNotice} 另有 ${duplicateCount} 项已有重复图片。`
+            ? importNotice + t(` 另有 ${duplicateCount} 项已有重复图片。`, ` Skipped ${duplicateCount} duplicates.`)
             : importNotice
         );
         photoImportNoticeTimerRef.current = window.setTimeout(() => {
@@ -413,11 +416,11 @@ export const MapView: React.FC<MapViewProps> = ({
     }
   }, []);
 
-  const pasteCode = usePointClipboard(project, onUpdateProject, isEditorOpen, selectedNoteIds, added => {
+  const pasteCode = usePointClipboard(project, onUpdateProject, isEditorOpen, selectedNoteIds, { after: added => {
     const points = added.filter(n => n.coords.lat || n.coords.lng).map(n => [n.coords.lat, n.coords.lng] as [number, number]);
-    if (points.length) mapInstanceRef.current?.fitBounds(points, { maxZoom: 16, padding: [48, 48] });
-    else alert('已添加至项目，可在待定位箱或表格中查看。');
-  });
+    if (points.length) mapInstanceRef.current?.fitBounds(points, { maxZoom: 16, padding: [48, 48], ...mapMotionOptions() });
+    else alert(msg("已添加至项目，可在待定位箱或表格中查看。"));
+  }});
   const { handleDataImport } = useDataImport({ project, onUpdateProject });
   const { handleCsvImport } = useCsvImport({ project, onUpdateProject });
   const { isDragging, dismissDrag, rootProps } = useFileDrop({
@@ -634,7 +637,7 @@ export const MapView: React.FC<MapViewProps> = ({
       } as Note;
       if (!canModifyNote(fullNote)) {
         denyEdit(fullNote);
-        throw new Error('没有修改这条便签的权限');
+        throw new Error(msg('没有修改这条便签的权限'));
       }
       await onUpdateNote(fullNote);
       acceptSavedNote(fullNote, false);
@@ -796,7 +799,7 @@ export const MapView: React.FC<MapViewProps> = ({
       downloadTextFile(`${safe}-map-tab-demo.html`, html, 'text/html;charset=utf-8');
     } catch (e) {
       console.error(e);
-      window.alert('导出失败，请稍后再试');
+      window.alert(msg('导出失败，请稍后再试'));
     }
   }, [
     mapInstance,
@@ -808,7 +811,8 @@ export const MapView: React.FC<MapViewProps> = ({
     labelSize,
     clusterThreshold,
     showTextLabels,
-    borderGeoJSON
+    borderGeoJSON,
+    msg
   ]);
 
   return (
@@ -835,15 +839,15 @@ export const MapView: React.FC<MapViewProps> = ({
           for (const file of files) {
             const note = desktopMarkdown(await file.text(), file.name, position);
             await onAddNote(note);
-            leaflet.panTo(note.coords);
+            leaflet.panTo(note.coords, mapMotionOptions());
           }
-        } catch (error) { console.error(error); window.alert('Markdown 便签导入失败，请检查项目是否可写'); }
+        } catch (error) { console.error(error); window.alert(msg('Markdown 便签导入失败，请检查项目是否可写')); }
       }}
       onDragEnd={rootProps.onDragEnd}
     >
       {isUIVisible && !isEditorOpen && selectedNoteIds.size > 1 && (
         <div className="absolute left-1/2 top-16 z-[1100] flex -translate-x-1/2 items-center gap-2 rounded-full bg-white px-3 py-1 text-sm text-gray-700 shadow-lg">
-          已选 {selectedNoteIds.size} 个点位
+          {msg("已选")} {selectedNoteIds.size} {msg("个点位")}
           <CopySelection className="rounded-full p-2 hover:bg-black/5" notes={notes.filter(n => selectedNoteIds.has(n.id))} />
         </div>
       )}
@@ -1257,11 +1261,11 @@ export const MapView: React.FC<MapViewProps> = ({
                     return {
                       align: 'start' as const,
                       surface: 'window' as const,
-                      backdropLabel: '关闭设置',
+                      backdropLabel: msg("关闭设置"),
                       className: CHROME_TOOLBAR_WINDOW_CLASS,
                       style: menuStyle,
                       role: 'dialog',
-                      'aria-label': '设置',
+                      'aria-label': msg("地图设置"),
                       children: (
                         <SettingsPanel
                           shell={false}
@@ -1283,20 +1287,6 @@ export const MapView: React.FC<MapViewProps> = ({
                           onMapUiChromeBlurPxChange={onMapUiChromeBlurPxChange ?? (() => {})}
                           currentMapStyle={mapStyleId || 'carto-light-nolabels'}
                           onMapStyleChange={handleMapStyleChange}
-                          pinSize={pinSize}
-                          onPinSizeChange={setPinSize}
-                          imageSize={imageSize}
-                          onImageSizeChange={setImageSize}
-                          clusterThreshold={clusterThreshold}
-                          onClusterThresholdChange={setClusterThreshold}
-                          labelSize={labelSize}
-                          onLabelSizeChange={setLabelSize}
-                          showTextLabels={showTextLabels}
-                          onShowTextLabelsChange={setShowTextLabels}
-                          showMapMedia={showMapMedia}
-                          onShowMapMediaChange={setShowMapMedia}
-                          showMapScale={showMapScale}
-                          onShowMapScaleChange={setShowMapScale}
                           onExportHtml={() => void exportStandaloneMapTab()}
                         />
                       )
@@ -1306,11 +1296,11 @@ export const MapView: React.FC<MapViewProps> = ({
                     return {
                       align: 'start' as const,
                       surface: 'window' as const,
-                      backdropLabel: roomPointList?'关闭全部点位':'关闭筛选',
+                      backdropLabel: roomPointList?msg("关闭全部点位"):msg("关闭筛选"),
                       className: CHROME_TOOLBAR_WINDOW_CLASS,
                       style: menuStyle,
                       role: 'dialog',
-                      'aria-label': roomPointList?'全部点位':'筛选',
+                      'aria-label': roomPointList?msg("全部点位"):msg("筛选"),
                       children: roomPointList || onUpdateProject ? (
                         <ProjectNotesLayerPanel pointsOnly={roomPointList} onRoomVisibility={onRoomVisibility}
                           themeColor={themeColor}
@@ -1339,7 +1329,7 @@ export const MapView: React.FC<MapViewProps> = ({
                             mapInstance.flyTo(
                               [note.coords.lat, note.coords.lng],
                               Math.max(mapInstance.getZoom(), 15),
-                              { duration: 0.85 }
+                              mapMotionOptions(0.85)
                             );
                           }}
                         />
@@ -1350,11 +1340,11 @@ export const MapView: React.FC<MapViewProps> = ({
                     return {
                       align: 'end' as const,
                       surface: 'window' as const,
-                      backdropLabel: '关闭检索',
+                      backdropLabel: msg("关闭检索"),
                       className: `${CHROME_TOOLBAR_WINDOW_CLASS} map-keyboard-search overflow-y-auto p-3`,
                       style: menuStyle,
                       role: 'dialog',
-                      'aria-label': '检索',
+                      'aria-label': msg("检索"),
                       children: (
                         <MapSearchPanelBody
                           themeColor={themeColor}
@@ -1368,7 +1358,7 @@ export const MapView: React.FC<MapViewProps> = ({
                   return {
                     align: 'start' as const,
                     surface: 'menu' as const,
-                    backdropLabel: '关闭操作菜单',
+                    backdropLabel: msg("关闭操作菜单"),
                     className: `w-52 ${menuStyle ? '' : 'bg-white'}`,
                     style: menuStyle,
                     children: (
@@ -1402,7 +1392,7 @@ export const MapView: React.FC<MapViewProps> = ({
               className={`animate-bounce whitespace-nowrap rounded-full border border-gray-100/80 px-4 py-2 text-sm shadow-lg map-chrome-content-${mapChromeTone}`}
               style={mapChromeControlSurface}
             >
-              Long press anywhere to pin
+              {msg("长按地图添加点位")}
             </div>
           </div>
         </div>
@@ -1504,7 +1494,7 @@ export const MapView: React.FC<MapViewProps> = ({
         variant={(pendingKeyboardDeleteIds?.length ?? 0) > 1 ? 'notes-batch' : 'note'}
         titleHint={
           pendingKeyboardDeleteIds?.length === 1
-            ? parseNoteContent(notes.find((note) => note.id === pendingKeyboardDeleteIds[0])?.text || '').title || '无标题'
+            ? parseNoteContent(notes.find((note) => note.id === pendingKeyboardDeleteIds[0])?.text || '').title || msg('无标题')
             : undefined
         }
         batchCount={pendingKeyboardDeleteIds?.length}

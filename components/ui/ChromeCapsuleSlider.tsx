@@ -195,8 +195,8 @@ export const ChromeCapsuleSlider: React.FC<ChromeCapsuleSliderProps> = ({
         aria-valuemax={max}
         aria-valuenow={value}
         aria-valuetext={valueText}
-        className={`chrome-capsule-track relative cursor-pointer select-none overflow-hidden rounded-full touch-none outline-none focus-visible:ring-2 focus-visible:ring-gray-400/70 ${
-          compact ? 'h-7' : 'h-9'
+        className={`chrome-well chrome-well--pill chrome-capsule-track relative cursor-pointer select-none overflow-hidden touch-none ${
+          compact ? 'chrome-well--compact' : ''
         } ${stretch ? 'min-w-0 w-full' : ''}`}
         style={stretch ? undefined : { width: `${width}px` }}
         onPointerDown={handlePointerDown}
@@ -206,12 +206,12 @@ export const ChromeCapsuleSlider: React.FC<ChromeCapsuleSliderProps> = ({
         onLostPointerCapture={handlePointerCancel}
         onKeyDown={handleKeyDown}
       >
-        <div
-          className={`chrome-capsule-fill pointer-events-none absolute inset-y-0 left-0 ${
-            isDragging ? '' : 'transition-[width] duration-75'
-          }`}
-          style={{ width: `${percentage}%` }}
-        />
+        <div aria-hidden className="chrome-well-rail">
+          <div
+            className={`chrome-raised chrome-capsule-fill ${isDragging ? '' : 'transition-[width] duration-75'}`}
+            style={{ width: `${percentage}%` }}
+          />
+        </div>
         {label || valueText ? (
           <span
             className={`pointer-events-none absolute inset-0 z-[1] flex items-center font-medium tabular-nums text-gray-700 ${

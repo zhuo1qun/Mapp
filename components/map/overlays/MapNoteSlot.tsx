@@ -1,3 +1,5 @@
+import { useMessages } from '../../../utils/i18n';
+import { mapMotionOptions } from '../../../utils/map/mapMotion';
 import type { CSSProperties, RefObject } from 'react';
 import type { Map as LeafletMap } from 'leaflet';
 import type { Note } from '../../../types';
@@ -72,6 +74,7 @@ export function MapNoteSlot({
   onEditorMediaPreviewConsumed,
   isEditMode
 }: MapNoteSlotProps) {
+  const msg = useMessages();
   return (
     <ChromeNoteSlot
       kind={kind}
@@ -98,12 +101,12 @@ export function MapNoteSlot({
             mapUiChromeOpacity,
             mapUiChromeBlurPx,
             chromeAppearance: appearance
-          });
+          }, msg);
         }
 
         return {
-          backdropLabel: '关闭预览',
-          'aria-label': '便签预览',
+          backdropLabel: msg("关闭预览"),
+          'aria-label': msg("便签预览"),
           className: 'flex min-h-0 flex-col',
           style: compactViewport
             ? {
@@ -137,7 +140,7 @@ export function MapNoteSlot({
                 mapInstance.flyTo(
                   [note.coords.lat, note.coords.lng],
                   NOTE_LOCATION_NAVIGATION_ZOOM,
-                  { duration: 0.9 }
+                  mapMotionOptions(0.9)
                 );
               }}
             />

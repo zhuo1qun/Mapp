@@ -1,5 +1,6 @@
+import { useI18n } from '../../utils/i18n';
 import {isNoteVisibleInUnifiedLayer as included} from '../../utils/layer/unifiedNoteLayer';
-import {copyPoints} from '../note-editor/PointShare';
+import {copyPoints} from '../../utils/clipboard/copyPoints';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -123,6 +124,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
   onUpdateFrame,
   hideStandardToggle = false
 }) => {
+  const { msg, t } = useI18n();
   const chromeAppearance = useChromeAppearance(chromeAppearanceProp);
   const hiddenSet = new Set((merged.hidden ?? []).map((h) => String(h).trim()));
   const keysSet = useMemo(() => new Set((merged.order ?? []).map((k) => String(k).trim())), [merged.order]);
@@ -596,7 +598,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
     setCopied('');
     if(!await copyPoints(visiblePoints))return;
     window.clearTimeout(toastTimer.current);
-    setCopied(visiblePoints.length===1?'点位网址已复制':'已复制 '+visiblePoints.length+' 个点位的代码');
+    setCopied(visiblePoints.length===1?msg('点位网址已复制'):msg('点位代码已复制')+' · '+visiblePoints.length);
     toastTimer.current=window.setTimeout(()=>setCopied(''),2000);
   }
   const visiblePoints=Array.from(new Map(notes.filter(n=>pointsOnly?!n.layerItemHidden:included(n,merged,layerGroupStandard)).map(n=>[n.id,n])).values());
@@ -605,10 +607,10 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
   }
   const pointActions=(
         <footer className="relative shrink-0 px-2 pb-2 pt-1">
-          <div className="mb-2 flex justify-between text-xs text-gray-500"><span>可见 {visiblePoints.length} / {notes.length}</span></div>
+          <div className="mb-2 flex justify-between text-xs text-gray-500"><span>{msg("可见")} {visiblePoints.length} / {notes.length}</span></div>
           <div className="flex gap-2">
-            <button type="button" disabled={!visiblePoints.length} className="chrome-field flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-700 transition-colors flex-1 disabled:opacity-50" onClick={copyVisible}>{visiblePoints.length===1?'复制网址':'复制点位代码'}</button>
-            <button type="button" disabled={!visiblePoints.length} className="chrome-field flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-700 transition-colors flex-1 disabled:opacity-50" onClick={saveVisible}>另存为项目</button>
+            <button type="button" disabled={!visiblePoints.length} className="chrome-field flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-700 transition-colors flex-1 disabled:opacity-50" onClick={copyVisible}>{visiblePoints.length===1?msg("复制网址"):msg("复制点位代码")}</button>
+            <button type="button" disabled={!visiblePoints.length} className="chrome-field flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-700 transition-colors flex-1 disabled:opacity-50" onClick={saveVisible}>{msg("另存为项目")}</button>
           </div>
           {copied&&<div role="status" className="pointer-events-none absolute bottom-full left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-xl bg-zinc-900/90 px-3 py-2 text-xs text-white shadow-lg">{copied}</div>}
         </footer>
@@ -623,19 +625,19 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
     }
     return <div className="room-point-list flex min-h-0 max-h-[70dvh] flex-col py-2">
       <div className="flex shrink-0 items-center justify-between px-3 text-xs font-medium text-gray-500">
-        <h2>全部点位</h2>
-        <button type="button" disabled={!notes.length} className="rounded-lg p-2 hover:bg-gray-500/10" onClick={()=>onRoomVisibility?.(new Set(allVisible?notes.map(n=>n.id):[]))}>{allVisible?'全部隐藏':'全部显示'}</button>
+        <h2>{msg("全部点位")}</h2>
+        <button type="button" disabled={!notes.length} className="rounded-lg p-2 hover:bg-gray-500/10" onClick={()=>onRoomVisibility?.(new Set(allVisible?notes.map(n=>n.id):[]))}>{allVisible?msg("全部隐藏"):msg("全部显示")}</button>
       </div>
       <div className="min-h-0 overflow-y-auto px-2 theme-surface-scrollbar">
-        {!notes.length&&<p className="p-2 text-xs opacity-60">暂无点位</p>}
+        {!notes.length&&<p className="p-2 text-xs opacity-60">{msg("暂无点位")}</p>}
         {notes.slice().reverse().map((note,index)=>{
           const off=hidden.has(note.id);
-          const label=note.text||'未命名点位';
+          const label=note.text||msg('未命名点位');
           return <div key={note.id} className="flex items-center rounded-lg hover:bg-gray-500/10">
             <button type="button" style={{animationDelay:Math.min(index,10)*32+'ms'}} className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-left text-xs" onClick={()=>{if(off)toggle(note.id);onActivateNote?.(note)}}>
               <span>{note.emoji}</span><span className={'truncate text-gray-500'+(off?' opacity-50':'')}>{label}</span>
             </button>
-            <button type="button" aria-label={(off?'显示':'隐藏')+label} className="rounded-lg p-2 text-gray-500 hover:bg-gray-500/10" onClick={()=>toggle(note.id)}>{off?<EyeOff size={16}/>:<Eye size={16}/>}</button>
+            <button type="button" aria-label={(off?msg('显示节点'):msg('隐藏节点'))+' '+label} className="rounded-lg p-2 text-gray-500 hover:bg-gray-500/10" onClick={()=>toggle(note.id)}>{off?<EyeOff size={16}/>:<Eye size={16}/>}</button>
           </div>
         })}
       </div>
@@ -658,25 +660,25 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {!tableMode ? (
           <div className="flex shrink-0 items-center gap-1.5 px-3 pt-2.5">
-            <h2 className="text-xs font-medium text-gray-500">筛选</h2>
-            <PortalTooltip content="按标签、Emoji 或簇分层。标签和 Emoji 可在节点编辑中设置，簇可在画布中编辑。">
+            <h2 className="text-xs font-medium text-gray-500">{msg("筛选")}</h2>
+            <PortalTooltip content={msg("按标签、Emoji 或簇分层。标签和 Emoji 可在节点编辑中设置，簇可在画布中编辑。")}>
               <button
                 type="button"
                 className="inline-flex h-5 w-5 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700"
-                aria-label="筛选说明"
+                aria-label={msg("筛选说明")}
               >
                 <HelpCircle size={14} strokeWidth={2} aria-hidden />
               </button>
             </PortalTooltip>
             <ChromeSegmentedControl
-              aria-label="多分组显隐逻辑"
+              aria-label={msg("多分组显隐逻辑")}
               size="sm"
               className="ml-auto shrink-0"
               value={normalizeTagVisibilityLogic(merged.tagVisibilityLogic)}
               onChange={(logic) => patch((p) => ({ ...p, tagVisibilityLogic: logic }))}
               options={[
-                { id: 'and', label: 'AND', title: '且：任一所属分组隐藏则隐藏对象' },
-                { id: 'or', label: 'OR', title: '或：任一所属分组显示则显示对象' }
+                { id: 'and', label: 'AND', title: msg("且：任一所属分组隐藏则隐藏对象") },
+                { id: 'or', label: 'OR', title: msg("或：任一所属分组显示则显示对象") }
               ]}
             />
           </div>
@@ -685,27 +687,24 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
           <div className="shrink-0">
             <ChromeSegmentedControl
               className="mx-1.5 my-1.5"
-              aria-label="筛选分组方式"
+              aria-label={msg("筛选分组方式")}
               value={layerGroupStandard}
               onChange={onLayerGroupStandardChange}
               options={[
                 {
                   id: 'tag',
                   label: <TagIcon size={18} strokeWidth={2} aria-hidden />,
-                  title: '按标签分组',
-                  ariaLabel: '切换为按标签分组'
+                  title: msg("按标签分组"),
                 },
                 {
                   id: 'emoji',
                   label: <Smile size={18} strokeWidth={2} aria-hidden />,
-                  title: '按 Emoji 分组',
-                  ariaLabel: '切换为按 Emoji 分组'
+                  title: msg("按 Emoji 分组"),
                 },
                 {
                   id: 'frame',
                   label: <FrameIcon size={18} strokeWidth={2} aria-hidden />,
-                  title: '按簇分组',
-                  ariaLabel: '切换为按簇分组'
+                  title: msg("按簇分组"),
                 }
               ]}
             />
@@ -830,10 +829,10 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
                             style={{ backgroundColor: c }}
                             title={
                               onUpdateFrame
-                                ? `点击切换簇颜色：${c}`
-                                : `簇颜色：${c}`
+                                ? `${msg("点击切换簇颜色")} · ${c}`
+                                : `${msg("簇颜色")} · ${c}`
                             }
-                            aria-label={`分组「${groupDisplayLabel(k, layerGroupStandard, framesById)}」颜色`}
+                            aria-label={`${msg("颜色")} · ${groupDisplayLabel(k, layerGroupStandard, framesById, msg)}`}
                           />
                         ))}
                       {(frameColorsByKey.get(k) ?? []).length > 6 ? (
@@ -878,8 +877,8 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
                         className="min-w-0 flex-1 truncate text-sm font-medium text-gray-800 cursor-default"
                         title={
                           layerGroupStandard === 'frame'
-                            ? `${groupDisplayLabel(k, layerGroupStandard, framesById)}（双击重命名）`
-                            : groupDisplayLabel(k, layerGroupStandard, framesById)
+                            ? `${groupDisplayLabel(k, layerGroupStandard, framesById, msg)} · ${msg("双击重命名")}`
+                            : groupDisplayLabel(k, layerGroupStandard, framesById, msg)
                         }
                         onDoubleClick={(e) => {
                           e.stopPropagation();
@@ -891,10 +890,10 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
 
                           cancelRenameRef.current = false;
                           setEditingGroupKey(k);
-                          setEditingGroupDraft(groupDisplayLabel(k, layerGroupStandard, framesById));
+                          setEditingGroupDraft(groupDisplayLabel(k, layerGroupStandard, framesById, msg));
                         }}
                       >
-                        {groupDisplayLabel(k, layerGroupStandard, framesById)}
+                        {groupDisplayLabel(k, layerGroupStandard, framesById, msg)}
                       </span>
                     )}
                     <span className="shrink-0 text-[10px] text-gray-400">{groupNotes.length}</span>
@@ -903,7 +902,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
                         type="button"
                         draggable={false}
                         className="shrink-0 rounded-md p-1.5 text-gray-500 hover:bg-gray-100"
-                        aria-label={visible ? '隐藏分组' : '显示分组'}
+                        aria-label={visible ? msg("隐藏分组") : msg("显示分组")}
                         onClick={() =>
                           patch((p) => {
                             const h = new Set((p.hidden ?? []).map((x) => String(x).trim()));
@@ -1033,13 +1032,13 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
                                               backgroundColor: t.color ?? themeColor,
                                               color: 'white'
                                             }}
-                                            title="点击编辑该便签的这一条标签"
+                                            title={msg("点击编辑该便签的这一条标签")}
                                             onClick={(e) => {
                                               e.stopPropagation();
                                               openTableTagEditPanel(note.id, tagIndex, t, e.currentTarget);
                                             }}
                                           >
-                                            {tagKey || '无标签'}
+                                            {tagKey || msg('无标签')}
                                           </button>
                                         );
                                       })}
@@ -1048,11 +1047,11 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
 
                                   <div className="ml-auto flex shrink-0 items-center gap-2">
                                     {(hasImage || hasSketch || hasEmoji || hasLocation) ? (
-                                      <div className="flex items-center gap-1 text-gray-400" aria-label="便签内容标记">
-                                        {hasImage ? <ImageIcon size={14} strokeWidth={2} aria-label="含图片" /> : null}
-                                        {hasSketch ? <PenTool size={14} strokeWidth={2} aria-label="含涂鸦" /> : null}
-                                        {hasEmoji ? <Smile size={14} strokeWidth={2} aria-label="含 Emoji" /> : null}
-                                        {hasLocation ? <MapPin size={14} strokeWidth={2} aria-label="含地点" /> : null}
+                                      <div className="flex items-center gap-1 text-gray-400" aria-label={msg("便签内容标记")}>
+                                        {hasImage ? <ImageIcon size={14} strokeWidth={2} aria-label={msg("含图片")} /> : null}
+                                        {hasSketch ? <PenTool size={14} strokeWidth={2} aria-label={msg("含涂鸦")} /> : null}
+                                        {hasEmoji ? <Smile size={14} strokeWidth={2} aria-label={msg("含 Emoji")} /> : null}
+                                        {hasLocation ? <MapPin size={14} strokeWidth={2} aria-label={msg("含地点")} /> : null}
                                       </div>
                                     ) : null}
                                   </div>
@@ -1072,7 +1071,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
                                     type="button"
                                     draggable={false}
                                     className="shrink-0 rounded-md p-1 text-gray-500 hover:bg-gray-100"
-                                    aria-label={nVisible ? '隐藏节点' : '显示节点'}
+                                    aria-label={nVisible ? msg("隐藏节点") : msg("显示节点")}
                                     onClick={() =>
                                       onUpdateNote({ ...note, layerItemHidden: !note.layerItemHidden })
                                     }
@@ -1113,7 +1112,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
           themeColor={themeColor}
           panelChromeStyle={panelChromeStyle}
           chromeAppearance={chromeAppearance}
-          title={`批量修改标签「${groupDisplayLabel(tagColorBatchEditor.tagLabelKey, 'tag', framesById)}」颜色`}
+          title={t('批量修改标签颜色', 'Change tag color') + ' · ' + groupDisplayLabel(tagColorBatchEditor.tagLabelKey, 'tag', framesById, msg)}
           label={tagColorBatchEditor.tagLabelKey}
           hideLabelInput
           selectedColor={tagColorBatchEditor.toColor}
@@ -1142,7 +1141,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
           themeColor={themeColor}
           panelChromeStyle={panelChromeStyle}
           chromeAppearance={chromeAppearance}
-          title={`修改簇「${groupDisplayLabel(frameColorEditor.frameId, 'frame', framesById)}」颜色`}
+          title={msg('簇颜色') + ' · ' + groupDisplayLabel(frameColorEditor.frameId, 'frame', framesById, msg)}
           label={frameColorEditor.frameId}
           hideLabelInput
           selectedColor={frameColorEditor.toColor}
@@ -1167,7 +1166,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
           themeColor={themeColor}
           panelChromeStyle={panelChromeStyle}
           chromeAppearance={chromeAppearance}
-          title="编辑便签标签"
+          title={msg("编辑便签标签")}
           label={tableTagEditDraft.draftLabel}
           onLabelChange={(v) =>
             setTableTagEditDraft((prev) => (prev ? { ...prev, draftLabel: v } : prev))

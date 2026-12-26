@@ -1,3 +1,4 @@
+import { useReducedMotion } from '../../utils/preferences/motion';
 import { useEffect } from 'react';
 import { useMap } from 'react-leaflet';
 import '../../utils/map/smoothMapZoom';
@@ -31,6 +32,7 @@ export function MapSmoothZoom({
   centerMode = false
 }: MapSmoothZoomProps) {
   const map = useMap();
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     const useNativeTouchZoom =
@@ -38,14 +40,16 @@ export function MapSmoothZoom({
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(any-pointer: coarse)').matches;
     const pinch = touchSensitivity ?? sensitivity;
+    const panInertia = map.options.inertia;
+    if (reduced) map.options.inertia = false;
     map.options.smoothMapZoom = centerMode ? 'center' : true;
     map.options.smoothWheelZoom = centerMode ? 'center' : true;
     map.options.smoothSensitivity = sensitivity;
     map.options.smoothTrackpadPinchSensitivity = trackpadPinchSensitivity;
     map.options.touchZoomSensitivity = pinch;
     map.options.smoothTouchZoom = !useNativeTouchZoom;
-    map.options.smoothZoomInertia = inertia;
-    map.options.smoothTouchZoomInertia = touchInertia;
+    map.options.smoothZoomInertia = inertia && !reduced;
+    map.options.smoothTouchZoomInertia = touchInertia && !reduced;
     map.options.smoothZoomCenter = centerMode;
     map.options.touchZoom = useNativeTouchZoom;
 
@@ -55,10 +59,11 @@ export function MapSmoothZoom({
     if (useNativeTouchZoom) map.touchZoom?.enable();
 
     return () => {
+      map.options.inertia = panInertia;
       map.smoothMapZoom?.disable();
       map.touchZoom?.disable();
     };
-  }, [map, sensitivity, trackpadPinchSensitivity, touchSensitivity, inertia, touchInertia, centerMode]);
+  }, [map, sensitivity, trackpadPinchSensitivity, touchSensitivity, inertia, touchInertia, centerMode, reduced]);
 
   return null;
 }

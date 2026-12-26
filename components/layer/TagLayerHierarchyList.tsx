@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Eye, EyeOff, GripVertical } from 'lucide-react';
 import type { GraphLayerState, Note } from '../../types';
@@ -52,6 +53,7 @@ export const TagLayerHierarchyList: React.FC<Props> = ({
   onRenameTag,
   showVisibilityControls = true
 }) => {
+  const msg = useMessages();
   const hiddenSet = useMemo(
     () => new Set((merged.hidden ?? []).map((h) => String(h).trim())),
     [merged.hidden]
@@ -170,7 +172,7 @@ export const TagLayerHierarchyList: React.FC<Props> = ({
     return (
       <div className="chrome-content-shift-in space-y-0.5 border-t border-gray-100/90 pb-1 pl-1 pr-1 pt-0.5">
         {panelNotes.length === 0 ? (
-          <div className="px-2 py-1 text-[10px] text-gray-400">无便签</div>
+          <div className="px-2 py-1 text-[10px] text-gray-400">{msg("无便签")}</div>
         ) : (
           panelNotes.map((note) => {
             const nVisible = !note.layerItemHidden;
@@ -195,7 +197,7 @@ export const TagLayerHierarchyList: React.FC<Props> = ({
                   <button
                     type="button"
                     className="shrink-0 rounded-md p-1 text-gray-500 hover:bg-gray-100"
-                    aria-label={nVisible ? '隐藏节点' : '显示节点'}
+                    aria-label={nVisible ? msg("隐藏节点") : msg("显示节点")}
                     onClick={() => onUpdateNote({ ...note, layerItemHidden: !note.layerItemHidden })}
                   >
                     {nVisible ? <Eye size={16} strokeWidth={2} /> : <EyeOff size={16} strokeWidth={2} />}
@@ -367,7 +369,7 @@ export const TagLayerHierarchyList: React.FC<Props> = ({
             <button
               type="button"
               className="shrink-0 rounded-md p-1.5 text-gray-500 hover:bg-gray-100"
-              aria-label={visible ? '隐藏标签' : '显示标签'}
+              aria-label={visible ? msg("隐藏标签") : msg("显示标签")}
               onClick={() => toggleHidden([k])}
             >
               {visible ? <Eye size={16} strokeWidth={2} /> : <EyeOff size={16} strokeWidth={2} />}
@@ -526,7 +528,7 @@ export const TagLayerHierarchyList: React.FC<Props> = ({
                 <button
                   type="button"
                   className="shrink-0 rounded-md p-1.5 text-gray-500 hover:bg-gray-100"
-                  aria-label={allHidden ? '显示该组标签' : '隐藏该组标签'}
+                  aria-label={allHidden ? msg("显示该组标签") : msg("隐藏该组标签")}
                   onClick={() => toggleHidden(tags)}
                 >
                   {allHidden ? <EyeOff size={18} strokeWidth={2} /> : <Eye size={18} strokeWidth={2} />}

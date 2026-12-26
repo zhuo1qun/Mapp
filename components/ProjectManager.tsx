@@ -1,10 +1,12 @@
+import { GeneralSettingsWindow } from './settings/GeneralSettingsWindow';
+import { useI18n } from '../utils/i18n';
+import { useReducedMotion } from '../utils/preferences/motion';
 import {ChromeActionButton} from './ui/ChromeActionButton';
 import {subscribeRooms,readRooms} from '../utils/roomRows';
-import { UpdateSettings } from './AppUpdates';
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Project } from '../types';
-import { Plus, MoreHorizontal, Trash2, Map as MapIcon, Download, LayoutGrid, X, Home, Cloud, Edit2, Check, Upload, Palette, Sparkles, ZoomIn, PackageCheck } from 'lucide-react';
+import { Plus, MoreHorizontal, Trash2, Map as MapIcon, Download, LayoutGrid, X, Home, Cloud, Edit2, Check, Upload, Settings, Sparkles, ZoomIn, PackageCheck } from 'lucide-react';
 import { generateId, formatDate } from '../utils';
 import { estimateProjectStorageUsage, loadProject, saveUserProject, loadAllProjects } from '../utils/persistence/storage';
 import { getLastSyncTime, type SyncStatus } from '../utils/persistence/sync';
@@ -32,8 +34,6 @@ import {
   PROJECT_RETURN_HOME_LIST_MOVE_DURATION_S,
   PROJECT_RETURN_HOME_LIST_MOVE_EASE
 } from '../constants';
-import { ThemeColorPicker } from './ThemeColorPicker';
-import { AppearanceSettingsBlock } from './AppearanceSettingsBlock';
 import {
   MAP_CHROME_SURFACE_BORDER_CLASS,
   mapChromeSurfaceStyle,
@@ -49,7 +49,6 @@ import { ChromeWindow } from './ui/ChromeWindow';
 import { ChromeWindowHeader } from './ui/ChromeWindowHeader';
 import { ChromeDropOverlay } from './ui/ChromeDropOverlay';
 import { ChromeSearchField } from './ui/ChromeSearchField';
-import { ResourcePermissionsPanel } from './ResourcePermissionsPanel';
 import { fetchBuiltinExamplesManifest } from '../utils/builtinExamples/manifest';
 import { parseExportPayload } from '../utils/builtinExamples/projectFromExport';
 import {
@@ -160,8 +159,6 @@ interface ProjectManagerProps {
   onMapUiChromeBlurPxChange?: (blurPx: number) => void;
   uiDarkMode?: boolean;
   onUiDarkModeChange?: (dark: boolean) => void;
-  currentMapStyle?: string;
-  onMapStyleChange?: (styleId: string) => void;
   /** 加载项目：面板顶部分条，避免全屏遮罩 */
   showProjectLoadBar?: boolean;
   projectLoadProgress?: number;
@@ -215,8 +212,6 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
   onMapUiChromeBlurPxChange,
   uiDarkMode = false,
   onUiDarkModeChange,
-  currentMapStyle = 'carto-light-nolabels',
-  onMapStyleChange,
   showProjectLoadBar = false,
   projectLoadProgress = 0,
   transitionListOnly = false,
@@ -230,6 +225,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
   easterEggMouseConstraintStiffness,
   onEasterEggMouseConstraintStiffnessChange
 }) => {
+  const { msg, locale, t } = useI18n();
   const homeHeroMeasureRef = useRef<HTMLDivElement | null>(null);
   const [homeHeroMeasuredMaxH, setHomeHeroMeasuredMaxH] = useState<number>(520);
   const [renderHomeHeroShell, setRenderHomeHeroShell] = useState(false);
@@ -335,10 +331,9 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
   const newProjectFileInputRef = React.useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isCreateFileDragging, setIsCreateFileDragging] = useState(false);
-  const [showThemeColorPicker, setShowThemeColorPicker] = useState(false);
+  const reducedMotion = useReducedMotion();
   const [showHomeSettings, setShowHomeSettings] = useState(false);
   const [showResourcePermissions, setShowResourcePermissions] = useState(false);
-  const [showAppearanceSettingsBlockInSettings, setShowAppearanceSettingsBlockInSettings] = useState(true);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [projectMoreAnchor, setProjectMoreAnchor] = useState<{
     row: DOMRectReadOnly;
@@ -388,7 +383,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
     if (!file || !projectId) return;
     const fullProject = await loadProject(projectId, false);
     if (!fullProject) {
-      alert('无法读取该项目，请重新打开后再试。');
+      alert(msg("无法读取该项目，请重新打开后再试。"));
       pointImportProjectIdRef.current = null;
       return;
     }
@@ -542,7 +537,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
       setPendingBuiltinExampleUpdate(null);
     } catch (error) {
       console.error('Failed to update builtin example:', error);
-      alert('更新示例失败，请检查网络后重试。');
+      alert(msg("更新示例失败，请检查网络后重试。"));
     } finally {
       setIsUpdatingBuiltinExample(false);
     }
@@ -647,36 +642,16 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
       // Load the full project with images
       const fullProject = await loadProject(project.id, true);
       if (!fullProject) {
-        alert('无法加载项目数据');
+        alert(msg("无法加载项目数据"));
         return;
       }
 
-      // Create a copy with new ID and name
-      const duplicatedProject: Project = {
-        id: generateId(),
-        // 由项目状态层统一生成名称，避免此处与持久化层各加一次「(Copy)」。
-        name: project.name,
-        type: 'map',
-        projectKind: 'mapping',
-        createdAt: Date.now(),
-        notes: fullProject.notes.map(note => ({
-          ...note,
-          id: generateId(),
-          createdAt: Date.now() // Ensure new timestamps
-        })),
-        frames: fullProject.frames?.map(frame => ({
-          ...frame,
-          id: generateId()
-        })),
-        themeColor: fullProject.themeColor,
-        backgroundOpacity: fullProject.backgroundOpacity
-      };
-
-      onDuplicateProject(duplicatedProject);
-      alert(`项目「${project.name}」已复制`);
+      // The project state layer owns duplication, including IDs and project settings.
+      await onDuplicateProject(fullProject);
+      alert(t(`项目「${project.name}」已复制`, `Copied “${project.name}”`));
     } catch (error) {
       console.error('Duplicate project failed:', error);
-      alert('复制项目失败，请重试');
+      alert(msg("复制项目失败，请重试"));
     }
   };
 
@@ -790,7 +765,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
           reportImportError(
             formatImportErrorMessage(
               {
-                title: '保存导入项目失败',
+                title: msg("保存导入项目失败"),
                 location: 'IndexedDB / saveProject',
                 detail: error instanceof Error ? error.message : 'Unknown error'
               },
@@ -986,7 +961,8 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
     if (showHomeHeroShell) {
       setRenderHomeHeroShell(true);
       setCollapseHomeHeroShell(false);
-      setHomeHeroShellExpanded(false);
+      // 切换偏好时，已经展开的标题不会再触发动画完成回调。
+      if (reducedMotion || !renderHomeHeroShell) setHomeHeroShellExpanded(true);
       setHomeHeroCollapsedDone(false);
       return;
     }
@@ -994,7 +970,8 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
     setHomeHeroShellExpanded(false);
     if (renderHomeHeroShell) {
       setCollapseHomeHeroShell(true);
-      setHomeHeroCollapsedDone(false);
+      setHomeHeroCollapsedDone(reducedMotion);
+      if (reducedMotion) return;
       const ms = Math.round(PROJECT_OPEN_SLIDE_DURATION_S * 1000);
       const id = window.setTimeout(() => {
         setHomeHeroCollapsedDone(true);
@@ -1002,7 +979,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
       return () => window.clearTimeout(id);
     }
     setHomeHeroCollapsedDone(true);
-  }, [showHomeHeroShell, renderHomeHeroShell]);
+  }, [showHomeHeroShell, renderHomeHeroShell, reducedMotion]);
 
   useLayoutEffect(() => {
     if (!renderHomeHeroShell || collapseHomeHeroShell || !showHomeHeroShell) return;
@@ -1171,8 +1148,8 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                   onClick={() => void requestAppInstall()}
                   className={`${themeChromeInteractiveClass} ${MAP_CHROME_SURFACE_BORDER_CLASS} ui-home-safe-top ui-home-safe-right absolute right-4 z-[2010] flex h-10 w-10 items-center justify-center rounded-xl shadow-lg pointer-events-auto`}
                   style={mapChromeSurface}
-                  title="安装 Mapp"
-                  aria-label="安装 Mapp"
+                  title={msg("安装 Mapp")}
+                  aria-label={msg("安装 Mapp")}
                 >
                   <Download size={22} strokeWidth={2} aria-hidden />
                 </button>
@@ -1190,17 +1167,16 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                   }}
                   type="button"
                   onClick={() => {
-                    setShowAppearanceSettingsBlockInSettings(true);
                     setShowHomeSettings(true);
                   }}
                   className={`${themeChromeInteractiveClass} shared-window-hover-item relative z-[1] flex h-10 w-10 items-center justify-center rounded-xl`}
                   onMouseEnter={() => setHoveredHomeActionId('settings')}
                   onFocus={() => setHoveredHomeActionId('settings')}
                   onBlur={() => setHoveredHomeActionId(null)}
-                  title="设置"
+                  title={msg("常规设置")}
                   aria-expanded={showHomeSettings}
                 >
-                  <Palette size={22} strokeWidth={2} aria-hidden />
+                  <Settings size={22} strokeWidth={2} aria-hidden />
                 </button>
               {onToggleEasterEggMode && !activeProject ? (
                 <button
@@ -1214,7 +1190,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                   onMouseEnter={() => setHoveredHomeActionId('easter-egg')}
                   onFocus={() => setHoveredHomeActionId('easter-egg')}
                   onBlur={() => setHoveredHomeActionId(null)}
-                  title="彩蛋"
+                  title={msg("彩蛋")}
                   aria-pressed={easterEggMode}
                 >
                   <Sparkles size={22} strokeWidth={2} aria-hidden />
@@ -1223,73 +1199,26 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
               </div>
             </>
           ) : null}
-          <ChromeWindow
-            open={showHomeSettings}
-            // 主题色选择器是设置窗口之上的子对话框；父窗口不应抢先处理 Escape。
-            onClose={() => {
-              if (!showThemeColorPicker) setShowHomeSettings(false);
-            }}
-            backdropLabel="关闭设置"
-            placement="center"
-            compactBehavior="none"
-            presenceKind="dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="home-settings-title"
-            className="flex w-[calc(100vw-1.5rem)] max-h-[min(85dvh,85vh)] min-w-0 max-w-md flex-col sm:w-[min(32rem,calc(100vw-2rem))] sm:max-w-lg"
-            style={mapChromeSurface}
-          >
-                    <ChromeWindowHeader
-                      title="设置"
-                      titleId="home-settings-title"
-                      onClose={() => setShowHomeSettings(false)}
-                    />
-                    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pt-2 pb-3 theme-surface-scrollbar">
-                      {showAppearanceSettingsBlockInSettings ? (
-                        <AppearanceSettingsBlock
-                          themeColor={themeColor}
-                          onRequestThemeEdit={() => {
-                            setShowThemeColorPicker(true);
-                          }}
-                          uiDarkMode={uiDarkMode}
-                          onUiDarkModeChange={onUiDarkModeChange ?? (() => {})}
-                          mapUiChromeOpacity={mapUiChromeOpacity}
-                          onMapUiChromeOpacityChange={onMapUiChromeOpacityChange}
-                          mapUiChromeOpacityBottom={mapUiChromeOpacityBottom}
-                          onMapUiChromeOpacityBottomChange={onMapUiChromeOpacityBottomChange}
-                          mapUiChromeBlurPx={mapUiChromeBlurPx}
-                          onMapUiChromeBlurPxChange={onMapUiChromeBlurPxChange}
-                          {...(!isSidebar || expandToHomeLayout
-                            ? {
-                                easterEggGravityY,
-                                onEasterEggGravityYChange,
-                                easterEggMouseConstraintStiffness,
-                                onEasterEggMouseConstraintStiffnessChange
-                              }
-                            : {})}
-                        />
-                      ) : null}
-                      <UpdateSettings />
-                    </div>
-          </ChromeWindow>
-          <ChromeWindow
-            open={showResourcePermissions}
-            onClose={() => setShowResourcePermissions(false)}
-            backdropLabel="关闭资源与权限"
-            placement="center"
-            compactBehavior="none"
-            presenceKind="dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="resource-permissions-title"
-            className="flex w-[calc(100vw-1.5rem)] max-h-[min(85dvh,85vh)] min-w-0 max-w-md flex-col sm:w-[min(32rem,calc(100vw-2rem))] sm:max-w-lg"
-            style={mapChromeSurface}
-          >
-            <ChromeWindowHeader title="资源与权限" titleId="resource-permissions-title" onClose={() => setShowResourcePermissions(false)} />
-            <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pt-2 pb-3 theme-surface-scrollbar">
-              <ResourcePermissionsPanel themeColor={themeColor} />
-            </div>
-          </ChromeWindow>
+          <GeneralSettingsWindow
+            open={showHomeSettings || showResourcePermissions}
+            resourcesOnly={showResourcePermissions}
+            onClose={() => { setShowHomeSettings(false); setShowResourcePermissions(false); }}
+            surface={mapChromeSurface}
+            themeColor={themeColor}
+            onThemeColorChange={onThemeColorChange}
+            uiDarkMode={uiDarkMode}
+            onUiDarkModeChange={onUiDarkModeChange ?? (() => {})}
+            mapUiChromeOpacity={mapUiChromeOpacity}
+            onMapUiChromeOpacityChange={onMapUiChromeOpacityChange}
+            mapUiChromeOpacityBottom={mapUiChromeOpacityBottom}
+            onMapUiChromeOpacityBottomChange={onMapUiChromeOpacityBottomChange}
+            mapUiChromeBlurPx={mapUiChromeBlurPx}
+            onMapUiChromeBlurPxChange={onMapUiChromeBlurPxChange}
+            {...(easterEggMode ? {
+              easterEggGravityY, onEasterEggGravityYChange,
+              easterEggMouseConstraintStiffness, onEasterEggMouseConstraintStiffnessChange
+            } : {})}
+          />
         </>
       )}
 
@@ -1306,6 +1235,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                   if (element) sidebarLeftActionRefs.current.set('home', element);
                   else sidebarLeftActionRefs.current.delete('home');
                 }}
+                aria-label={msg("返回主页")}
                 onClick={() => {
                   if (onBackToHome) onBackToHome();
               }}
@@ -1327,8 +1257,8 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
               onMouseEnter={() => setHoveredSidebarLeftActionId('create')}
               onFocus={() => setHoveredSidebarLeftActionId('create')}
               onBlur={() => setHoveredSidebarLeftActionId(null)}
-              title="新建项目"
-              aria-label="新建项目"
+              title={msg("新建项目")}
+              aria-label={msg("新建项目")}
             >
               <Plus size={24} strokeWidth={2} aria-hidden />
             </button>
@@ -1343,17 +1273,16 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                   }}
                   type="button"
                   onClick={() => {
-                    setShowAppearanceSettingsBlockInSettings(true);
                     setShowHomeSettings(true);
                   }}
                   className={`${themeChromeInteractiveClass} shared-window-hover-item project-sidebar-action relative z-[1] p-2 rounded-xl`}
                   onMouseEnter={() => setHoveredSidebarLeftActionId('settings')}
                   onFocus={() => setHoveredSidebarLeftActionId('settings')}
                   onBlur={() => setHoveredSidebarLeftActionId(null)}
-                  title="设置"
+                  title={msg("常规设置")}
                   aria-expanded={showHomeSettings}
                 >
-                  <Palette size={22} strokeWidth={2} aria-hidden />
+                  <Settings size={22} strokeWidth={2} aria-hidden />
                 </button>
               )}
             <button
@@ -1370,7 +1299,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
               onMouseEnter={() => setHoveredSidebarLeftActionId('resources')}
               onFocus={() => setHoveredSidebarLeftActionId('resources')}
               onBlur={() => setHoveredSidebarLeftActionId(null)}
-              title="资源与权限"
+              title={msg("资源与权限")}
               aria-expanded={showResourcePermissions}
             >
               <PackageCheck size={22} strokeWidth={2} aria-hidden />
@@ -1390,7 +1319,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                 }}
                 className={`${themeChromeInteractiveClass} shared-window-hover-item project-sidebar-action project-sidebar-sync-status relative z-[1] flex items-center justify-center w-10 h-10 rounded-xl cursor-help`}
                 onMouseEnter={() => setHoveredSidebarRightActionId('sync')}
-                title={`Synced: ${new Date(getLastSyncTime()!).toLocaleString('en-US')}`}
+                title={`${msg("上次同步")} · ${new Date(getLastSyncTime()!).toLocaleString(locale)}`}
               >
                 <Cloud size={20} />
               </div>
@@ -1400,6 +1329,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                 if (element) sidebarRightActionRefs.current.set('close', element);
                 else sidebarRightActionRefs.current.delete('close');
               }}
+              aria-label={msg("收起项目列表")}
               data-sidebar-close="" onClick={onCloseSidebar}
               className={`${themeChromeInteractiveClass} shared-window-hover-item project-sidebar-action relative z-[1] w-10 h-10 p-2 rounded-xl flex items-center justify-center`}
               onMouseEnter={() => setHoveredSidebarRightActionId('close')}
@@ -1615,7 +1545,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                 className="relative z-[1] flex w-full items-center gap-3 text-left"
               >
                 <MapIcon size={22} strokeWidth={2} aria-hidden />
-                <span className="project-list-title text-base font-semibold leading-none">进入房间</span>
+                <span className="project-list-title text-base font-semibold leading-none">{msg("进入房间")}</span>
               </button>
             </MotionDiv>
           ) : null}
@@ -1656,7 +1586,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                 className="relative z-[1] flex w-full items-center gap-3 text-left"
               >
                 <Plus size={22} strokeWidth={2} aria-hidden />
-                <span className="project-list-title text-base font-semibold leading-none">新建项目</span>
+                <span className="project-list-title text-base font-semibold leading-none">{msg("新建项目")}</span>
               </button>
             </MotionDiv>
           ) : null}
@@ -1751,15 +1681,15 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                       {room || p.id===plazaId || builtinExampleIds.has(p.id) ? (
                         <span
                           className="project-list-kind-badge shrink-0 rounded-lg border px-2 py-0.5 text-[10px] font-bold"
-                          title={room ? "协作项目" : p.id===plazaId ? "广场" : "示例项目"}
+                          title={room ? msg("协作项目") : p.id===plazaId ? msg("广场") : msg("示例项目")}
                         >
-                          {room ? "协作" : p.id===plazaId ? "广场" : "示例"}
+                          {room ? msg("协作") : p.id===plazaId ? msg("广场") : msg("示例")}
                         </span>
                       ) : null}
                     </div>
                     <div className="project-list-meta mt-1 flex items-center gap-1 text-xs">
                       <MapIcon size={12} />
-                      <span>{room && !p.createdAt ? "协作房间" : formatDate(p.createdAt ?? 0)}</span>
+                      <span>{room && !p.createdAt ? msg("协作房间") : formatDate(p.createdAt ?? 0,locale)}</span>
                       {projectStorageLabels[p.id] ? (
                         <span className="ml-1">· {projectStorageLabels[p.id]}</span>
                       ) : null}
@@ -1771,6 +1701,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
               {!room && <div className="relative z-[1]">
                 <button
                   type="button"
+                  aria-label={msg("更多操作") + " · " + p.name}
                   data-pm-more-btn
                   onClick={(e) => {
                     e.stopPropagation();
@@ -1787,7 +1718,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
           })}
           
           {displayProjects.length === 0 && (homeLikeList || transitionListOnly) && (
-             <div className="text-center py-8 italic opacity-60 text-theme-chrome-fg">No projects yet. Start one!</div>
+             <div className="text-center py-8 italic opacity-60 text-theme-chrome-fg">{msg("暂无项目，先新建一个吧。")}</div>
           )}
         </div>
       </MotionDiv>
@@ -1816,7 +1747,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={projectLoadProgress}
-          aria-label="加载项目进度"
+          aria-label={msg("加载项目进度")}
         >
           <div
             className="absolute inset-0 opacity-25"
@@ -1843,8 +1774,8 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
         themeColor={themeColor}
         chromeOpacity={mapUiChromeOpacity}
         chromeBlurPx={mapUiChromeBlurPx}
-        title="拖入项目 JSON 文件以合并"
-        description="重复数据会自动跳过"
+        title={msg("拖入项目 JSON 文件以合并")}
+        description={msg("重复数据会自动跳过")}
         onDismiss={() => setIsDragging(false)}
       />
       {mainHomeChrome}
@@ -1860,13 +1791,13 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
       <ChromeWindow
         open={isCreating}
         onClose={closeCreateDialog}
-        backdropLabel="关闭新建项目"
+        backdropLabel={msg("关闭新建项目")}
         placement="center"
         compactBehavior="none"
         presenceKind="dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="新建项目"
+        aria-label={msg("新建项目")}
         className="home-create-window flex w-[calc(100vw-1.5rem)] max-h-[min(85dvh,85vh)] min-w-0 max-w-md flex-col sm:w-[min(32rem,calc(100vw-2rem))] sm:max-w-lg"
         style={mapChromeSurface}
         onDragEnter={handleCreateDialogDragEnter}
@@ -1875,13 +1806,13 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
         onDrop={handleCreateDialogDrop}
       >
         <ChromeWindowHeader
-          title="新建项目"
+          title={msg("新建项目")}
           onClose={closeCreateDialog}
         />
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pt-2 pb-3 theme-surface-scrollbar">
+        <div className="relative isolate min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pt-2 pb-3 theme-surface-scrollbar">
           <div className="space-y-3">
             <div className="flex items-center gap-2">
-              <span className="shrink-0 text-xs font-medium text-gray-600">项目名称</span>
+              <span className="shrink-0 text-xs font-medium text-gray-600">{msg("项目名称")}</span>
               <ChromeSearchField
                 ref={newProjectNameInputRef}
                 keyboardAware
@@ -1898,7 +1829,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                     handleCreate();
                   }
                 }}
-                placeholder="输入名称"
+                placeholder={msg("输入名称")}
               />
             </div>
 
@@ -1926,10 +1857,10 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
               style={isCreateFileDragging ? { backgroundColor: themeColor } : undefined}
             >
               <Upload size={14} strokeWidth={2} aria-hidden />
-              上传 JSON
+              {msg("上传 JSON")}
             </button>
             <ChromeActionButton themeColor={themeColor} tone="primary" className="flex-1" onClick={handleCreate}>
-              创建
+              {msg("创建")}
             </ChromeActionButton>
           </div>
         </div>
@@ -1943,10 +1874,10 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
             style={mapChromeSurface}
           >
             <h2 id="update-example-title" className="text-xl font-black text-gray-800 mb-3">
-              更新示例
+              {msg("更新示例")}
             </h2>
             <p className="text-sm leading-relaxed text-gray-600">
-              将把示例「{pendingBuiltinExampleUpdate.name}」替换为最新的「湘江」内容。该示例中的便签、标签和关联修改将被覆盖，且无法撤回。
+              {msg("将把示例「")}{pendingBuiltinExampleUpdate.name}{msg("」替换为最新的「湘江」内容。该示例中的便签、标签和关联修改将被覆盖，且无法撤回。")}
             </p>
             <div className="mt-6 flex justify-end gap-3">
               <button
@@ -1955,7 +1886,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                 onClick={() => setPendingBuiltinExampleUpdate(null)}
                 className="rounded-xl px-4 py-2 font-bold text-gray-500 transition-colors hover:bg-gray-100 disabled:opacity-50"
               >
-                取消
+                {msg("取消")}
               </button>
               <button
                 type="button"
@@ -1964,7 +1895,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                 className="rounded-xl px-4 py-2 font-bold text-theme-chrome-fg shadow-lg transition-opacity hover:opacity-90 disabled:opacity-50"
                 style={{ backgroundColor: themeColor }}
               >
-                {isUpdatingBuiltinExample ? '更新中…' : '更新'}
+                {isUpdatingBuiltinExample ? msg("更新中…") : msg("更新")}
               </button>
             </div>
           </ChromeDialogSurface>
@@ -1980,7 +1911,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
             aria-labelledby="import-error-title"
           >
             <h2 id="import-error-title" className="text-xl font-black text-gray-900 mb-3">
-              导入失败
+              {msg("导入失败")}
             </h2>
             <pre className="text-sm text-gray-700 whitespace-pre-wrap break-words font-sans leading-relaxed bg-red-50/80 border border-red-100 rounded-xl p-4 max-h-[50vh] overflow-auto cursor-text">
               {importErrorMessage}
@@ -1991,21 +1922,10 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
               style={{ backgroundColor: themeColor }}
               onClick={() => setImportErrorMessage(null)}
             >
-              知道了
+              {msg("知道了")}
             </button>
           </ChromeDialogSurface>
         </div>
-      )}
-
-      {/* Theme Color Picker */}
-      {onThemeColorChange && (
-        <ThemeColorPicker
-          isOpen={showThemeColorPicker}
-          onClose={() => setShowThemeColorPicker(false)}
-          currentColor={themeColor}
-          onColorChange={onThemeColorChange}
-          panelChromeStyle={mapChromeSurface}
-        />
       )}
 
       {openMenuId &&

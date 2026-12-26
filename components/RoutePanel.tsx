@@ -1,3 +1,4 @@
+import { useMessages } from '../utils/i18n';
 import React, { useState } from 'react';
 import { Note } from '../types';
 import { X, Route, GripVertical } from 'lucide-react';
@@ -25,6 +26,7 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
   onExitRouteMode,
   dropZoneRef
 }) => {
+  const msg = useMessages();
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
 
   const handleDragStart = (e: React.DragEvent, index: number) => {
@@ -70,7 +72,7 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
         <div className="flex items-center justify-between p-4 border-b border-gray-100">
           <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
             <Route size={20} style={{ color: themeColor }} />
-            路线规划
+            {msg("路线规划")}
           </h3>
           <button
             onClick={onExitRouteMode}
@@ -83,7 +85,7 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
         {/* Travel Mode Selector */}
         <div className="p-4 border-b border-gray-100">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-medium text-gray-700">出行方式:</span>
+            <span className="text-sm font-medium text-gray-700">{msg("出行方式:")}</span>
             <div className="flex rounded-lg border border-gray-200 overflow-hidden">
               <button
                 onClick={() => onTravelModeChange('walking')}
@@ -93,7 +95,7 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
                     : 'bg-white text-gray-700 hover:bg-gray-50'
                 }`}
               >
-                步行
+                {msg("步行")}
               </button>
               <button
                 onClick={() => onTravelModeChange('driving')}
@@ -103,7 +105,7 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
                     : 'bg-white text-gray-700 hover:bg-gray-50'
                 }`}
               >
-                自驾
+                {msg("自驾")}
               </button>
             </div>
           </div>
@@ -112,7 +114,7 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
         {/* Waypoints List */}
         <div className="p-4">
           <div className="text-sm font-medium text-gray-700 mb-3">
-            航点列表 ({waypoints.length})
+            {msg("航点列表 (")}{waypoints.length})
           </div>
 
           {waypoints.length === 0 ? (
@@ -123,7 +125,7 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
               style={{ borderColor: 'var(--theme-color, #3B82F6)' }}
             >
               <div className="text-gray-500 text-sm">
-                长按地图上的点位并拖拽到此处
+                {msg("长按地图上的点位并拖拽到此处")}
               </div>
             </div>
           ) : (
@@ -178,7 +180,7 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
                 console.log('Calculate route for waypoints:', waypoints);
               }}
             >
-              计算路线
+              {msg("计算路线")}
             </button>
           )}
         </div>

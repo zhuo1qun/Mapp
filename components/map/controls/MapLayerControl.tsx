@@ -1,3 +1,4 @@
+import { useMessages } from '../../../utils/i18n';
 import React from 'react';
 import { Edit3, Save } from 'lucide-react';
 import type { Frame } from '../../../types';
@@ -59,6 +60,7 @@ export const MapLayerControl: React.FC<MapLayerControlProps> = ({
   layerGroupStandard = 'tag',
   hostedWindow = false
 }) => {
+  const msg = useMessages();
   const ch = chromeSurfaceStyle;
   const menuCh = menuChromeSurfaceStyle ?? ch;
   const menuTop = useChromeMenuTop(showPanel && !hostedWindow, frameLayerRef, 8);
@@ -83,7 +85,7 @@ export const MapLayerControl: React.FC<MapLayerControlProps> = ({
       pressThemeFlash
       nonChromeIdleHover="imperative-gray100"
       onClick={() => onTogglePanel()}
-      tooltip={roomPointList?'全部点位':'筛选'}
+      tooltip={roomPointList?msg("全部点位"):msg("筛选")}
     >
       <LayerToolbarIcon layerGroupStandard={layerGroupStandard} />
     </ChromeIconButton>
@@ -93,7 +95,7 @@ export const MapLayerControl: React.FC<MapLayerControlProps> = ({
       surface="layer"
       open={showPanel}
       onClose={onClosePanel ?? onTogglePanel}
-      backdropLabel="关闭筛选"
+      backdropLabel={msg("关闭筛选")}
       top={menuTop}
       align={dropdownAlign}
       appearance={menuChromeAppearance}
@@ -121,6 +123,7 @@ export function MapLayerChromeBody({
   onSaveFrameDescription?: () => void;
   menuCh?: React.CSSProperties;
 }) {
+  const msg = useMessages();
   return (
     <>
       {unifiedNotesLayerSlot ? (
@@ -149,7 +152,7 @@ export function MapLayerChromeBody({
               <button
                 onClick={() => setEditingFrameDescription?.(activeFrame.description || '')}
                 className="p-1 hover:bg-gray-200 rounded transition-colors text-gray-500"
-                title="Edit Description"
+                title={msg("编辑描述")}
               >
                 <Edit3 size={12} />
               </button>
@@ -157,7 +160,7 @@ export function MapLayerChromeBody({
               <button
                 onClick={onSaveFrameDescription}
                 className="p-1 hover:bg-green-100 text-green-600 rounded transition-colors"
-                title="Save Description"
+                title={msg("保存描述")}
               >
                 <Save size={12} />
               </button>
@@ -178,7 +181,7 @@ export function MapLayerChromeBody({
             ) : (
               <div className="text-xs text-gray-700 leading-relaxed whitespace-pre-wrap break-words">
                 {activeFrame.description || (
-                  <span className="text-gray-400 italic">No description added yet. Click edit icon.</span>
+                  <span className="text-gray-400 italic">{msg("暂无描述，点击编辑图标添加。")}</span>
                 )}
               </div>
             )}

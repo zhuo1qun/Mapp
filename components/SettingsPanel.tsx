@@ -1,12 +1,11 @@
+import { GeneralSettingsWindow } from './settings/GeneralSettingsWindow';
+import { BoardDisplaySettings } from './settings/BoardDisplaySettings';
+import { MapDisplaySettings } from './settings/MapDisplaySettings';
+import { useMessages } from '../utils/i18n';
 import React, { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { Camera, Check, ChevronDown, Palette } from 'lucide-react';
-import { set } from 'idb-keyval';
+import { Camera, Check, ChevronDown, Settings } from 'lucide-react';
 import { MAP_STYLE_OPTIONS, type MapStyleOption } from '../constants';
-import { ThemeColorPicker } from './ThemeColorPicker';
-import { HelpHint } from './ui/HelpHint';
-import { SettingsCompactSlider } from './ui/SettingsCompactSlider';
-import { SettingsToggleSwitch } from './ui/SettingsToggleSwitch';
 import { chromePanelFieldClass } from './ui/chromePanelField';
 import {
   mapChromeContentStyle,
@@ -21,9 +20,6 @@ import { useCompactViewport } from '../utils/ui/useCompactViewport';
 import { useChromeMenuTop } from '../utils/ui/chromeMenuPosition';
 import { exportWorkspaceSnapshot } from '../utils';
 import { ExportResolutionDialog } from './ExportResolutionDialog';
-import { AppearanceSettingsBlock } from './AppearanceSettingsBlock';
-import { ChromeSegmentedControl } from './ui/ChromeSegmentedControl';
-import type { BoardMediaMode } from '../utils/board/boardMediaPresentation';
 
 /** 由打开设置时所在的视图决定只展示哪一块 */
 export type SettingsContextView = 'map' | 'board' | 'table';
@@ -58,6 +54,7 @@ function MapStylePreviewCard({
   themeColor: string;
   onSelect: () => void;
 }) {
+  const msg = useMessages();
   const [imageFailed, setImageFailed] = useState(false);
   const showImage = Boolean(style.preview) && !imageFailed;
 
@@ -98,12 +95,12 @@ function MapStylePreviewCard({
         ) : null}
       </div>
       <div className="flex min-w-0 items-center justify-between gap-2 px-2.5 py-2">
-        <span className="min-w-0 truncate text-xs font-medium text-gray-800">{style.name}</span>
+        <span className="min-w-0 truncate text-xs font-medium text-gray-800">{msg(style.name)}</span>
         {selected ? (
           <span
             className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-theme-chrome-fg"
             style={{ backgroundColor: themeColor }}
-            aria-label="当前底图"
+            aria-label={msg("当前底图")}
           >
             <Check size={11} strokeWidth={2.75} aria-hidden />
           </span>
@@ -114,8 +111,9 @@ function MapStylePreviewCard({
 }
 
 function MapStylePreviewGrid({ currentMapStyle, themeColor, onSelect }: MapStylePreviewGridProps) {
+  const msg = useMessages();
   return (
-    <div className="grid grid-cols-2 gap-2 p-2" role="listbox" aria-label="选择底图">
+    <div className="grid grid-cols-2 gap-2 p-2" role="listbox" aria-label={msg("选择底图")}>
       {MAP_STYLE_OPTIONS.map((style) => (
         <div key={style.id} className="min-w-0">
           <MapStylePreviewCard
@@ -147,31 +145,8 @@ interface SettingsPanelProps {
   onMapUiChromeOpacityBottomChange: (opacity: number) => void;
   mapUiChromeBlurPx: number;
   onMapUiChromeBlurPxChange: (blurPx: number) => void;
-  currentMapStyle: string;
-  onMapStyleChange: (styleId: string) => void;
-  pinSize?: number;
-  onPinSizeChange?: (size: number) => void;
-  /** Mapping 媒体缩略图点位的独立尺寸。 */
-  imageSize?: number;
-  onImageSizeChange?: (size: number) => void;
-  clusterThreshold?: number;
-  onClusterThresholdChange?: (threshold: number) => void;
-  labelSize?: number;
-  onLabelSizeChange?: (size: number) => void;
-  /** 地图：是否显示便签文字标签 */
-  showTextLabels?: boolean;
-  onShowTextLabelsChange?: (show: boolean) => void;
-  /** 地图：是否显示媒体内容及纯媒体点位 */
-  showMapMedia?: boolean;
-  onShowMapMediaChange?: (show: boolean) => void;
-  /** 地图：是否显示顶部比例尺 */
-  showMapScale?: boolean;
-  onShowMapScaleChange?: (show: boolean) => void;
-  /** Board：是否显示便签媒体背景与纯媒体对象。 */
-  showBoardMedia?: boolean;
-  onShowBoardMediaChange?: (show: boolean) => void;
-  boardMediaMode?: BoardMediaMode;
-  onBoardMediaModeChange?: (mode: BoardMediaMode) => void;
+  currentMapStyle?: string;
+  onMapStyleChange?: (styleId: string) => void;
   /** 快照窗口「导出 HTML」：与 Tab/预览态右上角导出一致 */
   onExportHtml?: () => void;
   /** 为 false 时只渲染内容，由顶栏槽提供 ChromeWindow。 */
@@ -194,33 +169,15 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   onMapUiChromeOpacityBottomChange,
   mapUiChromeBlurPx,
   onMapUiChromeBlurPxChange,
-  currentMapStyle,
+  currentMapStyle = 'carto-light-nolabels',
   onMapStyleChange,
-  pinSize,
-  onPinSizeChange,
-  imageSize,
-  onImageSizeChange,
-  clusterThreshold,
-  onClusterThresholdChange,
-  labelSize,
-  onLabelSizeChange,
-  showTextLabels,
-  onShowTextLabelsChange,
-  showMapMedia,
-  onShowMapMediaChange,
-  showMapScale,
-  onShowMapScaleChange,
-  showBoardMedia,
-  onShowBoardMediaChange,
-  boardMediaMode,
-  onBoardMediaModeChange,
   onExportHtml,
   shell = true,
   chromeAppearance: chromeAppearanceProp
 }) => {
+  const msg = useMessages();
   const panelRef = useRef<HTMLDivElement>(null);
-  const [showThemeColorPicker, setShowThemeColorPicker] = useState(false);
-  const [showAppearanceSettings, setShowAppearanceSettings] = useState(false);
+  const [showGeneralSettings, setShowGeneralSettings] = useState(false);
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [snapshotDimensions, setSnapshotDimensions] = useState({ width: 0, height: 0 });
   const [mapBgMenuOpen, setMapBgMenuOpen] = useState(false);
@@ -240,8 +197,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   useEffect(() => {
     if (!isOpen) {
       setMapBgMenuOpen(false);
-      setShowThemeColorPicker(false);
-      setShowAppearanceSettings(false);
+      setShowGeneralSettings(false);
       setShowExportDialog(false);
     }
   }, [isOpen]);
@@ -307,8 +263,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   if (typeof document === 'undefined') return null;
 
   const handleMapStyleSelect = (styleId: string) => {
-    onMapStyleChange(styleId);
-    set('mapp-map-style', styleId);
+    onMapStyleChange?.(styleId);
     setMapBgMenuOpen(false);
   };
 
@@ -331,15 +286,18 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     setShowExportDialog(true);
   };
 
+  // Table has no view-specific controls, so its gear opens general settings directly.
+  const generalOnly = settingsContextView === 'table';
+  const viewTitle = settingsContextView === 'map' ? msg('地图设置') : msg('画布设置');
   const panelBody = (
     <>
-        <ChromeWindowHeader title="设置" onClose={onClose} />
+        <ChromeWindowHeader title={viewTitle} onClose={onClose} />
 
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pt-2 pb-3 theme-surface-scrollbar">
+        <div className="relative isolate min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pt-2 pb-3 theme-surface-scrollbar">
           {settingsContextView === 'map' ? (
             <div className="flex flex-col gap-3">
               <div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
-                <span className="shrink-0 text-xs font-medium text-gray-600">底图背景</span>
+                <span className="shrink-0 text-xs font-medium text-gray-600">{msg("底图背景")}</span>
                 <button
                   ref={mapBgTriggerRef}
                   type="button"
@@ -348,7 +306,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   onClick={() => setMapBgMenuOpen((o) => !o)}
                   className={`${chromePanelFieldClass} min-w-0 w-full sm:flex-1`}
                 >
-                  <span className="truncate">{currentMapStyleLabel}</span>
+                  <span className="truncate">{msg(currentMapStyleLabel)}</span>
                   <ChevronDown
                     size={16}
                     className={`shrink-0 text-gray-500 transition-transform ${mapBgMenuOpen ? 'rotate-180' : ''}`}
@@ -371,177 +329,39 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   )}
                 </ChromePresence>
               ) : null}
-              {showTextLabels !== undefined && onShowTextLabelsChange ? (
-                <SettingsToggleSwitch
-                  label="显示标签"
-                  checked={showTextLabels}
-                  onChange={onShowTextLabelsChange}
-                  themeColor={themeColor}
-                />
-              ) : null}
-              {showMapMedia !== undefined && onShowMapMediaChange ? (
-                <SettingsToggleSwitch
-                  label="显示媒体"
-                  checked={showMapMedia}
-                  onChange={onShowMapMediaChange}
-                  themeColor={themeColor}
-                />
-              ) : null}
-              {showMapScale !== undefined && onShowMapScaleChange ? (
-                <SettingsToggleSwitch
-                  label="显示比例尺"
-                  checked={showMapScale}
-                  onChange={onShowMapScaleChange}
-                  themeColor={themeColor}
-                />
-              ) : null}
-              {pinSize !== undefined &&
-              onPinSizeChange &&
-              clusterThreshold !== undefined &&
-              onClusterThresholdChange ? (
-                <>
-                  <div className="settings-detail-heading">细节设置</div>
-                  <div className="grid grid-cols-1 gap-3">
-                    <SettingsCompactSlider
-                    label="Pin Size"
-                    hint={
-                      <HelpHint>缩放地图上普通泪滴图钉（文字或 emoji 点位）的显示大小；媒体缩略图请用下方 Image Size 调整。</HelpHint>
-                    }
-                    themeColor={themeColor}
-                    value={pinSize}
-                    min={0.5}
-                    max={2}
-                    step={0.1}
-                    onChange={onPinSizeChange}
-                    formatValue={(v) => `${v.toFixed(1)}x`}
-                    minCaption="0.5x"
-                    maxCaption="2.0x"
-                  />
-                    {showMapMedia !== false && imageSize !== undefined && onImageSizeChange ? (
-                      <SettingsCompactSlider
-                        label="Image Size"
-                        hint={
-                          <HelpHint>单独缩放地图上的媒体缩略图点位；不影响普通图钉、emoji 或文字标签。</HelpHint>
-                        }
-                        themeColor={themeColor}
-                        value={imageSize}
-                        min={0.5}
-                        max={2}
-                        step={0.1}
-                        onChange={(value) => onImageSizeChange(Math.min(2, value))}
-                        formatValue={(v) => `${v.toFixed(1)}x`}
-                        minCaption="0.5x"
-                        maxCaption="2.0x"
-                      />
-                    ) : null}
-                    {labelSize !== undefined && onLabelSizeChange ? (
-                      <SettingsCompactSlider
-                      label="Label Size"
-                      hint={
-                        <HelpHint>缩放地图上便签标题等文字标签的整体字号与占用范围；与图钉大小相互独立。</HelpHint>
-                      }
-                      themeColor={themeColor}
-                      value={labelSize}
-                      min={0.5}
-                      max={2}
-                      step={0.1}
-                      onChange={onLabelSizeChange}
-                      formatValue={(v) => `${v.toFixed(1)}x`}
-                      minCaption="0.5x"
-                      maxCaption="2.0x"
-                    />
-                    ) : null}
-                    <SettingsCompactSlider
-                    label="Cluster Threshold"
-                    hint={
-                      <HelpHint>
-                        两个便签在屏幕上的距离小于该像素阈值时，会合并显示为带数字的聚合标记；数值越大越容易聚成一团。
-                      </HelpHint>
-                    }
-                    themeColor={themeColor}
-                    value={clusterThreshold}
-                    min={1}
-                    max={100}
-                    step={5}
-                    onChange={onClusterThresholdChange}
-                    formatValue={(v) => `${v}px`}
-                    minCaption="1px"
-                    maxCaption="100px"
-                    />
-                  </div>
-                </>
-              ) : (
-                <p className="text-xs leading-relaxed text-gray-500">地图控件参数暂不可用。</p>
-              )}
+              <MapDisplaySettings themeColor={themeColor} />
             </div>
-          ) : null}
-
-          {settingsContextView === 'board' && showBoardMedia !== undefined && onShowBoardMediaChange ? (
-            <div className="flex flex-col gap-2">
-              <SettingsToggleSwitch
-                label="显示媒体"
-                checked={showBoardMedia}
-                onChange={onShowBoardMediaChange}
-                themeColor={themeColor}
-              />
-              {showBoardMedia && boardMediaMode && onBoardMediaModeChange ? (
-                <div className="flex items-center gap-3">
-                  <span className="shrink-0 text-xs font-medium text-gray-500">媒体样式</span>
-                  <ChromeSegmentedControl
-                    value={boardMediaMode}
-                    onChange={onBoardMediaModeChange}
-                    size="sm"
-                    className="min-w-0 flex-1"
-                    aria-label="选择 Board 媒体样式"
-                    options={[
-                      { id: 'background', label: '背景' },
-                      { id: 'sticker', label: '贴纸' }
-                    ]}
-                  />
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          {settingsContextView === 'table' ? (
-            <p className="py-2 text-xs leading-relaxed text-gray-500">表格视图相关样式将放在此处，敬请期待。</p>
-          ) : null}
+          ) : <BoardDisplaySettings themeColor={themeColor} />}
         </div>
 
-        <div
-          className={`grid shrink-0 gap-2 px-3 py-2.5 ${
-            settingsContextView === 'table' ? 'grid-cols-1' : 'grid-cols-2'
-          }`}
-        >
+        <div className="grid grid-cols-2 shrink-0 gap-2 px-3 py-2.5">
           <button
             type="button"
-            onClick={() => setShowAppearanceSettings(true)}
+            onClick={() => setShowGeneralSettings(true)}
             className="chrome-field flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-700 transition-colors"
           >
-            <Palette size={14} strokeWidth={2} aria-hidden />
-            <span className="truncate">主题</span>
+            <Settings size={14} strokeWidth={2} aria-hidden />
+            <span className="truncate">{msg("常规设置")}</span>
           </button>
-          {settingsContextView !== 'table' ? (
             <button
               type="button"
               onClick={openSnapshotExport}
               className="chrome-field flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-700 transition-colors"
             >
               <Camera size={14} strokeWidth={2} aria-hidden />
-              <span className="truncate">导出快照</span>
+              <span className="truncate">{msg("导出快照")}</span>
             </button>
-          ) : null}
         </div>
     </>
   );
 
   return (
     <>
-    {shell ? (
+    {generalOnly ? null : shell ? (
     <ChromeWindow
       open={isOpen}
       onClose={onClose}
-      backdropLabel="关闭设置"
+      backdropLabel={msg("关闭设置")}
       surface="window"
       appearance={settingsAppearance}
       align="start"
@@ -550,7 +370,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       dismissIgnoreRefs={[anchorRef, mapBgMenuRef]}
       data-graph-top-left-panel=""
       role="dialog"
-      aria-label="设置"
+      aria-label={viewTitle}
       className="flex flex-col"
       style={{
         width: panelSize.width,
@@ -564,50 +384,20 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       panelBody
     )}
 
-      <ChromeWindow
-        open={showAppearanceSettings}
-        onClose={() => {
-          if (!showThemeColorPicker) setShowAppearanceSettings(false);
-        }}
-        backdropLabel="关闭主题设置"
-        placement="center"
-        compactBehavior="fullscreen"
-        presenceKind="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="workspace-appearance-settings-title"
-        className="flex w-[calc(100vw-1.5rem)] max-h-[min(85dvh,85vh)] min-w-0 max-w-md flex-col sm:w-[min(32rem,calc(100vw-2rem))] sm:max-w-lg"
-        style={settingsCardChrome}
-      >
-        <ChromeWindowHeader
-          title="主题设置"
-          titleId="workspace-appearance-settings-title"
-          onClose={() => setShowAppearanceSettings(false)}
-        />
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pb-3 pt-2 theme-surface-scrollbar">
-          <AppearanceSettingsBlock
-            themeColor={themeColor}
-            onRequestThemeEdit={() => setShowThemeColorPicker(true)}
-            uiDarkMode={uiDarkMode ?? settingsAppearance === 'dark'}
-            onUiDarkModeChange={onUiDarkModeChange ?? (() => {})}
-            mapUiChromeOpacity={mapUiChromeOpacity}
-            onMapUiChromeOpacityChange={onMapUiChromeOpacityChange}
-            mapUiChromeOpacityBottom={mapUiChromeOpacityBottom}
-            onMapUiChromeOpacityBottomChange={onMapUiChromeOpacityBottomChange}
-            mapUiChromeBlurPx={mapUiChromeBlurPx}
-            onMapUiChromeBlurPxChange={onMapUiChromeBlurPxChange}
-          />
-        </div>
-      </ChromeWindow>
-
-      <ThemeColorPicker
-        isOpen={showThemeColorPicker}
-        onClose={() => setShowThemeColorPicker(false)}
-        currentColor={themeColor}
-        panelChromeStyle={settingsCardChrome}
-        onColorChange={(c) => {
-          onThemeColorChange?.(c);
-        }}
+      <GeneralSettingsWindow
+        open={generalOnly ? isOpen : showGeneralSettings}
+        onClose={generalOnly ? onClose : () => setShowGeneralSettings(false)}
+        surface={settingsCardChrome}
+        themeColor={themeColor}
+        onThemeColorChange={onThemeColorChange}
+        uiDarkMode={uiDarkMode ?? settingsAppearance === 'dark'}
+        onUiDarkModeChange={onUiDarkModeChange ?? (() => {})}
+        mapUiChromeOpacity={mapUiChromeOpacity}
+        onMapUiChromeOpacityChange={onMapUiChromeOpacityChange}
+        mapUiChromeOpacityBottom={mapUiChromeOpacityBottom}
+        onMapUiChromeOpacityBottomChange={onMapUiChromeOpacityBottomChange}
+        mapUiChromeBlurPx={mapUiChromeBlurPx}
+        onMapUiChromeBlurPxChange={onMapUiChromeBlurPxChange}
       />
 
       {settingsContextView !== 'table' ? (

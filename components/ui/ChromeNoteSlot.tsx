@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '../../utils/preferences/motion';
 import React, {
   useEffect,
   useLayoutEffect,
@@ -94,7 +95,7 @@ export function ChromeNoteSlot<K extends string>({
     if (kind == null || sticky == null || spec == null) return;
     const previousKind = previousKindRef.current;
     const previousSpec = previousSpecRef.current;
-    if (previousKind != null && previousKind !== sticky && previousSpec) {
+    if (previousKind != null && previousKind !== sticky && previousSpec && !prefersReducedMotion()) {
       if (switchTimerRef.current != null) window.clearTimeout(switchTimerRef.current);
       setOutgoingChildren(previousSpec.children);
       switchTimerRef.current = window.setTimeout(() => {

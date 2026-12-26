@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React, { CSSProperties, RefObject } from 'react';
 import { Clock } from 'lucide-react';
 import { BoardYearRangeSlider } from '../ui/BoardYearRangeSlider';
@@ -44,6 +45,7 @@ export const BoardBrowseTimeFilterPanel: React.FC<BoardBrowseTimeFilterPanelProp
   onCancel,
   onApply
 }) => {
+  const msg = useMessages();
   const compact = useCompactViewport();
   const visible = open && !isEditMode && selectedCount > 1;
   const position = useFixedAnchorPosition(
@@ -57,7 +59,7 @@ export const BoardBrowseTimeFilterPanel: React.FC<BoardBrowseTimeFilterPanelProp
     <>
       <div className="flex items-center gap-2 px-3 py-2 text-xs font-bold uppercase tracking-wide text-gray-500">
         <Clock size={14} className="shrink-0 text-gray-500" />
-        按起止年筛选
+        {msg("按起止年筛选")}
       </div>
       <div className="mb-1 h-px bg-gray-100" />
       {hasTimedNotesInSelection ? (
@@ -77,7 +79,7 @@ export const BoardBrowseTimeFilterPanel: React.FC<BoardBrowseTimeFilterPanelProp
           </div>
           <div className="flex w-full items-start justify-between gap-3 px-3 pb-1 pt-2">
             <div className="flex min-w-0 flex-col items-start gap-0.5">
-              <span className="text-xs text-gray-500">起年</span>
+              <span className="text-xs text-gray-500">{msg("起年")}</span>
               <ChromeTextField
                 type="number"
                 min={sliderMinBound}
@@ -95,7 +97,7 @@ export const BoardBrowseTimeFilterPanel: React.FC<BoardBrowseTimeFilterPanelProp
               />
             </div>
             <div className="flex min-w-0 flex-col items-end gap-0.5">
-              <span className="text-xs text-gray-500">止年</span>
+              <span className="text-xs text-gray-500">{msg("止年")}</span>
               <ChromeTextField
                 type="number"
                 min={sliderMinBound}
@@ -125,7 +127,7 @@ export const BoardBrowseTimeFilterPanel: React.FC<BoardBrowseTimeFilterPanelProp
           onPointerDown={(ev) => ev.stopPropagation()}
           className="px-2.5 py-1.5 text-sm"
         >
-          取消
+          {msg("取消")}
         </ChromeActionButton>
         <ChromeActionButton
           tone="primary"
@@ -137,7 +139,7 @@ export const BoardBrowseTimeFilterPanel: React.FC<BoardBrowseTimeFilterPanelProp
           onPointerDown={(ev) => ev.stopPropagation()}
           className="px-2.5 py-1.5 text-sm"
         >
-          确定
+          {msg("确定")}
         </ChromeActionButton>
       </div>
     </>
@@ -152,7 +154,7 @@ export const BoardBrowseTimeFilterPanel: React.FC<BoardBrowseTimeFilterPanelProp
       surface="window"
       open={visible}
       onClose={onCancel}
-      backdropLabel="关闭筛选"
+      backdropLabel={msg("关闭筛选")}
       top={position?.top ?? null}
       left={position?.left ?? null}
       className={cardClass}

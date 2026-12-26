@@ -1,3 +1,5 @@
+import { useMessages } from '../../utils/i18n';
+import { mapMotionOptions } from '../../utils/map/mapMotion';
 import React, { useEffect, useRef, useState } from 'react';
 import { useMap } from 'react-leaflet';
 import { Note } from '../../types';
@@ -75,6 +77,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
   compactUnplacedTrayOpen = false,
   hideCompactCreate = false
 }) => {
+  const msg = useMessages();
   const neutralStyle = chromeSurfaceStyle;
   const neutralHover = chromeHoverBackground;
   const controlsRef = useRef<HTMLDivElement>(null);
@@ -163,7 +166,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
           onOpenSettings();
         }}
         onPointerMove={(e) => e.stopPropagation()}
-        tooltip="设置"
+        tooltip={msg("设置")}
       >
         <Settings size={18} className="sm:w-5 sm:h-5" />
       </ChromeIconButton>
@@ -178,7 +181,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
           active={showCreateMenu}
           onClick={onToggleCreateMenu}
           onPointerMove={(e) => e.stopPropagation()}
-          tooltip="新建节点"
+          tooltip={msg("新建节点")}
         >
           {isCreatingAtLocation ? (
             <Loader2 size={18} className="sm:w-5 sm:h-5 animate-spin" />
@@ -201,7 +204,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
           active={showCreateMenu}
           onClick={onToggleCreateMenu}
           onPointerMove={(e) => e.stopPropagation()}
-          tooltip="新建节点"
+          tooltip={msg("新建节点")}
           aria-expanded={showCreateMenu}
           aria-controls="map-create-radial-menu"
         >
@@ -236,8 +239,8 @@ export const MapControls: React.FC<MapControlsProps> = ({
                 onCreateAtCurrentLocation();
                 onCloseMenus();
               }}
-              title="在当前位置添加"
-              aria-label="在当前位置添加"
+              title={msg("在当前位置添加")}
+              aria-label={msg("在当前位置添加")}
             >
               {isCreatingAtLocation ? <Loader2 size={18} className="animate-spin" /> : <MapPin size={18} />}
             </ChromeIconButton>
@@ -262,8 +265,8 @@ export const MapControls: React.FC<MapControlsProps> = ({
                 onCreateFromClipboard();
                 onCloseMenus();
               }}
-              title="从剪贴板添加"
-              aria-label="从剪贴板添加"
+              title={msg("从剪贴板添加")}
+              aria-label={msg("从剪贴板添加")}
             >
               <ClipboardPaste size={18} />
             </ChromeIconButton>
@@ -288,8 +291,8 @@ export const MapControls: React.FC<MapControlsProps> = ({
                 onCloseMenus();
                 onImportFromPhotos();
               }}
-              title="从相册导入"
-              aria-label="从相册导入"
+              title={msg("从相册导入")}
+              aria-label={msg("从相册导入")}
             >
               <ImageIcon size={18} />
             </ChromeIconButton>
@@ -315,8 +318,8 @@ export const MapControls: React.FC<MapControlsProps> = ({
                 onImportFromCamera();
                 onCloseMenus();
               }}
-              title="拍照添加"
-              aria-label="拍照添加"
+              title={msg("拍照添加")}
+              aria-label={msg("拍照添加")}
             >
               <Camera size={18} />
             </ChromeIconButton>
@@ -332,7 +335,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
         active={showLocateMenu}
         onClick={onToggleLocateMenu}
         onPointerMove={(e) => e.stopPropagation()}
-        tooltip="定位"
+        tooltip={msg("定位")}
       >
         <Locate size={18} className="sm:w-5 sm:h-5" />
       </ChromeIconButton>
@@ -341,7 +344,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
       <ChromeWindow
         open={menuOpen}
         onClose={onCloseMenus}
-        backdropLabel="关闭操作菜单"
+        backdropLabel={msg("关闭操作菜单")}
         surface="menu"
         appearance={menuChromeAppearance}
         align="start"
@@ -396,11 +399,12 @@ export function MapLocateCreateMenu({
   onCloseMenus: () => void;
   mapNotes: Note[];
 }) {
+  const msg = useMessages();
   const map = useMap();
   const locateToLatestPin = () => {
     if (mapNotes.length > 0) {
       const latestNote = mapNotes[mapNotes.length - 1];
-      map.flyTo([latestNote.coords.lat, latestNote.coords.lng], 16);
+      map.flyTo([latestNote.coords.lat, latestNote.coords.lng], 16, mapMotionOptions());
     }
   };
 
@@ -410,20 +414,20 @@ export function MapLocateCreateMenu({
       .filter((coords) => Number.isFinite(coords?.lat) && Number.isFinite(coords?.lng));
     if (positions.length === 0) return;
     if (positions.length === 1) {
-      map.flyTo([positions[0].lat, positions[0].lng], 15, { duration: 0.9 });
+      map.flyTo([positions[0].lat, positions[0].lng], 15, mapMotionOptions(0.9));
       return;
     }
     // 显式用 flyToBounds，而不是瞬时 fitBounds：与“当前位置 / 最新点位”保持同一种镜头转场。
     map.flyToBounds(
       positions.map((coords) => [coords.lat, coords.lng] as [number, number]),
-      { padding: [56, 56], maxZoom: 15, animate: true, duration: 0.9 }
+      { padding: [56, 56], maxZoom: 15, ...mapMotionOptions(0.9) }
     );
   };
 
   return (
     <>
       <div className="px-3 pb-1 pt-2 text-xs font-bold text-gray-500 sm:hidden">
-        {kind === 'create' ? '新建' : '定位'}
+        {kind === 'create' ? msg("新建") : msg("定位")}
       </div>
       {kind === 'create' ? (
         <>
@@ -446,7 +450,7 @@ export function MapLocateCreateMenu({
             onPointerMove={(e) => e.stopPropagation()}
             disabled={isCreatingAtLocation}
           >
-            在当前位置添加
+            {msg("在当前位置添加")}
           </ChromeMenuItem> : null}
           <ChromeMenuItem
             className="group"
@@ -460,7 +464,7 @@ export function MapLocateCreateMenu({
             onPointerDown={(e) => e.stopPropagation()}
             onPointerMove={(e) => e.stopPropagation()}
           >
-            从剪贴板添加
+            {msg("从剪贴板添加")}
           </ChromeMenuItem>
           <ChromeMenuItem
             className="group"
@@ -474,7 +478,7 @@ export function MapLocateCreateMenu({
             onPointerDown={(e) => e.stopPropagation()}
             onPointerMove={(e) => e.stopPropagation()}
           >
-            从相册导入图片
+            {msg("从相册导入图片")}
           </ChromeMenuItem>
         </>
       ) : (
@@ -527,7 +531,7 @@ export function MapLocateCreateMenu({
             onPointerMove={(e) => e.stopPropagation()}
             disabled={mapNotes.length === 0}
           >
-            查看全部点位
+            {msg("查看全部点位")}
           </ChromeMenuItem>
         </>
       )}

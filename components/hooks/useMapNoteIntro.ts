@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '../../utils/preferences/motion';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Coordinates, Note } from '../../types';
 import { createMapNoteDraft } from '../../utils/note/createNoteDraft';
@@ -50,7 +51,7 @@ export function useMapNoteIntro({ onIntroComplete, onStageNote }: UseMapNoteIntr
       onStageNote(note);
       clearIntroTimer();
       setIntroNote(note);
-      setIntroNoteMotion('enter');
+      setIntroNoteMotion(prefersReducedMotion() ? undefined : 'enter');
       introStartedAtRef.current = Date.now();
       return note;
     },
@@ -61,6 +62,10 @@ export function useMapNoteIntro({ onIntroComplete, onStageNote }: UseMapNoteIntr
     (elapsedMs = 0) => {
       const remainingGrowMs = Math.max(0, MAP_NOTE_GROW_MS - elapsedMs);
       clearIntroTimer();
+      if (prefersReducedMotion()) {
+        onIntroComplete();
+        return;
+      }
       introTimerRef.current = setTimeout(() => {
         setIntroNoteMotion('settle');
         introTimerRef.current = setTimeout(() => {

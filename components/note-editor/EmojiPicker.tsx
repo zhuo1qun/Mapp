@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '../../utils/preferences/motion';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { EMOJI_CATEGORIES, THEME_COLOR } from '../../constants';
@@ -107,7 +108,7 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({
             categoryTabsRef.current.scrollWidth - categoryTabsRef.current.clientWidth,
             currentScroll + scrollAmount
           );
-    categoryTabsRef.current.scrollTo({ left: newScroll, behavior: 'smooth' });
+    categoryTabsRef.current.scrollTo({ left: newScroll, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
     setTimeout(checkScrollPosition, 300);
   };
 

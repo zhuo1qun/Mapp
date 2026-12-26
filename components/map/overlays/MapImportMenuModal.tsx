@@ -1,3 +1,4 @@
+import { useMessages } from '../../../utils/i18n';
 import React from 'react';
 import { FileJson, Image as ImageIcon, Plus } from 'lucide-react';
 import type { MapChromeAppearance } from '../../../utils/map/mapChromeStyle';
@@ -26,22 +27,23 @@ export const MapImportMenuModal: React.FC<Props> = ({
   onImportData,
   onImportCamera
 }) => {
+  const msg = useMessages();
   const chromeAppearance = useChromeAppearance(chromeAppearanceProp);
   return (
   <ChromeWindow
     open={open}
     onClose={onClose}
-    backdropLabel="关闭导入菜单"
+    backdropLabel={msg("关闭导入菜单")}
     placement="center"
     surface="menu"
     appearance={chromeAppearance}
     role="dialog"
     aria-modal="true"
-    aria-label="导入内容"
+    aria-label={msg("导入内容")}
     className="w-full max-w-md rounded-2xl py-1.5 sm:w-48 sm:rounded-xl sm:py-1"
     style={chromeSurfaceStyle}
   >
-    <div className="px-3 pb-1 pt-2 text-xs font-bold text-gray-500 sm:hidden">导入</div>
+    <div className="px-3 pb-1 pt-2 text-xs font-bold text-gray-500 sm:hidden">{msg("导入")}</div>
     <ChromeMenuItem
       icon={<ImageIcon size={16} />}
       hoverBackground={chromeHoverBackground}

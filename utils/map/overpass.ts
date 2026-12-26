@@ -1,3 +1,4 @@
+import { getPreferences } from '../preferences/store';
 /**
  * Nominatim / Overpass 访问层：优先 Supabase Edge，失败再直连；
  * 画边界时优先 Nominatim polygon_geojson，再 Overpass。
@@ -53,10 +54,9 @@ const DIRECT_OVERPASS_ENDPOINTS = [
   'https://overpass.nchc.org.tw'
 ];
 
-const ACCEPT_LANGUAGE = () =>
-  typeof navigator !== 'undefined' && navigator.language
-    ? `${navigator.language},zh;q=0.9,en;q=0.8`
-    : 'zh-CN,zh;q=0.9,en;q=0.8';
+const ACCEPT_LANGUAGE = () => getPreferences().locale === 'en'
+  ? 'en,zh;q=0.8'
+  : 'zh-CN,zh;q=0.9,en;q=0.8';
 
 function edgeAuthHeaders(): HeadersInit {
   const key = getSupabasePublishableKey();

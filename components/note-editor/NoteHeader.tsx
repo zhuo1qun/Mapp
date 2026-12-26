@@ -1,4 +1,5 @@
-import { PointShare } from './PointShare';
+import { useMessages } from '../../utils/i18n';
+import { PointShare, type PointMapAction } from './PointShare';
 import type { SharePoint } from '../../utils/clipboard/pointCode';
 import React from 'react';
 import { Star, ArrowUp, Check, X, LayoutGrid } from 'lucide-react';
@@ -21,7 +22,7 @@ interface NoteHeaderProps {
   /** 有 GPS 时：在外部地图 App / 网页地图中查看点位 */
   shareNote?: SharePoint;
   showNavigateGo?: boolean;
-  onNavigateGo?: () => void;
+  onNavigateGo?: (action: PointMapAction) => void;
 
   onSave: () => void;
   saving?: boolean;
@@ -48,6 +49,7 @@ export const NoteHeader: React.FC<NoteHeaderProps> = ({
   discardDraft = false,
   onDiscardDraft,
 }) => {
+  const msg = useMessages();
   return (
     <div
       data-workspace-link-anchor="note-editor-title"
@@ -65,7 +67,7 @@ export const NoteHeader: React.FC<NoteHeaderProps> = ({
         <button
           type="button"
           onClick={onToggleFavorite}
-          title={isFavorite ? '取消收藏' : '收藏'}
+          title={isFavorite ? msg("取消收藏") : msg("收藏")}
           className={`group gap-0 rounded-full p-2 min-h-9 min-w-9 box-border inline-flex items-center justify-center transition-colors active:scale-95 ${
             isFavorite
               ? 'bg-black/[0.06] hover:bg-black/[0.1]'
@@ -73,18 +75,18 @@ export const NoteHeader: React.FC<NoteHeaderProps> = ({
           }`}
           style={isFavorite ? { color: themeColor } : undefined}
         >
-          <NoteEditorAddPillLabel>{isFavorite ? '取消收藏' : '收藏'}</NoteEditorAddPillLabel>
+          <NoteEditorAddPillLabel>{isFavorite ? msg("取消收藏") : msg("收藏")}</NoteEditorAddPillLabel>
           <Star size={22} strokeWidth={2} fill={isFavorite ? 'currentColor' : 'none'} />
         </button>
 
         {showUpgrade && onUpgrade && (
-          <NoteIconButton onClick={onUpgrade} variant="success" label="升级" title="升级为标准便签">
+          <NoteIconButton onClick={onUpgrade} variant="success" label={msg("升级")} title={msg("升级为标准便签")}>
             <ArrowUp size={22} strokeWidth={2} />
           </NoteIconButton>
         )}
 
         {showLocateBoard && onLocateBoard && (
-          <NoteIconButton onClick={onLocateBoard} variant="neutral" label="打开看板" title="打开看板">
+          <NoteIconButton onClick={onLocateBoard} variant="neutral" label={msg("打开看板")} title={msg("打开看板")}>
             <LayoutGrid size={22} strokeWidth={2} className="text-gray-700 hover:text-gray-900" />
           </NoteIconButton>
         )}
@@ -95,8 +97,8 @@ export const NoteHeader: React.FC<NoteHeaderProps> = ({
           aria-busy={saving}
           onClick={discardDraft ? (onDiscardDraft ?? onSave) : onSave}
           variant={discardDraft ? 'danger' : 'neutral'}
-          label={discardDraft ? '取消' : '保存'}
-          title={discardDraft ? '取消并删除便签' : '保存'}
+          label={discardDraft ? msg("取消") : msg("保存")}
+          title={discardDraft ? msg("取消并删除便签") : msg("保存")}
         >
           {discardDraft ? <X size={22} strokeWidth={2.25} /> : <Check size={22} strokeWidth={2.5} />}
         </NoteIconButton>

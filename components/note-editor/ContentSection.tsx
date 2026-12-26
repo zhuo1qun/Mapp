@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React from 'react';
 import type { Editor } from '@tiptap/core';
 import { EditorArea } from './EditorArea';
@@ -29,8 +30,10 @@ export const ContentSection: React.FC<ContentSectionProps> = ({
   editor,
   themeColor,
   cornerOverlay
-}) => (
-  <section className="relative flex flex-col flex-1 min-h-0" aria-label="正文">
+}) => {
+  const msg = useMessages();
+  return (
+  <section className="relative flex flex-col flex-1 min-h-0" aria-label={msg("正文")}>
     <EditorArea
       isPreviewMode={isPreviewMode}
       text={text}
@@ -51,3 +54,4 @@ export const ContentSection: React.FC<ContentSectionProps> = ({
     ) : null}
   </section>
 );
+};

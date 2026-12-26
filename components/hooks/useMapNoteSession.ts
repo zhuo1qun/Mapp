@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '../../utils/preferences/motion';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Note } from '../../types';
 import type { NoteDraftOutcome } from '../../utils/note/draftLifecycle';
@@ -88,7 +89,9 @@ export function useMapNoteSession({
       releaseMapNote(noteId);
 
       try {
-        await new Promise<void>((resolve) => window.setTimeout(resolve, MAP_NOTE_EXIT_MS));
+        if (!prefersReducedMotion()) {
+          await new Promise<void>((resolve) => window.setTimeout(resolve, MAP_NOTE_EXIT_MS));
+        }
         setIntroNote((current) => (current?.id === noteId ? null : current));
         if (persistDelete) await Promise.resolve(onDeleteNote?.(noteId));
       } finally {

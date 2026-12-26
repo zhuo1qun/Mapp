@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React, { Suspense, useEffect, useState } from 'react';
 import type { NoteEditorProps } from '../NoteEditor';
 import { loadEditorResource } from '../../utils/resources/featureResources';
@@ -15,6 +16,7 @@ const LazyNoteEditor = React.lazy(async () => {
  * draft refs keep the same lifecycle as the eager editor.
  */
 export function DeferredNoteEditor(props: NoteEditorProps) {
+  const msg = useMessages();
   const [activated, setActivated] = useState(props.isOpen);
 
   useEffect(() => {
@@ -28,8 +30,8 @@ export function DeferredNoteEditor(props: NoteEditorProps) {
       fallback={
         <ModuleLoadProgress
           resourceId="editor"
-          title="正在打开编辑器"
-          description="首次使用正在准备编辑工具"
+          title={msg("正在打开编辑器")}
+          description={msg("首次使用正在准备编辑工具")}
           themeColor={props.themeColor ?? THEME_COLOR}
           transparent
         />

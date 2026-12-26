@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '../../utils/preferences/motion';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { Note } from '../../types';
 import { getViewPositionCache } from '../../utils/persistence/storage';
@@ -152,6 +153,11 @@ export function useBoardViewport({
         const { width, height } = containerRef.current.getBoundingClientRect();
         const end = fitBoardNotesForEditMode(notes, { width, height });
         if (!end) return;
+        if (prefersReducedMotion()) {
+          stopAnimations();
+          setTransform(end);
+          return;
+        }
         const startTime = Date.now();
         const animate = () => {
           const progress = Math.min((Date.now() - startTime) / 400, 1);
@@ -164,7 +170,7 @@ export function useBoardViewport({
           animationFrameRef.current = progress < 1 ? requestAnimationFrame(animate) : null;
         };
         animationFrameRef.current = requestAnimationFrame(animate);
-      }, 50);
+      }, prefersReducedMotion() ? 0 : 50);
     });
     const cancelMeasure = () => {
       cancelAnimationFrame(measureFrame);

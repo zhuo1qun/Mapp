@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React, { useEffect, useMemo, useState } from 'react';
 import { MapPin } from 'lucide-react';
 import { MAP_STYLE_OPTIONS } from '../../constants';
@@ -51,6 +52,7 @@ export const NoteLocationPreview: React.FC<NoteLocationPreviewProps> = ({
   onOpenMap,
   className
 }) => {
+  const msg = useMessages();
   const hasLocation = hasNavigableGpsCoords(coords);
   const [locationLabel, setLocationLabel] = useState<string | null>(null);
   const mapStyle = MAP_STYLE_OPTIONS.find((style) => style.id === mapStyleId) ?? MAP_STYLE_OPTIONS[2];
@@ -118,15 +120,15 @@ export const NoteLocationPreview: React.FC<NoteLocationPreviewProps> = ({
     return (
       <section
         className={`chrome-inset relative aspect-square w-full overflow-hidden rounded-xl ${className ?? ''}`}
-        aria-label="地理位置预览：未定位"
+        aria-label={msg("地理位置预览：未定位")}
       >
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center">
           <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/35 text-gray-400 shadow-sm dark:bg-black/10">
             <MapPin size={19} strokeWidth={1.8} aria-hidden />
           </span>
           <div>
-            <p className="text-sm font-medium text-gray-700">未定位</p>
-            <p className="mt-0.5 text-xs text-gray-400">在 Mapping 中放置此点</p>
+            <p className="text-sm font-medium text-gray-700">{msg("未定位")}</p>
+            <p className="mt-0.5 text-xs text-gray-400">{msg("在 Mapping 中放置此点")}</p>
           </div>
         </div>
       </section>
@@ -170,13 +172,13 @@ export const NoteLocationPreview: React.FC<NoteLocationPreviewProps> = ({
       type="button"
       className={`relative block aspect-square w-full overflow-hidden rounded-xl text-left transition-transform duration-200 hover:scale-[1.01] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--chrome-fg-strong)] ${className ?? ''}`}
       onClick={onOpenMap}
-      title="在 Mapping 中查看此位置"
-      aria-label="在 Mapping 中查看此位置"
+      title={msg("在 Mapping 中查看此位置")}
+      aria-label={msg("在 Mapping 中查看此位置")}
     >
       {content}
     </button>
   ) : (
-    <section className={`relative aspect-square w-full overflow-hidden rounded-xl ${className ?? ''}`} aria-label="地理位置预览">
+    <section className={`relative aspect-square w-full overflow-hidden rounded-xl ${className ?? ''}`} aria-label={msg("地理位置预览")}>
       {content}
     </section>
   );

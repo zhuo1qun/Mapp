@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import type { Frame, Note } from '../../types';
 import { BoardNoteObject } from '../note/BoardNoteObject';
@@ -6,7 +7,6 @@ import { findFrameContainingNoteCenter } from '../../utils/frame/boardFrameMembe
 import { resolveBoardNoteRenderPose } from '../../utils/board/boardNoteRenderPose';
 import { isNoteBoardPlaced } from '../../utils/note/notePlacement';
 import { sortNotesByBoardLayer } from '../../utils/board/boardLayerOrder';
-import type { BoardMediaMode } from '../../utils/board/boardMediaPresentation';
 
 type BoardPoint = { x: number; y: number };
 type ImagePreview = { id: string; x: number; y: number; width: number; height: number } | null;
@@ -19,7 +19,6 @@ interface BoardNoteLayerProps {
   showMedia: boolean;
   fitMedia: (note:Note)=>Note,
   onMediaAspect?: (id:string,ratio:number)=>void;
-  mediaMode: BoardMediaMode;
   workspaceEditMode: boolean;
   standardSizeScale: number;
   selectedNoteId: string | null;
@@ -58,7 +57,7 @@ export function BoardNoteLayer({
   leavingNoteIds,
   isNoteVisible,
   showMedia,
-  fitMedia, onMediaAspect, mediaMode,
+  fitMedia, onMediaAspect,
   workspaceEditMode,
   standardSizeScale,
   selectedNoteId,
@@ -86,6 +85,7 @@ export function BoardNoteLayer({
   onClick,
   onDoubleClick
 }: BoardNoteLayerProps) {
+  const msg = useMessages();
   return (
     <>
       {sortNotesByBoardLayer(notes)
@@ -159,7 +159,6 @@ export function BoardNoteLayer({
               contentWidth={pose.width - 48}
               showMedia={showMedia}
               onMediaAspect={onMediaAspect}
-              mediaMode={mediaMode}
               className={`pointer-events-auto ${motionClass} ${workspaceEditMode ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
               style={{
                 position: 'absolute', left: pose.x, top: pose.y, zIndex,
@@ -187,8 +186,8 @@ export function BoardNoteLayer({
                   onPointerMove={(event) => event.stopPropagation()}
                   onPointerUp={(event) => event.stopPropagation()}
                   onClick={(event) => event.stopPropagation()}
-                  placeholder="输入"
-                  aria-label="便签标题"
+                  placeholder={msg("输入")}
+                  aria-label={msg("便签标题")}
                   className="absolute inset-0 z-30 h-full w-full resize-none overflow-hidden border-0 bg-transparent p-6 text-[35.2px] font-medium leading-[1.04] text-gray-800 outline-none placeholder:text-gray-400/70 focus:ring-0"
                   style={{ caretColor: 'currentColor' }}
                 />

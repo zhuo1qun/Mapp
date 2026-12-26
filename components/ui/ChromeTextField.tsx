@@ -36,7 +36,7 @@ export const ChromeTextField = forwardRef<HTMLInputElement, ChromeTextFieldProps
     useKeyboardViewport(keyboardAware && focused);
     return (
       <div
-        className={`chrome-input-well chrome-input-well--${appearance} relative flex h-9 min-w-0 items-center overflow-hidden rounded-[10px] transition-[box-shadow,background-color] sm:h-10 ${containerClassName}`.trim()}
+        className={`chrome-well chrome-input-well chrome-input-well--${appearance} relative flex min-w-0 items-center overflow-hidden transition-[box-shadow,background-color] ${containerClassName}`.trim()}
         style={{
           ...containerStyle,
           ['--chrome-input-focus' as string]: `${themeColor}55`

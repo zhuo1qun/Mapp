@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React, { useCallback } from 'react';
 import type { Editor } from '@tiptap/core';
 import { BubbleMenu } from '@tiptap/react/menus';
@@ -41,6 +42,7 @@ function Control({ active = false, label, onClick, children }: ControlProps) {
 
 /** 仅在存在文本选区时显示，避免干扰普通输入。 */
 export function EditorBubbleMenu({ editor }: EditorBubbleMenuProps) {
+  const msg = useMessages();
   // BubbleMenu 实际定位的是它创建并挂到 body 的外层节点；z-index 必须落在
   // 该节点上，写在 React 内容节点上仍会被 NoteEditor 的 stacking context 压住。
   const setMenuLayerRef = useCallback((element: HTMLDivElement | null) => {
@@ -80,46 +82,46 @@ export function EditorBubbleMenu({ editor }: EditorBubbleMenuProps) {
       onClick={(event) => event.stopPropagation()}
     >
       <Control
-        label="加粗"
+        label={msg("加粗")}
         active={editor.isActive('bold')}
         onClick={() => editor.chain().focus().toggleBold().run()}
       >
         <Bold size={15} strokeWidth={2.2} />
       </Control>
       <Control
-        label="斜体"
+        label={msg("斜体")}
         active={editor.isActive('italic')}
         onClick={() => editor.chain().focus().toggleItalic().run()}
       >
         <Italic size={15} strokeWidth={2.2} />
       </Control>
-      <Control label="链接" active={editor.isActive('link')} onClick={setLink}>
+      <Control label={msg("链接")} active={editor.isActive('link')} onClick={setLink}>
         <Link size={15} strokeWidth={2.2} />
       </Control>
       <span className="mx-0.5 h-4 w-px bg-gray-200" aria-hidden />
       <Control
-        label="一级标题"
+        label={msg("一级标题")}
         active={editor.isActive('heading', { level: 1 })}
         onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
       >
         <Heading1 size={15} strokeWidth={2.2} />
       </Control>
       <Control
-        label="二级标题"
+        label={msg("二级标题")}
         active={editor.isActive('heading', { level: 2 })}
         onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
       >
         <Heading2 size={15} strokeWidth={2.2} />
       </Control>
       <Control
-        label="无序列表"
+        label={msg("无序列表")}
         active={editor.isActive('bulletList')}
         onClick={() => editor.chain().focus().toggleBulletList().run()}
       >
         <List size={15} strokeWidth={2.2} />
       </Control>
       <Control
-        label="有序列表"
+        label={msg("有序列表")}
         active={editor.isActive('orderedList')}
         onClick={() => editor.chain().focus().toggleOrderedList().run()}
       >

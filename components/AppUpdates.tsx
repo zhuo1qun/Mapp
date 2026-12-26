@@ -1,3 +1,4 @@
+import { useMessages } from '../utils/i18n';
 import React, { useSyncExternalStore } from 'react';
 import { RefreshCw } from 'lucide-react';
 
@@ -68,26 +69,28 @@ async function apply() {
   } catch { publish({ applying: false, message: '新版暂时无法加载，请稍后重试' }); }
 }
 export function UpdateSettings() {
+  const msg = useMessages();
   const { message, checking, applying } = useSyncExternalStore(subscribe, snapshot);
   return <div className="mt-3 flex items-center justify-between gap-2 border-t border-gray-400/20 pt-3 text-xs">
-    <div>当前版本 {__MAPP_BUILD__}<div role="status" className="mt-1 opacity-70">{message}</div></div>
+    <div>{msg("当前版本")} {__MAPP_BUILD__}<div role="status" className="mt-1 opacity-70">{msg(message)}</div></div>
     <button type="button" disabled={checking || applying} onClick={() => void check(true)} className="chrome-menu-item flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 hover:bg-black/5">
-      <RefreshCw size={14} className={checking ? 'animate-spin' : ''} />检查更新
+      <RefreshCw size={14} className={checking ? 'animate-spin' : ''} />{msg("检查更新")}
     </button>
   </div>;
 }
 export function UpdateNotice() {
+  const msg = useMessages();
   const { visible, applying, message } = useSyncExternalStore(subscribe, snapshot);
   if (!visible) return null;
-  return <aside role="dialog" aria-label="Mapp 更新" data-workspace-transient className="fixed bottom-6 left-1/2 z-[200000] w-80 max-w-[92vw] -translate-x-1/2 rounded-2xl border border-white/60 bg-white/95 p-4 text-sm text-gray-800 shadow-xl backdrop-blur-xl">
-    <strong>Mapp {message}</strong>
-    <p className="my-2 text-xs text-gray-600">更新会刷新页面，请先保存正在编辑的内容。</p>
+  return <aside role="dialog" aria-label={msg("Mapp 更新")} data-workspace-transient className="fixed bottom-6 left-1/2 z-[200000] w-80 max-w-[92vw] -translate-x-1/2 rounded-2xl border border-white/60 bg-white/95 p-4 text-sm text-gray-800 shadow-xl backdrop-blur-xl">
+    <strong>Mapp {msg(message)}</strong>
+    <p className="my-2 text-xs text-gray-600">{msg("更新会刷新页面，请先保存正在编辑的内容。")}</p>
     <div className="flex justify-end gap-2">
       <button type="button" disabled={applying} className="rounded-xl px-3 py-2 hover:bg-black/5" onClick={() => {
         deferred = target;
         publish({ visible: false });
-      }}>稍后更新</button>
-      <button type="button" disabled={applying} className="rounded-xl bg-gray-900 px-4 py-2 text-white" onClick={apply}>{applying ? '正在更新…' : '立即更新'}</button>
+      }}>{msg("稍后更新")}</button>
+      <button type="button" disabled={applying} className="rounded-xl bg-gray-900 px-4 py-2 text-white" onClick={apply}>{applying ? msg("正在更新…") : msg("立即更新")}</button>
     </div>
   </aside>;
 }

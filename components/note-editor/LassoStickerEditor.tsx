@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, RotateCcw } from 'lucide-react';
 import type { NormPoint } from '../../types';
@@ -14,6 +15,7 @@ type ContentBox = { left: number; top: number; w: number; h: number };
 
 /** 媒体详情窗口内部的套索工作区；窗口外壳与关闭逻辑由父组件统一负责。 */
 export const LassoStickerEditor: React.FC<Props> = ({ imageSrc, themeColor, onConfirm }) => {
+  const msg = useMessages();
   const imgRef = useRef<HTMLImageElement>(null);
   const [rawPoints, setRawPoints] = useState<NormPoint[]>([]);
   const [drawing, setDrawing] = useState(false);
@@ -126,7 +128,7 @@ export const LassoStickerEditor: React.FC<Props> = ({ imageSrc, themeColor, onCo
           <img
             ref={imgRef}
             src={imageSrc}
-            alt="套索原图"
+            alt={msg("套索原图")}
             className="pointer-events-none max-h-[calc(100dvh-18rem)] max-w-full select-none object-contain"
             draggable={false}
             onLoad={measure}
@@ -171,7 +173,7 @@ export const LassoStickerEditor: React.FC<Props> = ({ imageSrc, themeColor, onCo
           onClick={() => setRawPoints([])}
         >
           <RotateCcw size={16} />
-          重画
+          {msg("重画")}
         </button>
         <button
           type="button"
@@ -181,7 +183,7 @@ export const LassoStickerEditor: React.FC<Props> = ({ imageSrc, themeColor, onCo
           onClick={() => void handleConfirm()}
         >
           <Check size={16} />
-          {busy ? '处理中…' : '完成'}
+          {busy ? msg("处理中…") : msg("完成")}
         </button>
       </footer>
     </>

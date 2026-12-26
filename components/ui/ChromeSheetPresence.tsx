@@ -1,3 +1,4 @@
+import { useReducedMotion } from '../../utils/preferences/motion';
 import React, { useEffect, useState } from 'react';
 
 export type ChromePresencePhase = 'entering' | 'exiting';
@@ -34,11 +35,12 @@ export const ChromePresence: React.FC<ChromePresenceProps> = ({
   exitDurationMs,
   children
 }) => {
+  const reduced = useReducedMotion();
   const [present, setPresent] = useState(open);
 
   useEffect(() => {
-    if (open) {
-      setPresent(true);
+    if (open || reduced) {
+      setPresent(open);
       return;
     }
     const timer = window.setTimeout(
@@ -46,9 +48,9 @@ export const ChromePresence: React.FC<ChromePresenceProps> = ({
       exitDurationMs ?? PRESENCE_DURATION_MS[kind]
     );
     return () => window.clearTimeout(timer);
-  }, [exitDurationMs, kind, open]);
+  }, [exitDurationMs, kind, open, reduced]);
 
-  if (!present) return null;
+  if (reduced ? !open : !present) return null;
   return <>{children(open ? 'entering' : 'exiting')}</>;
 };
 

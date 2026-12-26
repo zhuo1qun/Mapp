@@ -152,15 +152,16 @@ export function noteVisibleByTagHiddenSet(
 export function groupDisplayLabel(
   key: string,
   standard: NoteLayerGroupStandard,
-  framesById: Map<string, Frame>
+  framesById: Map<string, Frame>,
+  message: (key: string) => string = key => key
 ): string {
   const k = String(key).trim();
   if (standard === 'tag') {
-    if (k === '' || k === UNTYPED_NOTE_LAYER_GROUP) return '无标签';
+    if (k === '' || k === UNTYPED_NOTE_LAYER_GROUP) return message('无标签');
     return k;
   }
-  if (standard === 'emoji') return k === GRAPH_UNEMOJI_GROUP ? '无 Emoji' : k;
-  if (k === '') return '无簇';
+  if (standard === 'emoji') return k === GRAPH_UNEMOJI_GROUP ? message('无 Emoji') : k;
+  if (k === '') return message('无簇');
   return framesById.get(k)?.title ?? k;
 }
 

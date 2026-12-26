@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React, { useState } from 'react';
 import { ChevronDown, ChevronRight, Trash2 } from 'lucide-react';
 import type { Coordinates } from '../../types';
@@ -25,6 +26,7 @@ export const MetadataSection: React.FC<MetadataSectionProps> = ({
   onDeleteNote,
   onDismissOverlays
 }) => {
+  const msg = useMessages();
   const [open, setOpen] = useState(defaultOpen);
   const hasMapPosition =
     coords != null &&
@@ -35,7 +37,7 @@ export const MetadataSection: React.FC<MetadataSectionProps> = ({
   if (!hasMeta && !(showDelete && onDeleteNote)) return null;
 
   return (
-    <section className="relative shrink-0 before:absolute before:top-0 before:left-3 before:right-3 before:border-t before:border-gray-400/50" aria-label="更多">
+    <section className="relative shrink-0 before:absolute before:top-0 before:left-3 before:right-3 before:border-t before:border-gray-400/50" aria-label={msg("更多")}>
       <div className="px-4 pt-2 pb-3 flex items-center gap-2">
         <button
           type="button"
@@ -51,7 +53,7 @@ export const MetadataSection: React.FC<MetadataSectionProps> = ({
           disabled={!hasMeta}
         >
           {hasMeta ? open ? <ChevronDown size={12} /> : <ChevronRight size={12} /> : null}
-          更多
+          {msg("更多")}
         </button>
       </div>
       {hasMeta && open ? (
@@ -73,7 +75,7 @@ export const MetadataSection: React.FC<MetadataSectionProps> = ({
             ) : null}
             {hasMapPosition ? (
               <div className="flex gap-2 min-w-0">
-                <span className="text-gray-400 shrink-0 not-italic font-sans">坐标</span>
+                <span className="text-gray-400 shrink-0 not-italic font-sans">{msg("坐标")}</span>
                 <span title={`${coords!.lat}, ${coords!.lng}`}>
                   {coords!.lat.toFixed(6)}, {coords!.lng.toFixed(6)}
                 </span>
@@ -81,16 +83,16 @@ export const MetadataSection: React.FC<MetadataSectionProps> = ({
             ) : null}
             {mediaCount > 0 ? (
               <div className="flex gap-2 min-w-0">
-                <span className="text-gray-400 shrink-0 not-italic font-sans">媒体</span>
-                <span>{mediaCount} 项</span>
+                <span className="text-gray-400 shrink-0 not-italic font-sans">{msg("媒体")}</span>
+                <span>{mediaCount} {msg("项")}</span>
               </div>
             ) : null}
           </div>
           {showDelete && onDeleteNote ? (
             <NoteIconButton
               variant="danger"
-              label="删除"
-              title="删除便签"
+              label={msg("删除")}
+              title={msg("删除便签")}
               onClick={(e) => {
                 e.stopPropagation();
                 onDismissOverlays?.();

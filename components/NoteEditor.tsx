@@ -1,3 +1,4 @@
+import { useMessages } from '../utils/i18n';
 import { DownloadDialog, useDownloadConfirmation } from './ui/DownloadDialog';
 import { useImageEditing } from './hooks/useImageEditing';
 import React, { Suspense, lazy, useState, useEffect, useRef, useCallback, useMemo } from 'react';
@@ -34,7 +35,7 @@ import {
 import {
   hasNavigableGpsCoords
 } from '../utils/map/openExternalNavigation';
-import { ExternalNavigationSheet } from './map/overlays/ExternalNavigationSheet';
+import { ExternalNavigationSheet, type PointMapAction } from './map/overlays/ExternalNavigationSheet';
 import { ChromePresence } from './ui/ChromeSheetPresence';
 import { CHROME_DIALOG_SURFACE_SHELL_CLASS } from './ui/ChromeDialogSurface';
 import { useChromeAppearance } from './ui/chromeAppearanceContext';
@@ -124,6 +125,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   initialMediaPreviewRequest,
   onInitialMediaPreviewConsumed
 }) => {
+  const msg = useMessages();
   const chromeAppearance = useChromeAppearance(chromeAppearanceProp);
   const isCanvasWindow = presentation === 'canvas-window';
   // 关闭时父级可能已清掉选中便签，须保留打开瞬间的锚点以完成回收动画。
@@ -147,7 +149,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     if (isOpen && animationAnchor) setActiveAnimationAnchor(animationAnchor);
   }, [animationAnchor?.x, animationAnchor?.y, isOpen]);
   const [deleteConfirming, setDeleteConfirming] = useState(false);
-  const [navSheetOpen, setNavSheetOpen] = useState(false);
+  const [mapAction, setMapAction] = useState<PointMapAction | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const richPasteHandlerRef = useRef<(event: ClipboardEvent) => void>(() => {});
 
@@ -463,11 +465,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         className={`${NOTE_EDITOR_ADD_PILL_CLASS} ${
           showEmojiPicker || effectiveEmoji ? NOTE_EDITOR_ADD_PILL_ACTIVE : NOTE_EDITOR_ADD_PILL_IDLE
         } ${inputEmoji ? 'cursor-default opacity-70' : ''}`}
-        title={inputEmoji ? '已使用标题第一行输入的 Emoji' : emoji ? '更换表情' : '添加表情'}
+        title={inputEmoji ? msg("已使用标题第一行输入的 Emoji") : emoji ? msg("更换表情") : msg("添加表情")}
         aria-expanded={showEmojiPicker}
       >
         {effectiveEmoji ? (
-          <span className="text-[1.05rem] leading-none select-none" role="img" aria-label="当前表情">
+          <span className="text-[1.05rem] leading-none select-none" role="img" aria-label={msg("当前表情")}>
             {effectiveEmoji}
           </span>
         ) : (
@@ -486,7 +488,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             setShowEmojiPicker(false);
           }}
           className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity z-10 border-0 cursor-pointer shadow-sm hover:bg-red-600"
-          title="清除表情"
+          title={msg("清除表情")}
         >
           <Minus size={11} strokeWidth={2.5} />
         </button>
@@ -527,9 +529,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           fileInputRef.current?.click();
         }}
         className={`${NOTE_EDITOR_ADD_PILL_CLASS} ${NOTE_EDITOR_ADD_PILL_IDLE}`}
-        title="添加图片"
+        title={msg("添加图片")}
       >
-        <NoteEditorAddPillLabel>+ 图片</NoteEditorAddPillLabel>
+        <NoteEditorAddPillLabel>{msg("+ 图片")}</NoteEditorAddPillLabel>
         <ImageIcon size={14} strokeWidth={2} className="shrink-0" aria-hidden />
       </button>
       <button
@@ -540,9 +542,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           setIsCapturingPhoto(true);
         }}
         className={`${NOTE_EDITOR_ADD_PILL_CLASS} ${isCapturingPhoto ? NOTE_EDITOR_ADD_PILL_ACTIVE : NOTE_EDITOR_ADD_PILL_IDLE}`}
-        title="拍照"
+        title={msg("拍照")}
       >
-        <NoteEditorAddPillLabel>+ 拍照</NoteEditorAddPillLabel>
+        <NoteEditorAddPillLabel>{msg("+ 拍照")}</NoteEditorAddPillLabel>
         <Camera size={14} strokeWidth={2} className="shrink-0" aria-hidden />
       </button>
       <button
@@ -553,9 +555,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           setIsSketching(true);
         }}
         className={`${NOTE_EDITOR_ADD_PILL_CLASS} ${isSketching ? NOTE_EDITOR_ADD_PILL_ACTIVE : NOTE_EDITOR_ADD_PILL_IDLE}`}
-        title="添加涂鸦"
+        title={msg("添加涂鸦")}
       >
-        <NoteEditorAddPillLabel>+ 涂鸦</NoteEditorAddPillLabel>
+        <NoteEditorAddPillLabel>{msg("+ 涂鸦")}</NoteEditorAddPillLabel>
         <PenTool size={14} strokeWidth={2} className="shrink-0" aria-hidden />
       </button>
     </div>
@@ -650,7 +652,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           <span
             className="text-[11px] font-medium uppercase tracking-wide text-gray-400"
           >
-            位置
+            {msg("位置")}
           </span>
         </div>
         <div className="min-h-0 flex-1 px-3 pb-3">
@@ -751,9 +753,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           }}
           shareNote={{ ...initialNote, text, emoji: effectiveEmoji, tags, startYear, endYear, images: displaySrcs }}
           showNavigateGo={hasNavigableGpsCoords(initialNote?.coords)}
-          onNavigateGo={() => {
+          onNavigateGo={action => {
             if (!hasNavigableGpsCoords(initialNote?.coords)) return;
-            setNavSheetOpen(true);
+            setMapAction(action);
           }}
           onSave={requestSave}
           saving={saving}
@@ -768,7 +770,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         {isProcessingImages && (
           <div className="px-4 py-2 text-sm text-blue-700 bg-blue-50/90 border border-blue-200/80 rounded-xl flex items-center gap-2 mx-4">
             <div className="w-4 h-4 border-2 border-blue-400 border-t-transparent rounded-full animate-spin shrink-0" />
-            正在处理图片…
+            {msg("正在处理图片…")}
           </div>
         )}
 
@@ -851,11 +853,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       />
       {hasNavigableGpsCoords(initialNote?.coords) && initialNote?.coords ? (
         <ExternalNavigationSheet
-          open={navSheetOpen}
+          action={mapAction}
+          themeColor={themeColor}
           lat={initialNote.coords.lat}
           lng={initialNote.coords.lng}
-          label={parseNoteContent(initialNote?.text || '').title || undefined}
-          onClose={() => setNavSheetOpen(false)}
+          label={parseNoteContent(text).title || undefined}
+          onClose={() => setMapAction(null)}
           panelChromeStyle={editorChromeStyle}
           chromeAppearance={chromeAppearance}
         />

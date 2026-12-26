@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '../../utils/preferences/motion';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export const BOARD_NOTE_INTRO_MS = 280;
@@ -14,7 +15,7 @@ export function useBoardCardMotion() {
     const timer = window.setTimeout(() => {
       timers.current.delete(timer);
       run();
-    }, ms);
+    }, prefersReducedMotion() ? 0 : ms);
     timers.current.add(timer);
   }, []);
 
@@ -28,7 +29,7 @@ export function useBoardCardMotion() {
 
   const markBoardNotesEntering = useCallback((noteIds: string[]) => {
     const ids = [...new Set(noteIds)].filter(Boolean);
-    if (!ids.length) return;
+    if (!ids.length || prefersReducedMotion()) return;
     setEntering(current => new Set([...current, ...ids]));
     schedule(BOARD_NOTE_INTRO_MS, () => {
       setEntering(current => {

@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React, { useRef, useState } from 'react';
 import { ImageIcon, Layers3, MoreHorizontal, SquarePen } from 'lucide-react';
 import { ChromePresence } from '../ui/ChromeSheetPresence';
@@ -38,6 +39,7 @@ export const TableWindowNavigator: React.FC<TableWindowNavigatorProps> = ({
   onPreview,
   onCommit
 }) => {
+  const msg = useMessages();
   const trackRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -90,7 +92,7 @@ export const TableWindowNavigator: React.FC<TableWindowNavigatorProps> = ({
             }`}
             style={panelChromeStyle}
             role="slider"
-            aria-label="Table 窗口位置"
+            aria-label={msg("Table 窗口位置")}
             aria-valuemin={0}
             aria-valuemax={maxPosition}
             aria-valuenow={activeIndex}
@@ -152,7 +154,7 @@ export const TableWindowNavigator: React.FC<TableWindowNavigatorProps> = ({
               }`}
             >
               <Layers3 size={14} />
-              筛选
+              {msg("筛选")}
             </span>
             <span
               className={`relative z-10 flex flex-1 items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
@@ -160,7 +162,7 @@ export const TableWindowNavigator: React.FC<TableWindowNavigatorProps> = ({
               }`}
             >
               <SquarePen size={14} />
-              编辑
+              {msg("编辑")}
             </span>
             <span
               className={`relative z-10 flex flex-1 items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
@@ -168,7 +170,7 @@ export const TableWindowNavigator: React.FC<TableWindowNavigatorProps> = ({
               }`}
             >
               <MoreHorizontal size={14} />
-              更多
+              {msg("更多")}
             </span>
             {detailVisible ? (
               <span
@@ -177,7 +179,7 @@ export const TableWindowNavigator: React.FC<TableWindowNavigatorProps> = ({
                 }`}
               >
                 <ImageIcon size={14} />
-                详情
+                {msg("详情")}
               </span>
             ) : null}
           </div>

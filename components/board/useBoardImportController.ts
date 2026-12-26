@@ -16,6 +16,7 @@ import { buildNewNotesFromProjectJsonRaws, parseProjectJsonNotesPayloadResult } 
 import { formatImportErrorMessage, formatUnexpectedImportError } from '../../utils/import/importErrorFormat';
 import { clientPoint, clientToBoardPoint } from '../../utils/board/boardCoordinates';
 import { isNoteBoardPlaced } from '../../utils/note/notePlacement';
+import { parseSingleMapLink } from '../../utils/map/clipboardLocation';
 import { enrichLinkPreview, fallbackLinkPreview, isEditablePasteTarget, parseClipboardData } from '../../utils/clipboard/parseClipboard';
 import { generateNoteMediaItemId } from '../../utils/persistence/noteMediaSync';
 import { extractDroppedImageFiles } from '../../utils/media/dataTransferImages';
@@ -151,15 +152,16 @@ export function useBoardImportController({
   }, [onAddNote]);
 
   const createTextNote = useCallback((text: string, position: { x: number; y: number }, link?: { url: string; label?: string }) => {
+    const location = parseSingleMapLink(link?.url ?? text);
     const note: Note = {
-      id: generateId(), createdAt: Date.now(), coords: { lat: 0, lng: 0 }, emoji: link ? '🔗' : '',
+      id: generateId(), createdAt: Date.now(), coords: location?.coords ?? { lat: 0, lng: 0 }, emoji: link ? '🔗' : '',
       text: link ? `${link.label ? `${link.label}\n` : ''}${link.url}` : text,
-      linkPreview: link ? fallbackLinkPreview(link.url, link.label) : undefined,
+      linkPreview: link ? fallbackLinkPreview(link.url, link.label || location?.title) : undefined,
       fontSize: 3, images: [], tags: [], boardX: position.x - 128, boardY: position.y - 128,
       variant: 'standard', color: '#FFFDF5'
     };
     onAddNote(note);
-    if (link) {
+    if (link && !location) {
       void enrichLinkPreview(link.url, link.label).then((linkPreview) => {
         onUpdateNote({ ...note, linkPreview });
       });

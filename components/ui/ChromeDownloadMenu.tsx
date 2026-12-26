@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React, { useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import { ChromeIconButton } from './ChromeIconButton';
@@ -31,6 +32,7 @@ export const ChromeDownloadMenu: React.FC<ChromeDownloadMenuProps> = ({
   items,
   menuClassName = ''
 }) => {
+  const msg = useMessages();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const menuTop = useChromeMenuTop(open, wrapRef, 6);
@@ -52,7 +54,7 @@ export const ChromeDownloadMenu: React.FC<ChromeDownloadMenuProps> = ({
       <ChromeWindow
         open={open && items.length > 0}
         onClose={() => setOpen(false)}
-        backdropLabel="关闭导出菜单"
+        backdropLabel={msg("关闭导出菜单")}
         surface="menu"
         align="end"
         top={menuTop}

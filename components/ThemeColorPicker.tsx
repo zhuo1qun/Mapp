@@ -1,3 +1,4 @@
+import { useMessages } from '../utils/i18n';
 import React, { useState, useEffect, useMemo } from 'react';
 import { get, set } from 'idb-keyval';
 import { getThemeChromeForegroundHex } from '../utils/theme/themeChrome';
@@ -29,6 +30,7 @@ export const ThemeColorPicker: React.FC<ThemeColorPickerProps> = ({
   panelChromeStyle,
   variant = 'modal'
 }) => {
+  const msg = useMessages();
   const [hsv, setHsv] = useState({ h: 50, s: 100, v: 100 });
   const [hex, setHex] = useState('#FFDD00');
   const svRef = React.useRef<HTMLDivElement>(null);
@@ -309,7 +311,7 @@ export const ThemeColorPicker: React.FC<ThemeColorPickerProps> = ({
         }`}
         style={isInline ? cardChrome : undefined}
       >
-        <ChromeWindowHeader title="主题色" onClose={onClose} />
+        <ChromeWindowHeader title={msg("主题色")} onClose={onClose} />
 
         <div className="px-3 pb-3">
 
@@ -331,7 +333,7 @@ export const ThemeColorPicker: React.FC<ThemeColorPickerProps> = ({
               style={{ color: previewChromeFg }}
               spellCheck={false}
               autoComplete="off"
-              aria-label="十六进制颜色"
+              aria-label={msg("十六进制颜色")}
             />
           </div>
         </div>
@@ -431,13 +433,13 @@ export const ThemeColorPicker: React.FC<ThemeColorPickerProps> = ({
     <ChromeWindow
       open={isOpen}
       onClose={onClose}
-      backdropLabel="关闭主题颜色设置"
+      backdropLabel={msg("关闭主题颜色设置")}
       placement="center"
       compactBehavior="none"
       presenceKind="dialog"
       role="dialog"
       aria-modal="true"
-      aria-label="主题颜色设置"
+      aria-label={msg("主题颜色设置")}
       data-chrome-window-nested=""
       className="km-theme-color-picker w-[min(28rem,calc(100vw-2rem))] max-w-md p-0"
       style={cardChrome}

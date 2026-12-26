@@ -1,3 +1,5 @@
+import { useMessages } from '../../utils/i18n';
+import { mapMotionOptions } from '../../utils/map/mapMotion';
 import { useState, useCallback } from 'react';
 import type { Map as LeafletMap } from 'leaflet';
 import L from 'leaflet';
@@ -36,6 +38,7 @@ export function useBorderSearch({
   setBorderGeoJSON,
   setShowBorderPanel
 }: UseBorderSearchProps) {
+  const msg = useMessages();
   const [borderSearchQuery, setBorderSearchQuery] = useState('');
   const [borderSearchResults, setBorderSearchResults] = useState<NominatimResult[]>([]);
   const [isSearchingBorder, setIsSearchingBorder] = useState(false);
@@ -75,14 +78,14 @@ export function useBorderSearch({
         setBorderSearchError(
           borderSearchMode === 'region'
             ? '未找到可绘制边界的结果；请选择区域、道路或行政区。'
-            : 'No matching results found'
+            : '未找到匹配结果'
         );
       } else {
         setBorderSearchResults(drawableResults);
       }
     } catch (err) {
       console.error('Search failed:', err);
-      setBorderSearchError('Search failed, please try again');
+      setBorderSearchError('检索失败，请重试');
     } finally {
       setIsSearchingBorder(false);
     }
@@ -99,7 +102,7 @@ export function useBorderSearch({
           const placeName = result.display_name.split(',')[0];
 
           if (mapInstance) {
-            mapInstance.flyTo([lat, lon], 17, { duration: 1.5 });
+            mapInstance.flyTo([lat, lon], 17, mapMotionOptions(1.5));
           }
 
           const isDuplicate = notes.some(
@@ -124,7 +127,7 @@ export function useBorderSearch({
 
         const geojson = await fetchBoundaryGeoJSON(result.osm_id, result.osm_type);
         if (!geojson) {
-          setBorderSearchError('Failed to fetch details');
+          setBorderSearchError('无法获取详情');
           return;
         }
         if (setBorderGeoJSON) {
@@ -133,7 +136,7 @@ export function useBorderSearch({
 
         if (mapInstance) {
           const layer = L.geoJSON(geojson as any);
-          mapInstance.fitBounds(layer.getBounds(), { padding: [20, 20], duration: 1.5 });
+          mapInstance.fitBounds(layer.getBounds(), { padding: [20, 20], ...mapMotionOptions(1.5) });
         }
 
         if (setShowBorderPanel) setShowBorderPanel(false);
@@ -141,7 +144,7 @@ export function useBorderSearch({
         setBorderSearchQuery('');
       } catch (err) {
         console.error('Search interaction failed:', err);
-        setBorderSearchError('Failed to fetch details');
+        setBorderSearchError('无法获取详情');
       } finally {
         setIsSearchingBorder(false);
       }
@@ -174,18 +177,18 @@ export function useBorderSearch({
     if (!borderGeoJSON) return;
     try {
       await navigator.clipboard.writeText(JSON.stringify(borderGeoJSON));
-      alert('Border GeoJSON copied to clipboard!');
+      alert(msg('已复制边界 GeoJSON'));
     } catch (err) {
       console.error('Failed to copy border:', err);
-      alert('Failed to copy border to clipboard');
+      alert(msg('复制边界失败'));
     }
-  }, []);
+  }, [msg]);
 
   return {
     borderSearchQuery,
     setBorderSearchQuery,
     borderSearchResults,
-    borderSearchError,
+    borderSearchError: borderSearchError && msg(borderSearchError),
     isSearchingBorder,
     borderSearchMode,
     setBorderSearchMode,

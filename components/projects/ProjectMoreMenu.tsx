@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import type React from 'react';
 import { Copy, Download, Edit2, RefreshCw, Trash2, Upload } from 'lucide-react';
 import type { Project } from '../../types';
@@ -38,6 +39,7 @@ export function ProjectMoreMenu({
   canDelete = true,
   canUpdateBuiltinExample = false
 }: Props) {
+  const msg = useMessages();
   return (
     <ChromeMenuShell
       data-pm-more-menu
@@ -45,24 +47,24 @@ export function ProjectMoreMenu({
       style={{ ...surfaceStyle, ...fixedPlacementStyle }}
       onClick={(event) => event.stopPropagation()}
       role="menu"
-      aria-label={`${project.name} 项目操作`}
+      aria-label={project.name+' · '+msg('项目操作')}
     >
       <ChromeMenuItem icon={<Edit2 size={16} />} hoverBackground={hoverBackground} onClick={() => { onRename(project.id); onClose(); }}>
-        Rename
+        {msg("重命名")}
       </ChromeMenuItem>
       <ChromeMenuItem icon={<Copy size={16} />} hoverBackground={hoverBackground} onClick={() => { onDuplicate(project); onClose(); }}>
-        Duplicate Project
+        {msg("复制项目")}
       </ChromeMenuItem>
       {canUpdateBuiltinExample && onUpdateBuiltinExample ? (
         <ChromeMenuItem icon={<RefreshCw size={16} />} hoverBackground={hoverBackground} onClick={() => { onUpdateBuiltinExample(project); onClose(); }}>
-          更新示例
+          {msg("更新示例")}
         </ChromeMenuItem>
       ) : null}
       <ChromeMenuItem icon={<Upload size={16} />} hoverBackground={hoverBackground} onClick={() => { onImportPoints(project); onClose(); }}>
-        导入点位（JSON / CSV）
+        {msg("导入点位（JSON / CSV）")}
       </ChromeMenuItem>
       <ChromeMenuItem icon={<Download size={16} />} hoverBackground={hoverBackground} onClick={() => { onExportFullProject(project); onClose(); }}>
-        Export Full Project (JSON)
+        {msg("导出完整项目（JSON）")}
       </ChromeMenuItem>
       {canDelete ? (
         <ChromeMenuItem
@@ -74,7 +76,7 @@ export function ProjectMoreMenu({
             onClose();
           }}
         >
-          Delete Project
+          {msg("删除项目")}
         </ChromeMenuItem>
       ) : null}
     </ChromeMenuShell>

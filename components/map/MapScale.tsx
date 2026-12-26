@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useMessages } from '../../utils/i18n';
 import { useMap } from 'react-leaflet';
 
 const TARGET_WIDTH_PX = 100;
@@ -18,6 +19,7 @@ function distanceLabel(meters: number): string {
 
 /** 只有刻度线和文字的顶部中央比例尺。 */
 export const MapScale: React.FC<{ color?: string }> = ({ color = '#111827' }) => {
+  const msg = useMessages();
   const map = useMap();
   const [scale, setScale] = useState({ width: TARGET_WIDTH_PX, label: '' });
 
@@ -49,7 +51,7 @@ export const MapScale: React.FC<{ color?: string }> = ({ color = '#111827' }) =>
     <div
       className="ui-workspace-safe-top pointer-events-none fixed left-1/2 z-[var(--z-map-toolbar)] flex -translate-x-1/2 flex-col items-center"
       style={{ color }}
-      aria-label={`地图比例尺 ${scale.label}`}
+      aria-label={`${msg("地图比例尺")} ${scale.label}`}
     >
       <div style={{ width: scale.width, borderTop: '1px solid currentColor' }} />
       <span className="mt-1 text-xs leading-none">{scale.label}</span>

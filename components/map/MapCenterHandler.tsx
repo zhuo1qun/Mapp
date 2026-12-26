@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '../../utils/preferences/motion';
 import React, { useEffect, useRef } from 'react';
 import { useMap } from 'react-leaflet';
 
@@ -38,7 +39,7 @@ export const MapCenterHandler: React.FC<MapCenterHandlerProps> = ({
     }
     if (!hasCenteredRef.current) return;
     try {
-      map.setView(lateCenterRef.current, lateZoomRef.current, { animate: true });
+      map.setView(lateCenterRef.current, lateZoomRef.current, { animate: !prefersReducedMotion() });
       hasAppliedLateCenterRef.current = true;
     } catch (error) {
       console.warn('MapCenterHandler: Failed to apply late center:', error);

@@ -797,23 +797,6 @@ body {
   animation: module-load-progress-shine 1.25s ease-in-out infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .project-manager-load-bar-fill--indeterminate {
-    animation: none;
-    left: 10%;
-    width: 40%;
-    opacity: 0.85;
-  }
-
-  .module-load-progress__fill {
-    transition: none;
-  }
-
-  .module-load-progress__shine {
-    display: none;
-  }
-}
-
 /** 无 panelChromeStyle 内联时，与 mapChromeSurfaceStyle 同一套变量（由 App 写入根节点） */
 .map-chrome-surface-fallback {
   /* 只绘制渐变；半透明纯色底与渐变叠加会让上下端的 alpha 相互影响。 */
@@ -1018,16 +1001,6 @@ body {
   opacity: 0;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .theme-chrome-interactive,
-  .theme-chrome-interactive::before,
-  .theme-chrome-interactive .project-list-kind-badge,
-  .theme-chrome-interactive .project-list-meta,
-  .theme-chrome-interactive .project-list-more-button {
-    transition: none;
-  }
 }
 
 .map-chrome-content-light .text-gray-900,
@@ -1376,29 +1349,6 @@ body {
   .chrome-responsive-anchored-exiting { animation: chrome-menu-exit 180ms ease-in both; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .chrome-sheet-entering,
-  .chrome-sheet-exiting,
-  .chrome-sheet-backdrop-entering,
-  .chrome-sheet-backdrop-exiting,
-  .chrome-menu-entering,
-  .chrome-menu-exiting,
-  .chrome-dialog-entering,
-  .chrome-dialog-exiting,
-  .note-editor-panel--anchored.note-editor-panel--anchored-entering,
-  .note-editor-panel--anchored.note-editor-panel--anchored-exiting,
-  .chrome-note-slot.chrome-note-slot-entering,
-  .chrome-note-slot.chrome-note-slot-exiting,
-  .chrome-dialog-backdrop-entering,
-  .chrome-dialog-backdrop-exiting,
-  .chrome-responsive-sheet-entering,
-  .chrome-responsive-sheet-exiting,
-  .chrome-responsive-anchored-entering,
-  .chrome-responsive-anchored-exiting {
-    animation-duration: 1ms;
-  }
-}
-
 /* 紧凑工作区的即时操作采用底部 sheet。面板外壳贴到物理屏幕底部，
  * 安全区只留给内部内容，避免 iPhone 上既露底色缝隙、又遮住末端按钮。 */
 @media (max-width: 639px) {
@@ -1743,67 +1693,77 @@ body {
   background-color: rgb(255 255 255 / 0.1);
 }
 
-.chrome-raised {
-  background-color: #fff;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
-}
-.map-chrome-content-dark .chrome-raised {
-  background-color: rgb(255 255 255 / 0.2);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.45);
-}
-
-/* 胶囊滑块按 Chrome 明暗反转相对面板的明度：
- * 亮色面板使用暗轨道，暗色面板使用亮轨道；填充段沿同方向再加强一档。 */
-.chrome-capsule-slider,
-.chrome-toggle-track {
-  --chrome-slider-track-bg: rgb(15 23 42 / 0.1);
-  --chrome-slider-track-shadow: inset 0 1px 2px rgb(15 23 42 / 0.16), inset 0 1px 0 rgb(255 255 255 / 0.22);
-  --chrome-slider-fill-bg: rgb(15 23 42 / 0.16);
-  --chrome-slider-fill-shadow: 1px 0 2px rgb(15 23 42 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.16);
-}
-
-.chrome-capsule-slider.map-chrome-content-dark,
-.chrome-toggle-track--dark {
-  --chrome-slider-track-bg: rgb(255 255 255 / 0.1);
-  --chrome-slider-track-shadow: inset 0 1px 2px rgb(0 0 0 / 0.35), inset 0 0 0 1px rgb(255 255 255 / 0.04);
-  --chrome-slider-fill-bg: rgba(255, 255, 255, 0.2);
-  --chrome-slider-fill-shadow: 1px 0 2px rgb(0 0 0 / 0.28), inset 0 1px 0 rgb(255 255 255 / 0.14);
-}
-
-.chrome-capsule-track {
-  background-color: var(--chrome-slider-track-bg);
-  box-shadow: var(--chrome-slider-track-shadow);
-}
-
-/* 设置中的开关关闭时也是槽位；开启时由内联主题色覆盖轨道，圆形手柄保持中性凸起材质。 */
-.chrome-toggle-track {
-  background-color: var(--chrome-slider-track-bg);
-  box-shadow: var(--chrome-slider-track-shadow);
-}
-
-.chrome-capsule-fill {
-  background-color: var(--chrome-slider-fill-bg);
-  box-shadow: var(--chrome-slider-fill-shadow);
-}
-
-/* 单行文本输入与滑块共用同一组「内凹槽」明暗关系：输入框本身不再带描边。 */
-.chrome-input-well {
-  --chrome-input-well-bg: rgb(15 23 42 / 0.1);
-  --chrome-input-well-shadow: inset 0 1px 2px rgb(15 23 42 / 0.16), inset 0 1px 0 rgb(255 255 255 / 0.22);
+:root, .map-chrome-content-light, .chrome-input-well--light, .chrome-toggle-track--light {
+  --chrome-well-bg: rgb(15 23 42 / 0.1);
+  --chrome-well-shadow: inset 0 1px 2px rgb(15 23 42 / 0.16);
+  --chrome-raised-bg: rgb(255 255 255 / 0.94);
+  --chrome-raised-shadow: 0 1px 3px rgb(15 23 42 / 0.16), inset 0 1px 0 rgb(255 255 255 / 0.5);
   --chrome-input-well-fg: rgb(0 0 0 / 0.78);
   --chrome-input-well-placeholder: rgb(0 0 0 / 0.42);
-  border: 0 !important;
-  background-color: var(--chrome-input-well-bg) !important;
-  box-shadow: var(--chrome-input-well-shadow);
-  color: var(--chrome-input-well-fg);
 }
 
-.chrome-input-well--dark,
-.map-chrome-content-dark .chrome-input-well {
-  --chrome-input-well-bg: rgb(255 255 255 / 0.1);
-  --chrome-input-well-shadow: inset 0 1px 2px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.08);
+.map-chrome-content-dark, .chrome-input-well--dark, .chrome-toggle-track--dark {
+  --chrome-well-bg: rgb(255 255 255 / 0.1);
+  --chrome-well-shadow: inset 0 1px 2px rgb(0 0 0 / 0.35);
+  --chrome-raised-bg: rgb(255 255 255 / 0.2);
+  --chrome-raised-shadow: 0 1px 3px rgb(0 0 0 / 0.32), inset 0 1px 0 rgb(255 255 255 / 0.14);
   --chrome-input-well-fg: rgb(255 255 255 / 0.9);
   --chrome-input-well-placeholder: rgb(255 255 255 / 0.45);
+}
+
+.chrome-well, .chrome-input-well, .chrome-toggle-track {
+  background-color: var(--chrome-well-bg);
+  box-shadow: var(--chrome-well-shadow);
+}
+
+.chrome-well {
+  --well-radius: 10px;
+  --well-pad: 3px;
+  border-radius: var(--well-radius);
+  height: 2.25rem;
+}
+
+@media (min-width: 640px) {
+  .chrome-well { height: 2.5rem; }
+}
+
+.chrome-well--compact {
+  --well-radius: 8px;
+  --well-pad: 2px;
+  height: 1.75rem;
+}
+
+.chrome-well--pill {
+  --well-radius: 9999px;
+  --chrome-raised-bg: rgb(255 255 255 / 0.2);
+}
+
+.chrome-well-rail {
+  position: absolute;
+  inset: var(--well-pad);
+  pointer-events: none;
+}
+
+.chrome-raised {
+  background-color: var(--chrome-raised-bg);
+  box-shadow: var(--chrome-raised-shadow);
+}
+
+.chrome-well-rail > .chrome-raised {
+  height: 100%;
+  border-radius: calc(var(--well-radius) - var(--well-pad));
+}
+
+.chrome-well:focus-visible,
+.chrome-well[role="radiogroup"]:has(:focus-visible) {
+  outline: 2px solid rgb(100 116 139 / 0.7);
+  outline-offset: 2px;
+}
+
+.chrome-input-well {
+  border: 0 !important;
+  background-color: var(--chrome-well-bg) !important;
+  color: var(--chrome-input-well-fg);
 }
 
 .chrome-input-well::placeholder,
@@ -1814,7 +1774,7 @@ body {
 
 .chrome-input-well:focus,
 .chrome-input-well:focus-within {
-  box-shadow: var(--chrome-input-well-shadow), 0 0 0 2px var(--chrome-input-focus, rgb(15 23 42 / 0.2));
+  box-shadow: var(--chrome-well-shadow), 0 0 0 2px var(--chrome-input-focus, rgb(15 23 42 / 0.2));
 }
 
 .chrome-input-well input {
@@ -1844,7 +1804,7 @@ body {
   animation: chrome-field-shake 360ms ease;
 }
 
-.map-chrome-content-dark .chrome-capsule-track:focus-visible {
+.map-chrome-content-dark .chrome-well:focus-visible {
   outline: 2px solid rgb(255 255 255 / 0.42);
   outline-offset: 2px;
 }
@@ -1921,14 +1881,6 @@ body {
 
 .chrome-bottom-sheet-shift-in {
   animation: chrome-bottom-sheet-shift-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .chrome-content-shift-in,
-  .chrome-anchored-panel-shift-in,
-  .chrome-bottom-sheet-shift-in {
-    animation: none;
-  }
 }
 
 /* Fixed width for tag columns to prevent table expansion */
@@ -2106,18 +2058,6 @@ body {
 @keyframes mapp-map-pin-exit {
   from { opacity: 1; transform: translateY(0) scale(1); }
   to { opacity: 0; transform: translateY(-5px) scale(0.16); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mapp-map-pin-motion--enter,
-  .mapp-map-pin-motion--settle,
-  .mapp-map-pin-motion--exit {
-    animation-duration: 1ms;
-  }
-
-  .custom-text-label > div {
-    transition-duration: 1ms;
-  }
 }
 
 /* Project sidebar: the docked shell owns the animation and shadow. Keep its
@@ -2318,16 +2258,6 @@ body {
   to {
     opacity: 1;
     filter: drop-shadow(0 8px 14px rgb(15 23 42 / 0.12));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .board-note-elevation,
-  .board-sticker-elevation,
-  .board-note-interaction,
-  .workspace-transient-elevation {
-    transition: none;
-    animation: none;
   }
 }
 
@@ -2540,22 +2470,6 @@ body {
 }
 
 
-@media (prefers-reduced-motion: reduce) {
-  .board-note-motion--enter,
-  .board-note-motion--exit,
-  .unplaced-notes-panel--drop-target {
-    animation-duration: 1ms;
-  }
-
-  .unplaced-note-card {
-    transition-duration: 1ms;
-  }
-
-  .unplaced-note-card--departing {
-    animation-duration: 1ms;
-  }
-}
-
 /* Keep the editor inside the actual map or board even when the sidebar is docked. */
 [data-project-workspace]:has(.note-editor-overlay) { contain: layout paint; }
 [data-project-workspace] .note-editor-overlay {
@@ -2581,29 +2495,22 @@ body:has(.home-create-window,[aria-labelledby="home-settings-title"]) [data-proj
 .app-root[data-launching] [data-project-workspace] {
   translate:100% 0;pointer-events:none;visibility:hidden;transition:translate .34s cubic-bezier(.22,.8,.3,1),visibility 0s .34s;
 }
-@media (prefers-reduced-motion:no-preference) {
-  .room-window > div,.home-create-window.chrome-responsive-anchored-entering {animation: launch-window .28s ease-out both;}
-  .room-workspace:not(.from-project-list),.app-root:not([data-launching]):has([data-project-workspace]) [data-project-workspace].new-workspace {
-    animation: launch-workspace .8s cubic-bezier(.22,.8,.3,1) backwards; transition: none;
-  }
-  @keyframes launch-window {from {opacity:0;translate:0 20px}}
-  @keyframes launch-workspace {
-    0% {clip-path:inset(16px 16px 16px calc(62% + 8px) round 24px);translate:50vw 0}
-    48% {clip-path:inset(16px 16px 16px calc(62% + 8px) round 24px);translate:0 0}
-    100% {clip-path:inset(0 round 0);translate:0 0}
-  }
+.room-window > div,.home-create-window.chrome-responsive-anchored-entering {animation: launch-window .28s ease-out both;}
+.room-workspace:not(.from-project-list),.app-root:not([data-launching]):has([data-project-workspace]) [data-project-workspace].new-workspace {
+  animation: launch-workspace .8s cubic-bezier(.22,.8,.3,1) backwards; transition: none;
 }
-@media (prefers-reduced-motion:reduce){[data-home-pane],[data-project-workspace]{transition:none!important}}
+@keyframes launch-window {from {opacity:0;translate:0 20px}}
+@keyframes launch-workspace {
+  0% {clip-path:inset(16px 16px 16px calc(62% + 8px) round 24px);translate:50vw 0}
+  48% {clip-path:inset(16px 16px 16px calc(62% + 8px) round 24px);translate:0 0}
+  100% {clip-path:inset(0 round 0);translate:0 0}
+}
 
 .room-host {position:fixed!important; inset:0; margin:0!important; z-index:3000!important; contain:none!important; background:transparent!important;}
 .room-workspace {contain:layout paint;}
 
-@media (prefers-reduced-motion:no-preference) {
-  .room-point-list button {animation: room-point-enter .22s ease-out backwards;}
-  @keyframes room-point-enter {from {opacity:0; translate:0 6px}}
-}
-
-
+.room-point-list button {animation: room-point-enter .22s ease-out backwards;}
+@keyframes room-point-enter {from {opacity:0; translate:0 6px}}
 
 /* Short home layouts use a single vertical scrollport. */
 .home-scroll-page.home-scroll-page {
@@ -2645,13 +2552,11 @@ body:has(.home-create-window) .app-root[data-vertical] [data-home-pane],
 .app-root[data-vertical]:is([data-rooms],[data-launching]) [data-home-pane] {translate:0 105%}
 body:has(.home-create-window,[aria-labelledby="home-settings-title"]) .app-root[data-vertical] [data-project-workspace]:has([data-plaza-host]),
 .app-root[data-vertical][data-launching] [data-project-workspace] {translate:0 -105%}
-@media(prefers-reduced-motion:no-preference){
- .app-root[data-vertical] :is(.room-workspace:not(.from-project-list),.new-workspace){animation-name:launch-vertical!important}
- @keyframes launch-vertical {
-  0% {clip-path:inset(16px 16px calc(62% + 8px) round 24px);translate:0 -50vh}
-  48% {clip-path:inset(16px 16px calc(62% + 8px) round 24px);translate:0 0}
-  100% {clip-path:inset(0 round 0)}
- }
+.app-root[data-vertical] :is(.room-workspace:not(.from-project-list),.new-workspace){animation-name:launch-vertical!important}
+@keyframes launch-vertical {
+ 0% {clip-path:inset(16px 16px calc(62% + 8px) round 24px);translate:0 -50vh}
+ 48% {clip-path:inset(16px 16px calc(62% + 8px) round 24px);translate:0 0}
+ 100% {clip-path:inset(0 round 0)}
 }
 
 .app-root[data-vertical]:has(.bottom-project-handle) .ui-workspace-view-switcher,
@@ -2681,3 +2586,30 @@ body:has(.home-create-window,[aria-labelledby="home-settings-title"]) .app-root[
     overflow-y: auto;
   }
 }
+
+/* The resolved preference covers portals too. A short final frame preserves
+   animationend, final keyframes and any handlers that remove departing items. */
+html[data-motion="reduce"],
+html[data-motion="reduce"] *,
+html[data-motion="reduce"] *::before,
+html[data-motion="reduce"] *::after {
+  animation-duration: 1ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}
+
+/* Leaflet waits for transitionend before committing a native zoom. */
+html[data-motion="reduce"] .leaflet-zoom-anim .leaflet-zoom-animated {
+  transition-duration: 1ms !important;
+}
+
+html[data-motion="reduce"] .project-manager-load-bar-fill--indeterminate {
+  animation: none;
+  left: 10%;
+  width: 40%;
+  opacity: 0.85;
+}
+html[data-motion="reduce"] .module-load-progress__shine { display: none; }

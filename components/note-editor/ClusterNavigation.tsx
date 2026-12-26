@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React from 'react';
 
 interface ClusterNavigationProps {
@@ -17,6 +18,7 @@ export const ClusterNavigation: React.FC<ClusterNavigationProps> = ({
   onNext,
   onBeforeNavigate
 }) => {
+  const msg = useMessages();
   if (total <= 1) return null;
 
   return (
@@ -36,7 +38,7 @@ export const ClusterNavigation: React.FC<ClusterNavigationProps> = ({
         style={currentIndex !== 0 ? { color: 'white' } : undefined}
         onMouseEnter={(e) => currentIndex !== 0 && (e.currentTarget.style.color = themeColor)}
         onMouseLeave={(e) => currentIndex !== 0 && (e.currentTarget.style.color = 'white')}
-        title="Previous note"
+        title={msg("上一篇便签")}
       >
         <svg
           width="40"
@@ -71,7 +73,7 @@ export const ClusterNavigation: React.FC<ClusterNavigationProps> = ({
         style={currentIndex !== total - 1 ? { color: 'white' } : undefined}
         onMouseEnter={(e) => currentIndex !== total - 1 && (e.currentTarget.style.color = themeColor)}
         onMouseLeave={(e) => currentIndex !== total - 1 && (e.currentTarget.style.color = 'white')}
-        title="Next note"
+        title={msg("下一篇便签")}
       >
         <svg
           width="40"

@@ -8,11 +8,12 @@ import { DeferredNoteEditor } from './DeferredNoteEditor';
 export function noteEditorSlot(
   compact: boolean,
   surfaceStyle: CSSProperties,
-  props: Omit<NoteEditorProps, 'shell'>
+  props: Omit<NoteEditorProps, 'shell'>,
+  msg: (key: string) => string = key => key
 ): ChromeNoteSlotSpec {
   return {
-    backdropLabel: '关闭编辑器',
-    'aria-label': '便签编辑器',
+    backdropLabel: msg('关闭编辑器'),
+    'aria-label': msg('便签编辑器'),
     ...chromeNoteEditorSlotLayout(compact, surfaceStyle),
     children: <DeferredNoteEditor {...props} shell={false} />
   };

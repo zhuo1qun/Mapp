@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { Calendar, Check, X } from 'lucide-react';
 import { computeAnchoredPanelPlacement } from '../ui/anchoredPanelPlacement';
@@ -50,6 +51,7 @@ export const NoteTimeRangeControl: React.FC<NoteTimeRangeControlProps> = ({
   onProvideDismiss,
   onBeforeOpen
 }) => {
+  const msg = useMessages();
   const chromeAppearance = useChromeAppearance(chromeAppearanceProp);
   const [isEditingTime, setIsEditingTime] = useState(false);
   const [editingStartYear, setEditingStartYear] = useState('');
@@ -133,15 +135,15 @@ export const NoteTimeRangeControl: React.FC<NoteTimeRangeControlProps> = ({
   }, [onProvideDismiss, closeTimeEdit]);
 
   const timeDisplay = useMemo(() => {
-    if (startYear == null) return '时间';
+    if (startYear == null) return msg('时间');
     if (endYear != null && endYear !== startYear) return `${startYear}–${endYear}`;
     return String(startYear);
-  }, [startYear, endYear]);
+  }, [startYear, endYear, msg]);
 
   const editingTimePreview = useMemo(() => {
     const s = editingStartYear.trim();
     const e = editingEndYear.trim();
-    if (!s) return '时间';
+    if (!s) return msg('时间');
     const ps = parseInt(s, 10);
     if (Number.isNaN(ps)) return s;
     if (!e) return String(ps);
@@ -149,7 +151,7 @@ export const NoteTimeRangeControl: React.FC<NoteTimeRangeControlProps> = ({
     if (Number.isNaN(pe)) return `${ps}–${e}`;
     if (pe !== ps) return `${ps}–${pe}`;
     return String(ps);
-  }, [editingStartYear, editingEndYear]);
+  }, [editingStartYear, editingEndYear, msg]);
 
   const openTimeEdit = () => {
     onBeforeOpen?.();
@@ -194,13 +196,13 @@ export const NoteTimeRangeControl: React.FC<NoteTimeRangeControlProps> = ({
         className={`${NOTE_EDITOR_ADD_PILL_CLASS} max-w-full ${
           isEditingTime || hasTime ? NOTE_EDITOR_ADD_PILL_ACTIVE : NOTE_EDITOR_ADD_PILL_IDLE
         }`}
-        title="点击修改起止时间"
+        title={msg("点击修改起止时间")}
         aria-expanded={isEditingTime}
       >
         {hasTime || isEditingTime ? (
           <span className="truncate pr-1.5">{isEditingTime ? editingTimePreview : timeDisplay}</span>
         ) : (
-          <NoteEditorAddPillLabel>+ 时间</NoteEditorAddPillLabel>
+          <NoteEditorAddPillLabel>{msg("+ 时间")}</NoteEditorAddPillLabel>
         )}
         <Calendar size={14} strokeWidth={2} className="shrink-0" aria-hidden />
       </button>
@@ -256,7 +258,7 @@ export const NoteTimeRangeControl: React.FC<NoteTimeRangeControlProps> = ({
                 saveTimeEdit();
               }}
               className="shrink-0 p-1.5"
-              title="保存起止时间"
+              title={msg("保存起止时间")}
             >
               <Check size={16} className="text-green-600" />
             </ChromeActionButton>
@@ -266,7 +268,7 @@ export const NoteTimeRangeControl: React.FC<NoteTimeRangeControlProps> = ({
                 closeTimeEdit();
               }}
               className="shrink-0 p-1.5"
-              title="取消"
+              title={msg("取消")}
             >
               <X size={16} />
             </ChromeActionButton>

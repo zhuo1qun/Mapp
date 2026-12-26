@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '../../utils/preferences/motion';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMountedRef } from '../hooks/useMountedRef';
 import type { NoteSelection } from '../hooks/useNoteSelection';
@@ -74,7 +75,7 @@ export function useBoardNoteMotion({
 
   const openNewBoardNoteEditorAfterIntro = useCallback((elapsedMs = 0) => {
     if (introTimerRef.current !== null) window.clearTimeout(introTimerRef.current);
-    const remainingIntroMs = Math.max(120, BOARD_NOTE_INTRO_MS - elapsedMs);
+    const remainingIntroMs = prefersReducedMotion() ? 0 : Math.max(120, BOARD_NOTE_INTRO_MS - elapsedMs);
     introTimerRef.current = window.setTimeout(() => {
       introTimerRef.current = null;
       setIsIntroPending(false);
@@ -107,7 +108,7 @@ export function useBoardNoteMotion({
     clearIntroTimers();
     setIsIntroPending(false);
     if (introNote) {
-      if (reason === 'saved') {
+      if (reason === 'saved' || prefersReducedMotion()) {
         setIntroNote(null);
       } else {
         const introNoteId = introNote.id;

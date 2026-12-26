@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import type { ImageEditAction } from '../hooks/useImageEditing';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -72,6 +73,7 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
   panelChromeStyle,
   chromeAppearance: chromeAppearanceProp
 }) => {
+  const msg = useMessages();
   const chromeAppearance = useChromeAppearance(chromeAppearanceProp);
   const isCanvasWindow = presentation === 'canvas-window';
   const localFileInputRef = useRef<HTMLInputElement>(null);
@@ -172,7 +174,7 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
             data-workspace-link-target={isCanvasWindow ? 'media-detail' : undefined}
             role="dialog"
             aria-modal={isCanvasWindow ? undefined : true}
-            aria-label={isLassoMode ? '套索裁剪' : '媒体详情'}
+            aria-label={isLassoMode ? msg("套索裁剪") : msg("媒体详情")}
             ref={mediaSurfaceRef}
             className={`note-editor-media-detail ${isCanvasWindow ? 'note-editor-aux-panel relative z-20' : ''} map-chrome-content-${chromeAppearance} ${CHROME_DIALOG_SURFACE_SHELL_CLASS} flex min-h-0 flex-col overflow-hidden ${
               isCanvasWindow
@@ -220,8 +222,8 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
               {isLassoMode ? (
                 <button
                   type="button"
-                  aria-label="返回媒体详情"
-                  title="返回媒体详情"
+                  aria-label={msg("返回媒体详情")}
+                  title={msg("返回媒体详情")}
                   disabled={!!editAction}
                   onClick={onBackFromLasso}
                   className="chrome-menu-item inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent text-gray-500 disabled:opacity-40"
@@ -232,21 +234,21 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
 
               <div className={`min-w-0 flex-1 ${isCompactMediaSheet ? 'hidden' : ''}`}>
                 <h3 className="truncate text-[11px] font-medium uppercase tracking-wide text-gray-400">
-                  {isLassoMode ? '套索裁剪' : '媒体详情'}
+                  {isLassoMode ? msg("套索裁剪") : msg("媒体详情")}
                 </h3>
                 {isLassoMode ? (
                   <p className="mt-0.5 truncate text-[11px] text-gray-500">
-                    {editStatus || '沿主体拖出一圈，松手后点完成'}
+                    {editStatus || msg('沿主体拖出一圈，松手后点完成')}
                   </p>
                 ) : (
                   <p className="mt-0.5 truncate text-[11px] text-gray-500">
                     {showMaskControls
                       ? editStatus || (hasMask
                           ? maskEnabled
-                            ? '蒙版已应用，最终呈现处理后的图片'
-                            : '当前呈现原图，蒙版仍保留'
-                          : '选择一种方式创建蒙版')
-                      : '查看媒体原图'}
+                            ? msg('蒙版已应用，最终呈现处理后的图片')
+                            : msg('当前呈现原图，蒙版仍保留')
+                          : msg('选择一种方式创建蒙版'))
+                      : msg("查看媒体原图")}
                   </p>
                 )}
               </div>
@@ -254,8 +256,8 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
               {!isCompactMediaSheet ? (
                 <button
                   type="button"
-                  aria-label="关闭媒体详情"
-                  title="关闭媒体详情"
+                  aria-label={msg("关闭媒体详情")}
+                  title={msg("关闭媒体详情")}
                   onClick={onClose}
                   className="chrome-menu-item inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent text-gray-500"
                 >
@@ -272,10 +274,10 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
                     disabled={!!editAction}
                     onClick={() => void onRotateCounterClockwise()}
                     className="chrome-menu-item inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 text-[11px] font-medium text-gray-600 disabled:cursor-wait disabled:opacity-50"
-                    title="逆时针旋转 90°"
+                    title={msg("逆时针旋转 90°")}
                   >
                     {editAction === 'rotate' ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />}
-                    逆时针旋转
+                    {msg("逆时针旋转")}
                   </button>
                 ) : null}
                 {onAutoRemoveBackground ? (
@@ -284,10 +286,10 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
                     disabled={!!editAction}
                     onClick={() => void onAutoRemoveBackground()}
                     className="chrome-menu-item inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 text-[11px] font-medium text-gray-600 disabled:cursor-wait disabled:opacity-50"
-                    title={hasMask ? '用自动抠图重新制作并替换当前蒙版' : '在本机自动识别主体并创建蒙版'}
+                    title={hasMask ? msg("用自动抠图重新制作并替换当前蒙版") : msg("在本机自动识别主体并创建蒙版")}
                   >
                     {editAction === 'auto' ? <Loader2 size={13} className="animate-spin" /> : <Wand2 size={13} />}
-                    {editAction === 'auto' ? '处理中' : '一键抠图'}
+                    {editAction === 'auto' ? msg("处理中") : msg("一键抠图")}
                   </button>
                 ) : null}
                 {onStartLasso ? (
@@ -296,22 +298,22 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
                     disabled={!!editAction}
                     onClick={onStartLasso}
                     className="chrome-menu-item inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 text-[11px] font-medium text-gray-600 disabled:opacity-40"
-                    title={hasMask ? '用套索重新制作并替换当前蒙版' : '用套索圈选主体并创建蒙版'}
+                    title={hasMask ? msg("用套索重新制作并替换当前蒙版") : msg("用套索圈选主体并创建蒙版")}
                   >
                     <LassoSelect size={13} />
-                    套索裁剪
+                    {msg("套索裁剪")}
                   </button>
                 ) : null}
                 {showMaskControls ? (
                   <div className="ml-auto flex h-8 items-center gap-2 pl-1">
                     <span className={`text-[11px] font-medium ${hasMask ? 'text-gray-500' : 'text-gray-300'}`}>
-                      应用蒙版
+                      {msg("应用蒙版")}
                     </span>
                     <ChromeToggle
                       checked={hasMask && maskEnabled}
                       onCheckedChange={(next) => onMaskEnabledChange?.(next)}
                       themeColor={themeColor}
-                      label="应用蒙版"
+                      label={msg("应用蒙版")}
                       disabled={!hasMask || !!editAction}
                     />
                   </div>
@@ -328,14 +330,14 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
                 <div className="map-chrome-content-light w-full max-w-[22rem] rounded-2xl border border-white/70 bg-white/95 p-4 shadow-2xl">
                   <div className="flex items-start gap-3">
                     <div className="min-w-0 flex-1">
-                      <h4 className="text-sm font-semibold text-gray-800">需要可读取的图片副本</h4>
+                      <h4 className="text-sm font-semibold text-gray-800">{msg("需要可读取的图片副本")}</h4>
                       <p className="mt-1 text-xs leading-5 text-gray-500">
-                        图片站点允许显示，但禁止网页读取像素。已尝试自动转存；你可以在原图页面复制图片，再直接从剪贴板继续，无需先下载文件。
+                        {msg("图片站点允许显示，但禁止网页读取像素。已尝试自动转存；你可以在原图页面复制图片，再直接从剪贴板继续，无需先下载文件。")}
                       </p>
                     </div>
                     <button
                       type="button"
-                      aria-label="关闭图片引导"
+                      aria-label={msg("关闭图片引导")}
                       onClick={onDismissRemoteAccess}
                       disabled={remoteAccessBusy}
                       className="chrome-menu-item inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-0 bg-transparent text-gray-500 disabled:opacity-40"
@@ -359,7 +361,7 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
                       style={{ backgroundColor: themeColor }}
                     >
                       {remoteAccessBusy ? <Loader2 size={14} className="animate-spin" /> : <ClipboardPaste size={14} />}
-                      读取剪贴板
+                      {msg("读取剪贴板")}
                     </button>
                     <button
                       type="button"
@@ -368,7 +370,7 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
                       className="chrome-menu-item inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border-0 bg-transparent px-3 text-xs font-medium text-gray-600 disabled:opacity-50"
                     >
                       <Upload size={14} />
-                      选择本地图片
+                      {msg("选择本地图片")}
                     </button>
                     <a
                       href={remoteAccessUrl}
@@ -377,7 +379,7 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
                       className="chrome-menu-item inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-gray-600 no-underline"
                     >
                       <ExternalLink size={14} />
-                      打开原图
+                      {msg("打开原图")}
                     </a>
                   </div>
                   <input
@@ -407,7 +409,7 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
                   {images.length > 1 && previewIndex > 0 ? (
                     <button
                       type="button"
-                      aria-label="上一张"
+                      aria-label={msg("上一张")}
                       onClick={() => onChangeIndex(previewIndex - 1)}
                       className="chrome-menu-item absolute left-3 z-10 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-gray-600"
                     >
@@ -417,7 +419,7 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
                   {canShowImage ? (
                     <img
                       src={previewImage}
-                      alt="媒体预览"
+                      alt={msg("媒体预览")}
                       onLoad={(event) => {
                         const { naturalWidth, naturalHeight } = event.currentTarget;
                         if (naturalWidth > 0 && naturalHeight > 0) {
@@ -430,12 +432,12 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
                       className="max-h-full max-w-full object-contain drop-shadow-[0_12px_28px_rgba(0,0,0,0.24)]"
                     />
                   ) : (
-                    <div className="px-8 py-12 text-sm text-gray-500">图片加载中…</div>
+                    <div className="px-8 py-12 text-sm text-gray-500">{msg("图片加载中…")}</div>
                   )}
                   {images.length > 1 && previewIndex < images.length - 1 ? (
                     <button
                       type="button"
-                      aria-label="下一张"
+                      aria-label={msg("下一张")}
                       onClick={() => onChangeIndex(previewIndex + 1)}
                       className="chrome-menu-item absolute right-3 z-10 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-gray-600"
                     >
@@ -462,7 +464,7 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
           >
             <button
               type="button"
-              aria-label="关闭媒体详情"
+              aria-label={msg("关闭媒体详情")}
               className="absolute inset-0 cursor-default border-0 bg-transparent"
               onClick={onClose}
             />

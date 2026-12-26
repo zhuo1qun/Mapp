@@ -1,3 +1,4 @@
+import { mapMotionOptions } from '../../utils/map/mapMotion';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { Map as LeafletMap } from 'leaflet';
 import type { useGeolocation } from './useGeolocation';
@@ -46,7 +47,7 @@ export function useMapLocationControls({
       // 取消仍在跑的自动/旧请求，避免其延迟结果随后覆盖这次即时定位。
       cancelPendingMapLocate(projectId);
       setViewPositionCache(projectId, 'map', { center: [currentLocation.lat, currentLocation.lng], zoom: 16 });
-      liveMap.flyTo([currentLocation.lat, currentLocation.lng], 16, { duration: 0.9 });
+      liveMap.flyTo([currentLocation.lat, currentLocation.lng], 16, mapMotionOptions(0.9));
       return;
     }
 
@@ -73,7 +74,7 @@ export function useMapLocationControls({
       if (map?.getContainer().isConnected) {
         cancelPendingMapLocate(projectId, gen);
         setViewPositionCache(projectId, 'map', { center: [loc.lat, loc.lng], zoom: 16 });
-        map.flyTo([loc.lat, loc.lng], 16, { duration: 0.9 });
+        map.flyTo([loc.lat, loc.lng], 16, mapMotionOptions(0.9));
         return;
       }
 
@@ -104,7 +105,7 @@ export function useMapLocationControls({
             center: [loc.lat, loc.lng],
             zoom: 16
           });
-          map.flyTo([loc.lat, loc.lng], 16, { duration: 0.9 });
+          map.flyTo([loc.lat, loc.lng], 16, mapMotionOptions(0.9));
         }
       })
       .finally(() => {

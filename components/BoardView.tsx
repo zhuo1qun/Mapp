@@ -1,3 +1,5 @@
+import { display } from '../utils/preferences/viewDisplay';
+import { useI18n } from '../utils/i18n';
 import {noteHasBoardMedia, boardPresentationOf} from '../utils/persistence/mediaDisplay';
 import { usePointClipboard } from './hooks/usePointClipboard';
 import { CopySelection } from './note-editor/PointShare';
@@ -72,7 +74,6 @@ import { createBoardPointerMoveHandler } from './board/createBoardPointerMoveHan
 import { createBoardPointerUpHandler } from './board/createBoardPointerUpHandler';
 import { resolveBoardFrameLayout } from '../utils/board/boardFrameLayout';
 import { resolveBoardFrameTitleTint } from '../utils/board/boardFrameTitleStyle';
-import type { BoardMediaMode } from '../utils/board/boardMediaPresentation';
 import { ChromeIconButton } from './ui/ChromeIconButton';
 import { LayerToolbarIcon } from './ui/LayerToolbarIcon';
 import { WORKSPACE_TRANSIENT_DISMISS_EVENT } from '../utils/ui/workspaceTransientDismiss';
@@ -137,7 +138,6 @@ interface BoardViewProps {
   mapUiChromeBlurPx?: number;
   onMapUiChromeBlurPxChange?: (blurPx: number) => void;
   mapStyleId?: string;
-  onMapStyleChange?: (styleId: string) => void;
 }
 
 const BoardViewComponent: React.FC<BoardViewProps> = ({
@@ -172,8 +172,8 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
   mapUiChromeBlurPx = 4,
   onMapUiChromeBlurPxChange,
   mapStyleId = 'carto-light-nolabels',
-  onMapStyleChange,
 }) => {
+  const { msg, t } = useI18n();
   /** 渲染用：资产 ID → data URL；写回仍用 props.notes */
   const displayNotes = useNotesWithResolvedMedia(notes);
   const ch = panelChromeStyle;
@@ -286,8 +286,7 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
     boardLongPressStartRef, boardLongPressTriggeredRef, scheduleBoardLongPress, clearBoardLongPress, commitBoardLongPressPreview
   } = creation;
   
-  const [showBoardMedia, setShowBoardMedia] = useState(true);
-  const [boardMediaMode, setBoardMediaMode] = useState<BoardMediaMode>('background');
+  const [showBoardMedia] = display.boardMedia.useValue();
   const [showLayerPanel, setShowLayerPanel] = useState(false);
   const [showSettingsPanel, setShowSettingsPanel] = useState(false);
   const settingsButtonRef = useRef<HTMLButtonElement>(null);
@@ -311,10 +310,10 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
   }, [notes, showBoardMedia, filterSelection]);
 
   const projectFull = project as Project | undefined;
-  usePointClipboard(projectFull, onUpdateProject, !!editingNote, selectedNoteIds, undefined, () => ({
+  usePointClipboard(projectFull, onUpdateProject, !!editingNote, selectedNoteIds, { anchor: () => ({
     x: ((containerRef.current?.clientWidth ?? innerWidth) / 2 - transform.x) / transform.scale,
     y: ((containerRef.current?.clientHeight ?? innerHeight) / 2 - transform.y) / transform.scale
-  }));
+  }) });
   const updateLayerSettings = useCallback((patch: Partial<Project>) => {
     if (projectFull) void onUpdateProject?.({ ...projectFull, ...patch });
   }, [onUpdateProject, projectFull]);
@@ -1082,7 +1081,6 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
               isNoteVisibleInUnifiedLayer(note, mergedProjectBoardLayers, graphLayerGroupStandard)
             }
             showMedia={showBoardMedia}
-            mediaMode={boardMediaMode}
             workspaceEditMode={workspaceEditMode}
             standardSizeScale={project?.standardSizeScale || 1}
             selectedNoteId={selectedNoteId}
@@ -1146,8 +1144,8 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
                 }
                 scaleHandleTitle={
                   selectedNoteIds.size > 1
-                    ? '拖动以聚散选中卡片'
-                    : '拖动缩放，按住 Shift 可自由变形'
+                    ? msg("拖动以聚散选中卡片")
+                    : msg("拖动缩放，按住 Shift 可自由变形")
                 }
                 onScaleStart={handleSelectionChromeHandleStart}
                 onElementChange={setSelectionOverlayElement}
@@ -1204,8 +1202,8 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
                           panelChromeStyle={panelChromeStyle}
                           title={
                             selectedNoteIds.size === 1
-                              ? '为便签添加标签'
-                              : `为 ${selectedNoteIds.size} 个便签添加标签`
+                              ? msg("为便签添加标签")
+                              : t(`为 ${selectedNoteIds.size} 个便签添加标签`, `Tag ${selectedNoteIds.size} notes`)
                           }
                           label={batchTagLabel}
                           onLabelChange={setBatchTagLabel}
@@ -1258,7 +1256,7 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
                     setShowSettingsPanel((v) => !v);
                     setShowLayerPanel(false);
                   }}
-                  tooltip="设置"
+                  tooltip={msg("设置")}
                 >
                   <Settings size={18} className="sm:w-5 sm:h-5" />
                 </ChromeIconButton>
@@ -1275,7 +1273,7 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
                             setShowLayerPanel(!showLayerPanel);
                             setShowSettingsPanel(false);
                         }}
-                        tooltip="筛选"
+                        tooltip={msg("筛选")}
                     >
                         <LayerToolbarIcon layerGroupStandard={graphLayerGroupStandard} />
                     </ChromeIconButton>
@@ -1295,11 +1293,11 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
                       return {
                         align: 'start' as const,
                         surface: 'window' as const,
-                        backdropLabel: '关闭设置',
+                        backdropLabel: msg("关闭设置"),
                         className: CHROME_TOOLBAR_WINDOW_CLASS,
                         style: panelChromeStyle,
                         role: 'dialog',
-                        'aria-label': '设置',
+                        'aria-label': msg("画布设置"),
                         children: (
                           <SettingsPanel
                             shell={false}
@@ -1317,12 +1315,6 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
                             onMapUiChromeOpacityBottomChange={onMapUiChromeOpacityBottomChange ?? (() => {})}
                             mapUiChromeBlurPx={mapUiChromeBlurPx}
                             onMapUiChromeBlurPxChange={onMapUiChromeBlurPxChange ?? (() => {})}
-                            currentMapStyle={mapStyleId}
-                            onMapStyleChange={onMapStyleChange ?? (() => {})}
-                            showBoardMedia={showBoardMedia}
-                            onShowBoardMediaChange={setShowBoardMedia}
-                            boardMediaMode={boardMediaMode}
-                            onBoardMediaModeChange={setBoardMediaMode}
                           />
                         )
                       };
@@ -1330,11 +1322,11 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
                     return {
                       align: 'start' as const,
                       surface: 'window' as const,
-                      backdropLabel: '关闭筛选',
+                      backdropLabel: msg("关闭筛选"),
                       className: CHROME_TOOLBAR_WINDOW_CLASS,
                       style: panelChromeStyle,
                       role: 'dialog',
-                      'aria-label': '筛选',
+                      'aria-label': msg("筛选"),
                       children: projectFull ? (
                         <div className="pointer-events-auto flex min-h-0 min-w-0 flex-1 flex-col">
                           <ProjectNotesLayerPanel
@@ -1449,7 +1441,7 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
               mapUiChromeOpacity,
               mapUiChromeBlurPx,
               chromeAppearance
-            });
+            }, msg);
           }}
         />
 
@@ -1523,7 +1515,7 @@ const BoardViewComponent: React.FC<BoardViewProps> = ({
         variant={(pendingKeyboardDeleteIds?.length ?? 0) > 1 ? 'notes-batch' : 'note'}
         titleHint={
           pendingKeyboardDeleteIds?.length === 1
-            ? parseNoteContent(notes.find((note) => note.id === pendingKeyboardDeleteIds[0])?.text || '').title || '无标题'
+            ? parseNoteContent(notes.find((note) => note.id === pendingKeyboardDeleteIds[0])?.text || '').title || msg('无标题')
             : undefined
         }
         batchCount={pendingKeyboardDeleteIds?.length}

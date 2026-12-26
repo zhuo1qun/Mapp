@@ -8,7 +8,7 @@ const IMAGE_URL_RE = /\.(?:avif|bmp|gif|heic|heif|jpe?g|png|svg|tiff?|webp)(?:[?
 
 export function isEditablePasteTarget(target: EventTarget | null): boolean {
   const el = target instanceof Element ? target : null;
-  return !!el?.closest('input, textarea, select, [contenteditable="true"], .ProseMirror');
+  return !!el?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], .ProseMirror');
 }
 
 export function isLikelyImageUrl(value: string): boolean {

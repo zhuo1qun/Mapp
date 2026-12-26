@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React, { CSSProperties, RefObject } from 'react';
 import { Tag as TagIcon } from 'lucide-react';
 import { ChromeWindow } from '../ui/ChromeWindow';
@@ -53,6 +54,7 @@ export const BoardBrowseTagFilterPanel: React.FC<BoardBrowseTagFilterPanelProps>
   onCancel,
   onApply
 }) => {
+  const msg = useMessages();
   const compact = useCompactViewport();
   const visible = open && !isEditMode && selectedCount > 1;
   const position = useFixedAnchorPosition(
@@ -66,12 +68,12 @@ export const BoardBrowseTagFilterPanel: React.FC<BoardBrowseTagFilterPanelProps>
     <>
       <div className="flex items-center gap-2 px-3 py-2 text-xs font-bold uppercase tracking-wide text-gray-500">
         <TagIcon size={14} className="shrink-0 text-gray-500" />
-        按标签筛选
+        {msg("按标签筛选")}
       </div>
       <div className="mb-1 h-px bg-gray-100" />
       <div className="max-h-64 overflow-y-auto px-1">
         <label className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 hover:bg-gray-50">
-          <span className="text-sm text-gray-700">默认（不进行标签筛选）</span>
+          <span className="text-sm text-gray-700">{msg("默认（不进行标签筛选）")}</span>
           <input
             type="checkbox"
             checked={pendingDefault}
@@ -95,7 +97,7 @@ export const BoardBrowseTagFilterPanel: React.FC<BoardBrowseTagFilterPanelProps>
         </label>
         {selectionHasUntagged && (
           <label className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 hover:bg-gray-50">
-            <span className="text-sm text-gray-700">无标签</span>
+            <span className="text-sm text-gray-700">{msg("无标签")}</span>
             <input
               type="checkbox"
               checked={pendingUntagged}
@@ -159,7 +161,7 @@ export const BoardBrowseTagFilterPanel: React.FC<BoardBrowseTagFilterPanelProps>
           onPointerDown={(ev) => ev.stopPropagation()}
           className="cursor-pointer rounded-lg border-0 px-2.5 py-1.5 text-sm text-gray-600 hover:bg-gray-100"
         >
-          取消
+          {msg("取消")}
         </button>
         <button
           type="button"
@@ -172,7 +174,7 @@ export const BoardBrowseTagFilterPanel: React.FC<BoardBrowseTagFilterPanelProps>
           className="text-theme-chrome-fg cursor-pointer rounded-lg border-0 px-2.5 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-40"
           style={{ backgroundColor: themeColor }}
         >
-          确定
+          {msg("确定")}
         </button>
       </div>
     </>
@@ -187,7 +189,7 @@ export const BoardBrowseTagFilterPanel: React.FC<BoardBrowseTagFilterPanelProps>
       surface="window"
       open={visible}
       onClose={onCancel}
-      backdropLabel="关闭筛选"
+      backdropLabel={msg("关闭筛选")}
       top={position?.top ?? null}
       left={position?.left ?? null}
       className={cardClass}

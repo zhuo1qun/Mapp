@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React, { CSSProperties } from 'react';
 import { Clock } from 'lucide-react';
 import { ChromeTextField } from '../ui/ChromeTextField';
@@ -25,6 +26,7 @@ export const BoardBatchTimePanel: React.FC<BoardBatchTimePanelProps> = ({
   onBatchTimeEndStrChange,
   onApply
 }) => {
+  const msg = useMessages();
   const chromeAppearance = useChromeAppearance();
   const scopeLabel = selectedCount === 1 ? '为当前便签设置起止年' : `为 ${selectedCount} 个便签设置起止年`;
 
@@ -46,7 +48,7 @@ export const BoardBatchTimePanel: React.FC<BoardBatchTimePanelProps> = ({
         themeColor={themeColor}
         containerClassName="h-8 w-16 shrink-0 sm:h-8"
         className="px-1.5 text-xs"
-        aria-label="起始年（留空清空时间）"
+        aria-label={msg("起始年（留空清空时间）")}
       />
       <span className="text-xs text-gray-400" aria-hidden>–</span>
       <ChromeTextField
@@ -58,7 +60,7 @@ export const BoardBatchTimePanel: React.FC<BoardBatchTimePanelProps> = ({
         themeColor={themeColor}
         containerClassName="h-8 w-20 shrink-0 sm:h-8"
         className="px-1.5 text-xs"
-        aria-label="结束年"
+        aria-label={msg("结束年")}
       />
       <ChromeActionButton
         themeColor={themeColor}
@@ -71,7 +73,7 @@ export const BoardBatchTimePanel: React.FC<BoardBatchTimePanelProps> = ({
         className="px-2 py-1"
         title={scopeLabel}
       >
-        完成
+        {msg("完成")}
       </ChromeActionButton>
     </div>
   );

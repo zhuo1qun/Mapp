@@ -1,3 +1,6 @@
+import { useAppearancePreferences } from './utils/preferences/appearance';
+import { useMessages } from './utils/i18n';
+import { useReducedMotion } from './utils/preferences/motion';
 import { loadEditorResource } from './utils/resources/featureResources';
 import {SubsetWindow} from './components/SubsetWindow';
 import {decodePoints,pointData,isPointLink,encodePoints} from './utils/clipboard/pointCode';
@@ -58,9 +61,6 @@ import {
   mapChromeControlStyle,
   mapChromeControlHoverBackground,
   resolveChromeAppearance,
-  DEFAULT_MAP_UI_CHROME_OPACITY,
-  DEFAULT_MAP_UI_CHROME_OPACITY_BOTTOM,
-  DEFAULT_MAP_UI_CHROME_BLUR_PX
 } from './utils/map/mapChromeStyle';
 import { ChromeAppearanceContext } from './components/ui/chromeAppearanceContext';
 import { applyThemeChromeCssVars } from './utils/theme/themeChrome';
@@ -148,6 +148,7 @@ const Playground = lazy(() =>
 );
 
 export default function App() {
+  const msg = useMessages();
   const emptyNotes = useMemo(() => [], []);
   const emptyFrames = useMemo(() => [], []);
 
@@ -213,8 +214,8 @@ export default function App() {
       if(!location.hash.startsWith('#mapp-room='))return;
       const params=new URLSearchParams(location.hash.slice(1));
       const id=params.get('mapp-room'),code=params.get('code');
-      if(!id||!code||code.length>64){alert('房间邀请链接不完整');return}
-      if(import.meta.env.VITE_ROOMS_ENABLED!=='true'){alert('当前版本尚未开启协作房间');return}
+      if(!id||!code||code.length>64){alert(msg("房间邀请链接不完整"));return}
+      if(import.meta.env.VITE_ROOMS_ENABLED!=='true'){alert(msg("当前版本尚未开启协作房间"));return}
       history.replaceState(history.state,'',location.pathname+location.search);
       setInvite({id,code});setRoomTarget(undefined);setRoomId(null);setRoomsOpen(true);
     }
@@ -393,10 +394,8 @@ export default function App() {
     (pendingEnterWorkspaceFromHome || sidebarExpandForProjectSwitch) &&
     !projectEnterCollapsing;
 
-  const projectEnterExpandMs = useMemo(
-    () => Math.round(PROJECT_OPEN_SLIDE_DURATION_S * 1000),
-    []
-  );
+  const reducedMotion = useReducedMotion();
+  const projectEnterExpandMs = reducedMotion ? 0 : Math.round(PROJECT_OPEN_SLIDE_DURATION_S * 1000);
 
   /**
    * 项目进入前半段：维持原有的全宽展开与两帧绘制等待。
@@ -433,7 +432,7 @@ export default function App() {
 
   /** 项目进入后半段：全宽短暂停留后收束为侧栏。 */
   const completeProjectEnter = useCallback(async () => {
-    await waitForAnimation(projectEnterExpandMs + PROJECT_ENTER_SETTLE_MS);
+    if (projectEnterExpandMs) await waitForAnimation(projectEnterExpandMs + PROJECT_ENTER_SETTLE_MS);
     setIsSidebarOpen(true);
     setSidebarDockedInline(true);
     setProjectEnterCollapsing(true);
@@ -493,7 +492,7 @@ export default function App() {
         setLinkOpening(false);
         receivePoint(note);
         if(activeProject||roomId)handleBackToHome();
-      }catch{setLinkOpening(false);alert('无法读取分享链接，请检查链接是否完整。')}
+      }catch{setLinkOpening(false);alert(msg("无法读取分享链接，请检查链接是否完整。"))}
     };
     receive();window.addEventListener('hashchange',receive);
     return ()=>window.removeEventListener('hashchange',receive);
@@ -508,15 +507,15 @@ export default function App() {
         if(!latest)throw Error();
         const key=encodePoints([edited]);
         if(latest.notes.some(n=>{try{return encodePoints([n])===key}catch{return false}})){
-          alert('广场已保存这个点位');setPlaza(latest);
+          alert(msg("广场已保存这个点位"));setPlaza(latest);
         }else await savePlaza({...latest,notes:[...latest.notes,edited]});
         setSidebarDockedInline(true);
         setIsSidebarOpen(true);
         dismissPreview();
-        window.setTimeout(() => void projectState.loadProjects(), Math.ceil(PROJECT_OPEN_SLIDE_DURATION_S * 1000) + 80);
+        window.setTimeout(() => void projectState.loadProjects(), reducedMotion ? 0 : projectEnterExpandMs + 80);
       };
       if(navigator.locks)await navigator.locks.request('mapp-plaza-'+plazaId,save);else await save();
-    }catch(error){alert('保存失败，请重试');throw error}finally{setReceiving(false)}
+    }catch(error){alert(msg("保存失败，请重试"));throw error}finally{setReceiving(false)}
   }
   const vertical = !projectSidebarLargeViewport;
   const [viewportH,setViewportH]=useState(window.innerHeight);
@@ -802,16 +801,16 @@ export default function App() {
     if (!returnHomeClearingSelection || sidebarExpandingToHome) return;
     const id = window.setTimeout(() => {
       setSidebarExpandingToHome(true);
-    }, Math.round(PROJECT_RETURN_HOME_SELECTION_DURATION_S * 1000));
+    }, reducedMotion ? 0 : Math.round(PROJECT_RETURN_HOME_SELECTION_DURATION_S * 1000));
     return () => window.clearTimeout(id);
-  }, [returnHomeClearingSelection, sidebarExpandingToHome]);
+  }, [returnHomeClearingSelection, sidebarExpandingToHome, reducedMotion]);
 
   useEffect(() => {
     if (!sidebarExpandingToHome) return;
     const expandMs = Math.round(PROJECT_OPEN_SLIDE_DURATION_S * 1000);
     const verticalMoveMs = Math.round(PROJECT_RETURN_HOME_LIST_MOVE_DURATION_S * 1000);
     // 选中态已在展开前播完；这里等侧栏宽度与 Hero/列表落位走完再切主页数据。
-    const ms = Math.max(expandMs * 2 + 80, verticalMoveMs + 80);
+    const ms = reducedMotion ? 0 : Math.max(expandMs * 2 + 80, verticalMoveMs + 80);
     const id = window.setTimeout(() => {
       const pid = expandToHomeProjectIdRef.current;
       expandToHomeProjectIdRef.current = null;
@@ -838,6 +837,7 @@ export default function App() {
     return () => window.clearTimeout(id);
   }, [
     sidebarExpandingToHome,
+    reducedMotion,
     clearMapNavigation,
     clearBoardNavigation,
     setCurrentProjectId,
@@ -938,7 +938,7 @@ export default function App() {
       {isProjectEnterTransition ? null : (
         <>
           <Loader2 size={32} className="animate-spin shrink-0" aria-hidden />
-          <span className="text-sm font-medium">加载项目…</span>
+          <span className="text-sm font-medium">{msg("加载项目…")}</span>
         </>
       )}
     </div>
@@ -946,8 +946,8 @@ export default function App() {
 
   const projectManagerLazyFallback = (
     <ModuleLoadProgress
-      title="正在加载项目模块"
-      description="正在准备项目列表与工作区"
+      title={msg("正在加载项目模块")}
+      description={msg("正在准备项目列表与工作区")}
       icon={<Grid size={22} aria-hidden />}
       themeColor={themeColor}
     />
@@ -955,13 +955,13 @@ export default function App() {
 
   const workspaceModuleMeta = useMemo(() => {
     if (viewMode === 'map') {
-      return { title: '正在加载地图模块', icon: <MapIcon size={22} aria-hidden /> };
+      return { title: msg("正在加载地图模块"), icon: <MapIcon size={22} aria-hidden /> };
     }
     if (viewMode === 'board') {
-      return { title: '正在加载画布模块', icon: <Grid size={22} aria-hidden /> };
+      return { title: msg("正在加载画布模块"), icon: <Grid size={22} aria-hidden /> };
     }
-    return { title: '正在加载表格模块', icon: <Table2 size={22} aria-hidden /> };
-  }, [viewMode]);
+    return { title: msg("正在加载表格模块"), icon: <Table2 size={22} aria-hidden /> };
+  }, [viewMode, msg]);
 
   const workspaceModuleLoadingFallback = (
     <ModuleLoadProgress
@@ -978,14 +978,19 @@ export default function App() {
     isProjectEnterTransition || sidebarExpandingToHome;
 
   // Map Style State
-  const [mapStyle, setMapStyle] = useState<string>('carto-light-nolabels');
-
-  const [mapUiChromeOpacity, setMapUiChromeOpacity] = useState(DEFAULT_MAP_UI_CHROME_OPACITY);
-  const [mapUiChromeOpacityBottom, setMapUiChromeOpacityBottom] = useState(
-    DEFAULT_MAP_UI_CHROME_OPACITY_BOTTOM
-  );
-  const [mapUiChromeBlurPx, setMapUiChromeBlurPx] = useState(DEFAULT_MAP_UI_CHROME_BLUR_PX);
-  const [uiDarkMode, setUiDarkMode] = useState(false);
+  const [legacyStyle, setLegacyStyle] = useState('carto-light-nolabels');
+  const projectStyle = (activeProject ?? plaza)?.mapStyleId;
+  const mapStyle = MAP_STYLE_OPTIONS.some(option => option.id === projectStyle) ? projectStyle! : legacyStyle;
+  const setProjectMapStyle = (mapStyleId: string) => {
+    if (!activeProject || activeProject.id !== currentProjectId || activeProject.mapStyleId === mapStyleId) return;
+    void projectState.updateProject({ ...activeProject, mapStyleId })
+      .catch(() => window.alert(msg('保存失败，请重试')));
+  };
+  const {
+    mapUiChromeOpacity, mapUiChromeOpacityBottom, mapUiChromeBlurPx, uiDarkMode,
+    handleThemeColorChange, handleMapUiChromeOpacityChange, handleMapUiChromeOpacityBottomChange,
+    handleMapUiChromeBlurPxChange, handleUiDarkModeChange
+  } = useAppearancePreferences(setThemeColor);
 
   const appViewportSurface = resolveAppViewportSurface({
     hasActiveProject: Boolean(activeProject),
@@ -1056,80 +1061,19 @@ export default function App() {
     root.style.setProperty('--map-ui-chrome-blur-px', b === 0 ? '0px' : `${b}px`);
   }, [mapUiChromeOpacity, mapUiChromeOpacityBottom, mapUiChromeBlurPx]);
 
-  // Load Theme Color from IndexedDB
-  useEffect(() => {
-    const loadThemeColor = async () => {
-      try {
-        const savedColor = await get<string>('mapp-theme-color');
-        if (savedColor) {
-          setThemeColor(savedColor);
-          // Update CSS variables
-          const darkR = Math.max(0, Math.floor(parseInt(savedColor.slice(1, 3), 16) * 0.9));
-          const darkG = Math.max(0, Math.floor(parseInt(savedColor.slice(3, 5), 16) * 0.9));
-          const darkB = Math.max(0, Math.floor(parseInt(savedColor.slice(5, 7), 16) * 0.9));
-          const darkHex = '#' + [darkR, darkG, darkB].map(x => {
-            const hex = x.toString(16);
-            return hex.length === 1 ? '0' + hex : hex;
-          }).join('').toUpperCase();
-          
-          document.documentElement.style.setProperty('--theme-color', savedColor);
-          document.documentElement.style.setProperty('--theme-color-dark', darkHex);
-          
-          // Update meta theme-color
-          const metaThemeColor = document.querySelector('meta[name="theme-color"]');
-          if (metaThemeColor) {
-            metaThemeColor.setAttribute('content', savedColor);
-          }
-        }
-      } catch (err) {
-        console.error("Failed to load theme color", err);
-      }
-    };
-    loadThemeColor();
-  }, []);
-
   // Load Map Style from IndexedDB
   useEffect(() => {
     const loadMapStyle = async () => {
       try {
         const savedStyle = await get<string>('mapp-map-style');
-        if (savedStyle) {
-          setMapStyle(savedStyle);
+        if (savedStyle && MAP_STYLE_OPTIONS.some(option => option.id === savedStyle)) {
+          setLegacyStyle(savedStyle);
         }
       } catch (err) {
         console.error("Failed to load map style", err);
       }
     };
     loadMapStyle();
-  }, []);
-
-  useEffect(() => {
-    const loadMapUiChrome = async () => {
-      try {
-        const savedOpacity = await get<number>('mapp-map-ui-chrome-opacity');
-        if (typeof savedOpacity === 'number' && !Number.isNaN(savedOpacity)) {
-          setMapUiChromeOpacity(Math.min(1, Math.max(0.15, savedOpacity)));
-        }
-        const savedOpacityBottom = await get<number>('mapp-map-ui-chrome-opacity-bottom');
-        if (typeof savedOpacityBottom === 'number' && !Number.isNaN(savedOpacityBottom)) {
-          setMapUiChromeOpacityBottom(Math.min(1, Math.max(0.15, savedOpacityBottom)));
-        } else if (typeof savedOpacity === 'number' && !Number.isNaN(savedOpacity)) {
-          // 旧版本只有一个透明度；首次升级保持上下相同，避免材质突然变化。
-          setMapUiChromeOpacityBottom(Math.min(1, Math.max(0.15, savedOpacity)));
-        }
-        const savedBlur = await get<number>('mapp-map-ui-chrome-blur-px');
-        if (typeof savedBlur === 'number' && !Number.isNaN(savedBlur)) {
-          setMapUiChromeBlurPx(Math.min(48, Math.max(0, Math.round(savedBlur))));
-        }
-        const savedDark = await get<boolean>('mapp-ui-dark-mode');
-        if (typeof savedDark === 'boolean') {
-          setUiDarkMode(savedDark);
-        }
-      } catch (err) {
-        console.error('Failed to load map UI chrome settings', err);
-      }
-    };
-    loadMapUiChrome();
   }, []);
 
   useEffect(() => {
@@ -1585,57 +1529,6 @@ export default function App() {
     }
   };
 
-  const handleThemeColorChange = async (color: string) => {
-    // Update React state first
-    setThemeColor(color);
-
-    // Calculate dark variant
-    const darkR = Math.max(0, Math.floor(parseInt(color.slice(1, 3), 16) * 0.9));
-    const darkG = Math.max(0, Math.floor(parseInt(color.slice(3, 5), 16) * 0.9));
-    const darkB = Math.max(0, Math.floor(parseInt(color.slice(5, 7), 16) * 0.9));
-    const darkHex = '#' + [darkR, darkG, darkB].map(x => {
-      const hex = x.toString(16);
-      return hex.length === 1 ? '0' + hex : hex;
-    }).join('').toUpperCase();
-
-    // Update CSS variables for immediate visual feedback
-    document.documentElement.style.setProperty('--theme-color', color);
-    document.documentElement.style.setProperty('--theme-color-dark', darkHex);
-
-    // Update meta theme-color
-    const metaThemeColor = document.querySelector('meta[name="theme-color"]');
-    if (metaThemeColor) {
-      metaThemeColor.setAttribute('content', color);
-    }
-
-    // Save to IndexedDB
-    await set('mapp-theme-color', color);
-    await set('mapp-theme-color-dark', darkHex);
-  };
-
-  const handleMapUiChromeOpacityChange = async (opacity: number) => {
-    const o = Math.min(1, Math.max(0.15, opacity));
-    setMapUiChromeOpacity(o);
-    await set('mapp-map-ui-chrome-opacity', o);
-  };
-
-  const handleMapUiChromeOpacityBottomChange = async (opacity: number) => {
-    const o = Math.min(1, Math.max(0.15, opacity));
-    setMapUiChromeOpacityBottom(o);
-    await set('mapp-map-ui-chrome-opacity-bottom', o);
-  };
-
-  const handleMapUiChromeBlurPxChange = async (blurPx: number) => {
-    const b = Math.min(48, Math.max(0, Math.round(blurPx)));
-    setMapUiChromeBlurPx(b);
-    await set('mapp-map-ui-chrome-blur-px', b);
-  };
-
-  const handleUiDarkModeChange = async (dark: boolean) => {
-    setUiDarkMode(dark);
-    await set('mapp-ui-dark-mode', dark);
-  };
-
   const openPlayground = useCallback(() => {
     if (!isSupabaseEnabled()) return;
     window.history.pushState({}, '', '/playground');
@@ -1707,7 +1600,7 @@ export default function App() {
             onThemeColorChange={handleThemeColorChange}
             uiDarkMode={uiDarkMode}
             onUiDarkModeChange={handleUiDarkModeChange}
-            initialMapStyle={mapStyle}
+            initialMapStyle={legacyStyle}
             mapUiChromeOpacity={mapUiChromeOpacity}
             mapUiChromeOpacityBottom={mapUiChromeOpacityBottom}
             mapUiChromeBlurPx={mapUiChromeBlurPx}
@@ -1763,7 +1656,7 @@ export default function App() {
             style={panelChromeStyle}
           >
             <Loader2 size={28} className="animate-spin shrink-0 text-gray-700" aria-hidden />
-            <p className="text-center text-sm font-medium text-gray-700">正在删除项目文件…</p>
+            <p className="text-center text-sm font-medium text-gray-700">{msg("正在删除项目文件…")}</p>
           </div>
         </div>
       )}
@@ -1858,11 +1751,6 @@ export default function App() {
                   onMapUiChromeBlurPxChange={handleMapUiChromeBlurPxChange}
                   uiDarkMode={uiDarkMode}
                   onUiDarkModeChange={handleUiDarkModeChange}
-                  currentMapStyle={mapStyle}
-                  onMapStyleChange={(styleId) => {
-                    setMapStyle(styleId);
-                    set('mapp-map-style', styleId);
-                  }}
                   />
                 </Suspense>
               </MotionDiv>
@@ -1923,8 +1811,8 @@ export default function App() {
           themeColor={themeColor}
           chromeOpacity={mapUiChromeOpacity}
           chromeBlurPx={mapUiChromeBlurPx}
-          title="拖入 JSON 或 CSV 以导入"
-          description="数据会导入当前表格项目"
+          title={msg("拖入 JSON 或 CSV 以导入")}
+          description={msg("数据会导入当前表格项目")}
           onDismiss={tableGraphDataFileDrop.dismissDrag}
         />
         <Suspense fallback={workspaceModuleLoadingFallback}>
@@ -1948,7 +1836,7 @@ export default function App() {
             onThemeColorChange={handleThemeColorChange}
             uiDarkMode={uiDarkMode}
             onUiDarkModeChange={handleUiDarkModeChange}
-            initialMapStyle={mapStyle}
+            initialMapStyle={legacyStyle}
             mapUiChromeOpacity={mapUiChromeOpacity}
             mapUiChromeOpacityBottom={mapUiChromeOpacityBottom}
             mapUiChromeBlurPx={mapUiChromeBlurPx}
@@ -1964,7 +1852,7 @@ export default function App() {
         {(roomId || activeProject) && !(!roomId && roomsOpen) && (
         vertical ? (
           !isEditorOpen && !mappingWorkspaceEditMode && isUIVisible && !inProjectHomeTransition &&
-          <button type="button" aria-label={isSidebarOpen?'收起项目栏':'展开项目栏'} aria-expanded={isSidebarOpen}
+          <button type="button" aria-label={isSidebarOpen?msg("收起项目栏"):msg("展开项目栏")} aria-expanded={isSidebarOpen}
             className="bottom-project-handle absolute bottom-0 left-1/2 z-[2005] flex w-14 -translate-x-1/2 items-center justify-center rounded-t-xl pt-2 text-theme-chrome-fg shadow-lg"
             style={{backgroundColor:themeColor,paddingBottom:isSidebarOpen?'8px':'max(8px, var(--app-safe-bottom, 0px))'}}
             onClick={()=>{if(isSidebarOpen)closeProjectSidebar();else{setSidebarDockedInline(true);setIsSidebarOpen(true)}}}>
@@ -2093,7 +1981,7 @@ export default function App() {
             }}
             themeColor={themeColor}
             mapStyleId={mapStyle}
-            onMapStyleChange={setMapStyle}
+            onMapStyleChange={setProjectMapStyle}
             showImportMenu={showMapImportMenu}
             setShowImportMenu={setShowMapImportMenu}
             showBorderPanel={showBorderPanel}
@@ -2205,7 +2093,6 @@ export default function App() {
             mapUiChromeBlurPx={mapUiChromeBlurPx}
             onMapUiChromeBlurPxChange={handleMapUiChromeBlurPxChange}
             mapStyleId={mapStyle}
-            onMapStyleChange={setMapStyle}
           />
           )
         ) : (
@@ -2249,7 +2136,6 @@ export default function App() {
             mapUiChromeBlurPx={mapUiChromeBlurPx}
             onMapUiChromeBlurPxChange={handleMapUiChromeBlurPxChange}
             mapStyleId={mapStyle}
-            onMapStyleChange={setMapStyle}
             projectId={currentProjectId ?? ''}
             onUpdateProject={handleUpdateProject}
           />
@@ -2257,7 +2143,7 @@ export default function App() {
         )}
           </>
         ) : plazaReady && plaza ? (
-          <section data-plaza-host data-preview={incoming?true:undefined} aria-label="广场" className="relative h-full w-full">
+          <section data-plaza-host data-preview={incoming?true:undefined} aria-label={msg("广场")} className="relative h-full w-full">
             <div className="h-full w-full" inert={!incoming}>
             <MapView previewPoint={incoming} key={plaza.id} project={plaza} projectId={plaza.id}
               workspaceEditMode={plazaEdit} onWorkspaceEditModeChange={setPlazaEdit}
@@ -2280,7 +2166,7 @@ export default function App() {
         </WorkspaceErrorBoundary>
         </Suspense>
         {workspaceCovered && framed && !roomsOpen && !inProjectHomeTransition && (
-          <button type="button" aria-label={workspacePreview ? '全屏打开广场' : '收起项目栏'}
+          <button type="button" aria-label={workspacePreview ? msg("全屏打开广场") : msg("收起项目栏")}
             className="absolute inset-0 z-[3000] w-full cursor-pointer touch-manipulation bg-transparent focus-visible:ring-2 focus-visible:ring-inset"
             data-expand-workspace=""
             onClick={event => { if (event.detail === 0) void expandWorkspace(); }} />

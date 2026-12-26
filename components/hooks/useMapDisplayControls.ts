@@ -1,18 +1,19 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { display } from '../../utils/preferences/viewDisplay';
+import { useEffect, type Dispatch, type SetStateAction } from 'react';
 
 export function useMapDisplayControls() {
-  const [showTextLabels, setShowTextLabels] = useState(false);
-  const [showMapMedia, setShowMapMedia] = useState(true);
-  const [showMapScale, setShowMapScale] = useState(true);
+  const [showTextLabels, setShowTextLabels] = display.labels.useValue();
+  const [showMapMedia, setShowMapMedia] = display.mapMedia.useValue();
+  const [showMapScale, setShowMapScale] = display.scale.useValue();
   // Pin size control
-  const [pinSize, setPinSize] = useState(1.0); // Scale factor for pin size
+  const [pinSize, setPinSize] = display.pinSize.useValue(); // Scale factor for pin size
   // 媒体型点位独立于普通泪滴图钉，默认以更易辨识的 96px 缩略图呈现。
-  const [imageSize, setImageSize] = useState(1.0);
+  const [imageSize, setImageSize] = display.imageSize.useValue();
   // Label size control (independent)
-  const [labelSize, setLabelSize] = useState(1.0);
+  const [labelSize, setLabelSize] = display.labelSize.useValue();
 
   // Cluster threshold control
-  const [clusterThreshold, setClusterThreshold] = useState(40); // Distance threshold for clustering
+  const [clusterThreshold, setClusterThreshold] = display.cluster.useValue(); // Distance threshold for clustering
 
   return {
     showTextLabels, setShowTextLabels, showMapMedia, setShowMapMedia, showMapScale, setShowMapScale,
@@ -32,7 +33,7 @@ export function useMapLabelShortcut(isEditorOpen: boolean, setShowTextLabels: Di
         return;
       }
 
-      if (e.key.toLowerCase() === 't' && !isEditorOpen) {
+      if (!e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat && e.key.toLowerCase() === 't' && !isEditorOpen) {
         setShowTextLabels(prev => !prev);
       }
     };

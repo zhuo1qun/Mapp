@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { get } from 'idb-keyval';
 import { Note } from '../../types';
 
 interface UseAppStateReturn {
@@ -53,22 +52,6 @@ export const useAppState = (): UseAppStateReturn => {
 
   const mapViewFileInputRef = useRef<HTMLInputElement | null>(null);
   const sidebarButtonDragRef = useRef({ isDragging: false, startY: 0, startButtonY: 0 });
-
-  // Load theme color on mount
-  useEffect(() => {
-    const loadThemeColor = async () => {
-      try {
-        const saved = await get('app-theme-color');
-        if (saved) {
-          setThemeColor(saved);
-        }
-      } catch (error) {
-        console.warn('Failed to load theme color:', error);
-      }
-    };
-
-    loadThemeColor();
-  }, []);
 
   // Set initial sidebar button position
   useEffect(() => {

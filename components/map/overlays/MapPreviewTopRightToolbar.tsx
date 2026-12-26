@@ -1,3 +1,4 @@
+import { useMessages } from '../../../utils/i18n';
 import React from 'react';
 import { Download } from 'lucide-react';
 import { MapSearchPanel, type BorderSearchState } from '../controls/MapSearchPanel';
@@ -33,6 +34,7 @@ export function MapPreviewTopRightToolbar({
   onCloseBorderPanel,
   onExportStandaloneTab,
 }: MapPreviewTopRightToolbarProps) {
+  const msg = useMessages();
   return (
     <div
       data-allow-context-menu
@@ -54,7 +56,7 @@ export function MapPreviewTopRightToolbar({
         onClose={onCloseBorderPanel}
       />
       <ChromeIconButton
-        tooltip="导出"
+        tooltip={msg("导出")}
         chromeSurfaceStyle={chromeSurfaceStyle}
         chromeHoverBackground={chromeHoverBackground}
         onClick={onExportStandaloneTab}

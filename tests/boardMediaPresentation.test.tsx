@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
 import type { Note } from '../types';
-import { boardAttachedStickerBottomClass, BoardNoteObject } from '../components/note/BoardNoteObject';
+import { BoardNoteObject } from '../components/note/BoardNoteObject';
 import { boardNoteVisibleForMediaSetting } from '../components/board/BoardNoteLayer';
 
 const note = (overrides: Partial<Note> = {}): Note => ({
@@ -22,33 +22,29 @@ const note = (overrides: Partial<Note> = {}): Note => ({
   ...overrides
 });
 
-function render(mode: 'background' | 'sticker', showMedia = true, overrides: Partial<Note> = {}) {
+function render(showMedia = true, overrides: Partial<Note> = {}) {
   return TestRenderer.create(
     <BoardNoteObject
       note={note(overrides)}
       selected={false}
       contentWidth={208}
       showMedia={showMedia}
-      mediaMode={mode}
     />
   ).root;
 }
 
-const backgroundImages = render('background').findAllByType('img');
+const backgroundImages = render().findAllByType('img');
 assert.equal(backgroundImages.length, 1);
 assert.match(String(backgroundImages[0].props.className), /opacity-35/);
 
-const stickerImages = render('sticker').findAllByType('img');
-assert.equal(stickerImages.length, 1);
-assert.match(String(stickerImages[0].props.className), /board-sticker-elevation/);
-assert.doesNotMatch(String(stickerImages[0].props.className), /opacity-35/);
-
-const taggedNote = note({ tags: [{ id: 'tag', label: '标签', color: '#333' }] });
-assert.equal(boardAttachedStickerBottomClass(taggedNote, true), '-bottom-[42%]');
-assert.equal(boardAttachedStickerBottomClass(taggedNote, false), '-bottom-[32%]');
-
-assert.equal(render('sticker', false).findAllByType('img').length, 0);
+for (const boardPresentation of ['summary', 'detail'] as const) {
+  const images = render(true, {boardPresentation}).findAllByType('img');
+  assert.equal(images.length, 1);
+  assert.match(images[0].props.className, /opacity-35/);
+}
+assert.equal(boardNoteVisibleForMediaSetting(note({ boardPresentation:'media' }), false), false);
+assert.equal(render(false).findAllByType('img').length, 0);
 assert.equal(boardNoteVisibleForMediaSetting(note({ text: '' }), false), false);
 assert.equal(boardNoteVisibleForMediaSetting(note(), false), true);
 
-console.log('PASS: Board media switches between background, attached sticker, and hidden states');
+console.log('PASS: Board media uses paper backgrounds and independent media visibility');

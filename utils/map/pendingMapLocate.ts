@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '../preferences/motion';
 /**
  * GPS / 定位飞入意图：跨 MapView 卸载（切换看板等）仍然保留。
  * 定位进行中禁止用当前镜头覆盖缓存，避免回到地图时落到半途坐标。
@@ -108,7 +109,7 @@ export function applyReadyMapLocate(
       Math.abs(center.lng - ready.lng) < 1e-5 &&
       Math.abs(zoom - ready.zoom) < 0.08;
 
-    if (alreadyThere || !animate) {
+    if (alreadyThere || !animate || prefersReducedMotion()) {
       if (!alreadyThere) {
         map.setView([ready.lat, ready.lng], ready.zoom, { animate: false });
       }

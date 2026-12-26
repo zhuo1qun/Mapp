@@ -1,3 +1,5 @@
+import { useMessages } from '../../../utils/i18n';
+import { prefersReducedMotion } from '../../../utils/preferences/motion';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Note } from '../../../types';
@@ -90,6 +92,7 @@ export function UnplacedNotesSidebar({
   onDropFiles,
   isDark = false
 }: Props) {
+  const msg = useMessages();
   const [selectedNoteIds, setSelectedNoteIds] = useState<Set<string>>(() => new Set());
   const [lastSelectedNoteId, setLastSelectedNoteId] = useState<string | null>(null);
   const [draggedNoteIds, setDraggedNoteIds] = useState<Set<string>>(() => new Set());
@@ -147,6 +150,11 @@ export function UnplacedNotesSidebar({
       clearTimeout(panelTransitionTimerRef.current);
       panelTransitionTimerRef.current = null;
     }
+    if (prefersReducedMotion()) {
+      setIsMounted(open);
+      setIsVisible(open);
+      return;
+    }
     if (open) {
       setIsMounted(true);
       // 两帧：先让离屏初态真正绘制，再切到在场态；否则 React 批处理会吞掉过渡。
@@ -174,7 +182,7 @@ export function UnplacedNotesSidebar({
    */
   useLayoutEffect(() => {
     if (!isVisible || typeof window === 'undefined') return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if (prefersReducedMotion()) return;
     const previous = cardRectsRef.current;
     const next = new Map<string, DOMRect>();
     const orderedIds = visibleOrderedNotes.map((note) => note.id);
@@ -238,7 +246,7 @@ export function UnplacedNotesSidebar({
         ? [{ id: note.id, note, rect, isSticker: noteRendersAsBoardSticker(note) }]
         : [];
     });
-    if (removed.length) {
+    if (removed.length && !prefersReducedMotion()) {
       setDepartingCards((current) => [
         ...current.filter((card) => !removed.some((removedCard) => removedCard.id === card.id)),
         ...removed
@@ -445,7 +453,7 @@ export function UnplacedNotesSidebar({
         receivingDrop ? 'unplaced-notes-panel--drop-target bg-white/20' : ''
       }`}
       style={panelStyle}
-      aria-label="待定位箱"
+      aria-label={msg("待定位箱")}
       aria-expanded={isExpanded}
       onPointerDown={(event) => event.stopPropagation()}
       onPointerMove={(event) => event.stopPropagation()}
@@ -457,7 +465,7 @@ export function UnplacedNotesSidebar({
           className="pointer-events-none absolute left-1/2 top-4 z-10 -translate-x-1/2 rounded-full px-3 py-1 text-xs font-bold text-white shadow-md"
           style={{ backgroundColor: themeColor }}
         >
-          暂存 {dropCount} 项
+          {msg("暂存")} {dropCount} {msg("项")}
         </div>
       ) : null}
       <div

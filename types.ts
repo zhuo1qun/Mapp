@@ -319,6 +319,7 @@ export interface Project extends SyncEntityMetadata {
   standardSizeScale?: number; // Global scale factor for standard note sizes (default 1)
   version?: number; // Version number for incremental sync
   storageVersion?: number; // Storage format version
+  mapStyleId?: string; // Local project basemap. Older projects inherit the browser default.
   backgroundOpacity?: number; // Background opacity for board view
   themeColor?: string; // Theme color for project
   /** 图谱视图：标签组排序与隐藏 / 权重（标签图层面板） */

@@ -7,15 +7,12 @@
 
 import { wgs84ToGcj02 } from './chinaCoords';
 
-export function hasNavigableGpsCoords(coords: { lat: number; lng: number } | null | undefined): boolean {
-  if (!coords) return false;
-  const { lat, lng } = coords;
-  if (typeof lat !== 'number' || typeof lng !== 'number' || Number.isNaN(lat) || Number.isNaN(lng)) {
-    return false;
-  }
-  if (lat === 0 && lng === 0) return false;
-  return true;
-}
+import {
+  EXTERNAL_MAP_SERVICES, externalMapShareUrl, hasNavigableGpsCoords,
+  type ExternalMapAppId
+} from './externalMapLinks';
+
+export { externalMapShareUrl, hasNavigableGpsCoords, type ExternalMapAppId };
 
 export function isLikelyIOS(): boolean {
   if (typeof navigator === 'undefined') return false;
@@ -56,30 +53,14 @@ function openNativeMapWithFallback(nativeUrl: string, fallbackUrl: string): void
   }, 900);
 }
 
-export type ExternalMapAppId = 'system' | 'apple' | 'amap' | 'baidu' | 'google';
+export type ExternalMapAppChoice = { id: ExternalMapAppId; label: string };
 
-export type ExternalMapAppChoice = {
-  id: ExternalMapAppId;
-  label: string;
-  hint?: string;
-};
-
-/**
- * 可选地图应用列表。首项固定为 Apple 地图，所有项只查看点位。
- */
-export function listExternalMapApps(): ExternalMapAppChoice[] {
-  const apps: ExternalMapAppChoice[] = [
-    {
-      id: 'apple',
-      label: 'Apple 地图'
-    }
-  ];
-  apps.push(
-    { id: 'amap', label: '高德地图' },
-    { id: 'baidu', label: '百度地图' },
-    { id: 'google', label: 'Google 地图' }
-  );
-  return apps;
+export function listExternalMapApps(
+  translate: (zh: string, en: string) => string = zh => zh
+): ExternalMapAppChoice[] {
+  return EXTERNAL_MAP_SERVICES.map(({ id, label, englishLabel }) => ({
+    id, label: translate(label, englishLabel)
+  }));
 }
 
 function geoUri(lat: number, lng: number, label: string): string {
@@ -95,33 +76,6 @@ function appleMapsAppUri(lat: number, lng: number, label: string): string {
   return url;
 }
 
-function appleMapsWebUri(lat: number, lng: number, label: string): string {
-  const gcj = wgs84ToGcj02(lat, lng);
-  let url = `https://maps.apple.com/?ll=${gcj.lat},${gcj.lng}`;
-  if (label) url += `&q=${encodeURIComponent(label)}`;
-  return url;
-}
-
-function googleMapsUri(lat: number, lng: number, label: string, preferApp: boolean): string {
-  const point = `${lat},${lng}`;
-  if (preferApp && isLikelyIOS()) {
-    let url = `comgooglemaps://?center=${encodeURIComponent(point)}&zoom=16`;
-    if (label) url += `&q=${encodeURIComponent(label)}`;
-    return url;
-  }
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(point)}`;
-}
-
-function amapWebUri(lat: number, lng: number, label: string): string {
-  const gcj = wgs84ToGcj02(lat, lng);
-  const point = `${gcj.lng},${gcj.lat}`;
-  return `https://uri.amap.com/marker?position=${encodeURIComponent(point)}&name=${encodeURIComponent(label || '点位')}&src=Mapp&callnative=0`;
-}
-
-function baiduWebUri(lat: number, lng: number, label: string): string {
-  return `https://api.map.baidu.com/marker?location=${encodeURIComponent(`${lat},${lng}`)}&title=${encodeURIComponent(label || '点位')}&coord_type=wgs84&output=html&src=Mapp`;
-}
-
 function amapAppUri(lat: number, lng: number, label: string): string {
   const gcj = wgs84ToGcj02(lat, lng);
   const scheme = isLikelyIOS() ? 'iosamap' : 'androidamap';
@@ -132,32 +86,6 @@ function baiduAppUri(lat: number, lng: number, label: string): string {
   return `baidumap://map/marker?location=${lat},${lng}&title=${encodeURIComponent(label || '点位')}&coord_type=wgs84&src=Mapp`;
 }
 
-/**
- * 分享给其它应用时只使用 HTTPS 点位链接：自定义 App scheme 仅在当前设备可用，
- * 不能作为微信等接收方的可靠内容。
- */
-export function externalMapShareUrl(
-  appId: ExternalMapAppId,
-  lat: number,
-  lng: number,
-  opts?: { label?: string }
-): string | null {
-  if (!hasNavigableGpsCoords({ lat, lng })) return null;
-  const label = (opts?.label || '').trim() || 'mark';
-  switch (appId) {
-    case 'apple':
-      return appleMapsWebUri(lat, lng, label);
-    case 'amap':
-      return amapWebUri(lat, lng, label);
-    case 'baidu':
-      return baiduWebUri(lat, lng, label);
-    case 'google':
-    case 'system':
-    default:
-      return googleMapsUri(lat, lng, label, false);
-  }
-}
-
 /** 打开指定地图服务并标出点位；不发起路线导航。 */
 export function openExternalMapApp(
   appId: ExternalMapAppId,
@@ -165,50 +93,19 @@ export function openExternalMapApp(
   lng: number,
   opts?: { label?: string }
 ): void {
-  if (!hasNavigableGpsCoords({ lat, lng })) return;
-  const label = (opts?.label || '').trim() || 'mark';
+  const url = externalMapShareUrl(appId, lat, lng, opts);
+  if (!url) return;
+  const label = opts?.label?.trim() || 'mark';
 
-  switch (appId) {
-    case 'system':
-      if (isLikelyMobile()) {
-        assignUrl(geoUri(lat, lng, label));
-      } else {
-        openWebMap(googleMapsUri(lat, lng, label, false));
-      }
-      return;
-    case 'apple':
-      if (isLikelyIOS()) {
-        openNativeMapWithFallback(appleMapsAppUri(lat, lng, label), appleMapsWebUri(lat, lng, label));
-      } else {
-        openWebMap(appleMapsWebUri(lat, lng, label));
-      }
-      return;
-    case 'amap':
-      if (isLikelyMobile()) {
-        openNativeMapWithFallback(amapAppUri(lat, lng, label), amapWebUri(lat, lng, label));
-      } else {
-        openWebMap(amapWebUri(lat, lng, label));
-      }
-      return;
-    case 'baidu':
-      if (isLikelyMobile()) {
-        openNativeMapWithFallback(baiduAppUri(lat, lng, label), baiduWebUri(lat, lng, label));
-      } else {
-        openWebMap(baiduWebUri(lat, lng, label));
-      }
-      return;
-    case 'google':
-      if (isLikelyIOS()) {
-        openNativeMapWithFallback(googleMapsUri(lat, lng, label, true), googleMapsUri(lat, lng, label, false));
-      } else if (isLikelyAndroid()) {
-        assignUrl(geoUri(lat, lng, label));
-      } else {
-        openWebMap(googleMapsUri(lat, lng, label, false));
-      }
-      return;
-    default:
-      openWebMap(googleMapsUri(lat, lng, label, false));
+  if (appId === 'system' && isLikelyMobile()) return assignUrl(geoUri(lat, lng, label));
+  if (appId === 'apple' && isLikelyIOS()) return openNativeMapWithFallback(appleMapsAppUri(lat, lng, label), url);
+  if (appId === 'amap' && isLikelyMobile()) return openNativeMapWithFallback(amapAppUri(lat, lng, label), url);
+  if (appId === 'baidu' && isLikelyMobile()) return openNativeMapWithFallback(baiduAppUri(lat, lng, label), url);
+  if (appId === 'google' && isLikelyIOS()) {
+    return openNativeMapWithFallback('comgooglemaps://?q=' + encodeURIComponent(`${lat},${lng}`) + '&zoom=16', url);
   }
+  // Universal links also let Android open the selected service instead of an unrelated default app.
+  openWebMap(url);
 }
 
 /**
@@ -224,28 +121,7 @@ export function openExternalNavigation(
   lng: number,
   opts?: { label?: string }
 ): void {
-  if (!hasNavigableGpsCoords({ lat, lng })) return;
-  const label = (opts?.label || '').trim() || 'mark';
-
-  if (isLikelyAndroid()) {
-    // Android：geo: 会弹出系统「用哪个应用打开」
-    assignUrl(geoUri(lat, lng, label));
-    return;
-  }
-
-  if (isLikelyIOS()) {
-    // iOS WebView/Safari 没有多地图系统选择器；maps:// 进 App，避免 https 网页
-    assignUrl(appleMapsAppUri(lat, lng, label));
-    return;
-  }
-
-  if (isLikelyMobile()) {
-    assignUrl(geoUri(lat, lng, label));
-    return;
-  }
-
-  // 桌面：无原生地图意图时用网页
-  window.open(googleMapsUri(lat, lng, label, false), '_blank', 'noopener,noreferrer');
+  openExternalMapApp(isLikelyIOS() ? 'apple' : 'system', lat, lng, opts);
 }
 
 /** @deprecated 保留兼容；中国境内判断见 chinaCoords */

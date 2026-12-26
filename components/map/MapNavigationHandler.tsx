@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '../../utils/preferences/motion';
 import React, { useEffect } from 'react';
 import { useMap } from 'react-leaflet';
 
@@ -15,8 +16,9 @@ export const MapNavigationHandler: React.FC<MapNavigationHandlerProps> = ({ coor
       console.log('[MapNavigationHandler] Navigating to:', coords);
       try {
         const zoom = coords.zoom ?? 19;
+        const animate = !prefersReducedMotion();
         map.setView([coords.lat, coords.lng], zoom, {
-          animate: true,
+          animate,
           duration: 1
         });
 
@@ -27,7 +29,7 @@ export const MapNavigationHandler: React.FC<MapNavigationHandlerProps> = ({ coor
           } catch (error) {
             console.warn('MapNavigationHandler: Failed to call onComplete:', error);
           }
-        }, 1000);
+        }, animate ? 1000 : 0);
 
         return () => clearTimeout(timeoutId);
       } catch (error) {

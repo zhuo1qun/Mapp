@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React from 'react';
 import { DEFAULT_MAP_UI_CHROME_BLUR_PX, DEFAULT_MAP_UI_CHROME_OPACITY, mapChromeSurfaceStyle } from '../../utils/map/mapChromeStyle';
 import { ChromeDialogSurface } from './ChromeDialogSurface';
@@ -33,6 +34,7 @@ export const DeleteConfirmDialog: React.FC<DeleteConfirmDialogProps> = ({
   themeColor,
   panelChromeStyle
 }) => {
+  const msg = useMessages();
   const cardChrome =
     panelChromeStyle ??
     mapChromeSurfaceStyle(DEFAULT_MAP_UI_CHROME_OPACITY, DEFAULT_MAP_UI_CHROME_BLUR_PX);
@@ -50,7 +52,7 @@ export const DeleteConfirmDialog: React.FC<DeleteConfirmDialogProps> = ({
       <button
         type="button"
         className="absolute inset-0 bg-black/40"
-        aria-label="关闭"
+        aria-label={msg("关闭")}
         onClick={() => !confirming && onCancel()}
       />
       <ChromeDialogSurface
@@ -58,31 +60,31 @@ export const DeleteConfirmDialog: React.FC<DeleteConfirmDialogProps> = ({
         style={cardChrome}
       >
         <h2 id="delete-confirm-dialog-title" className="font-bold text-gray-900 mb-2 text-base">
-          确认删除
+          {msg("确认删除")}
         </h2>
         <p className="text-gray-600 mb-4 leading-relaxed">
           {variant === 'connection' ? (
             <>
-              确定要删除这条关联吗？
-              <span className="text-red-600 font-semibold"> 此操作无法撤回</span>。
+              {msg("确定要删除这条关联吗？")}
+              <span className="text-red-600 font-semibold"> {msg("此操作无法撤回")}</span>{msg("。")}
             </>
           ) : variant === 'notes-batch' ? (
             <>
-              确定要删除已选中的 {batchCount ?? 0} 个便签吗？
-              <span className="text-red-600 font-semibold"> 此操作无法撤回</span>
-              ，相关连线也会被移除。
+              {msg("确定要删除已选中的")} {batchCount ?? 0} {msg("个便签吗？")}
+              <span className="text-red-600 font-semibold"> {msg("此操作无法撤回")}</span>
+              {msg("，相关连线也会被移除。")}
             </>
           ) : variant === 'unplaced-notes' ? (
             <>
-              确定要永久删除待定位箱中的 {batchCount ?? 0} 个项目吗？
-              <span className="text-red-600 font-semibold"> 此操作无法撤回</span>
-              ，相关连线也会被移除。
+              {msg("确定要永久删除待定位箱中的")} {batchCount ?? 0} {msg("个项目吗？")}
+              <span className="text-red-600 font-semibold"> {msg("此操作无法撤回")}</span>
+              {msg("，相关连线也会被移除。")}
             </>
           ) : (
             <>
-              确定要删除便签「{titleHint || '无标题'}」吗？
-              <span className="text-red-600 font-semibold"> 此操作无法撤回</span>
-              ，相关连线也会被移除。
+              {msg("确定要删除便签「")}{titleHint || msg('无标题')}{msg("」吗？")}
+              <span className="text-red-600 font-semibold"> {msg("此操作无法撤回")}</span>
+              {msg("，相关连线也会被移除。")}
             </>
           )}
         </p>
@@ -93,7 +95,7 @@ export const DeleteConfirmDialog: React.FC<DeleteConfirmDialogProps> = ({
             onClick={onCancel}
             className="px-4 py-2 rounded-xl font-semibold text-gray-600 hover:bg-gray-100 transition-colors disabled:opacity-50"
           >
-            取消
+            {msg("取消")}
           </button>
           <button
             type="button"
@@ -102,7 +104,7 @@ export const DeleteConfirmDialog: React.FC<DeleteConfirmDialogProps> = ({
             className="px-4 py-2 rounded-xl font-semibold text-theme-chrome-fg shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50"
             style={{ backgroundColor: themeColor }}
           >
-            {confirming ? '处理中…' : '删除'}
+            {confirming ? msg("处理中…") : msg("删除")}
           </button>
         </div>
       </ChromeDialogSurface>

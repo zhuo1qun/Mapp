@@ -1,3 +1,4 @@
+import { useMessages } from '../utils/i18n';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CopyPlus, Loader2, MapPin } from 'lucide-react';
 import type { Note, PlaygroundEntry, Project } from '../types';
@@ -82,6 +83,7 @@ export function Playground({
   onMapUiChromeBlurPxChange: (value: number) => void;
   initialMapStyle: string;
 }) {
+  const msg = useMessages();
   const chromeAppearance = useChromeAppearance();
   const chromeContent = useMemo(
     () => mapChromeContentStyle(mapUiChromeOpacity, mapUiChromeBlurPx, chromeAppearance),
@@ -246,10 +248,10 @@ export function Playground({
 
       <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[var(--z-map-toolbar)] flex justify-center px-3 sm:bottom-5">
         <div className={`pointer-events-auto flex max-w-full items-center gap-1 rounded-xl p-1 ${MAP_CHROME_SURFACE_BORDER_CLASS}`} style={chromeContent}>
-          <ChromeIconButton type="button" onClick={onBack} themeColor={themeColor} chromeSurfaceStyle={chromeControl} chromeHoverBackground={chromeHover} className="!h-9 !w-9 !p-1.5" aria-label="返回项目"><ArrowLeft size={17} /></ChromeIconButton>
-          <div className="hidden items-center gap-1.5 px-2 text-xs font-medium sm:flex"><MapPin size={14} style={{ color: themeColor }} />{EXPIRY_HOURS} 小时临时公共地图</div>
+          <ChromeIconButton type="button" onClick={onBack} themeColor={themeColor} chromeSurfaceStyle={chromeControl} chromeHoverBackground={chromeHover} className="!h-9 !w-9 !p-1.5" aria-label={msg("返回项目")}><ArrowLeft size={17} /></ChromeIconButton>
+          <div className="hidden items-center gap-1.5 px-2 text-xs font-medium sm:flex"><MapPin size={14} style={{ color: themeColor }} />{EXPIRY_HOURS} {msg("小时临时公共地图")}</div>
           <ChromeActionButton type="button" tone="primary" themeColor={themeColor} disabled={!project.notes.length || isCopying} onClick={() => void copyAsProject()}>
-            {isCopying ? <Loader2 size={15} className="animate-spin" /> : <CopyPlus size={15} />}另存副本
+            {isCopying ? <Loader2 size={15} className="animate-spin" /> : <CopyPlus size={15} />}{msg("另存副本")}
           </ChromeActionButton>
         </div>
       </div>

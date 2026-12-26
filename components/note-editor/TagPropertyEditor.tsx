@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Reorder } from 'framer-motion';
 import type { Tag } from '../../types';
@@ -58,6 +59,7 @@ export const TagPropertyEditor: React.FC<TagPropertyEditorProps> = ({
   panelChromeStyle,
   chromeAppearance: chromeAppearanceProp
 }) => {
+  const msg = useMessages();
   const chromeAppearance = useChromeAppearance(chromeAppearanceProp);
   const dismiss = onDismissOverlays ?? (() => {});
   const tagsRowRef = useRef<HTMLDivElement>(null);
@@ -134,7 +136,7 @@ export const TagPropertyEditor: React.FC<TagPropertyEditorProps> = ({
     <div className="px-4 pt-0 pb-3 flex flex-col gap-2">
       {tags.length === 0 && !editingTagId ? (
         <div ref={tagsRowRef} className="pt-1 text-[11px] text-gray-300">
-          暂无标签
+          {msg("暂无标签")}
         </div>
       ) : (
         <div
@@ -217,7 +219,7 @@ export const TagPropertyEditor: React.FC<TagPropertyEditorProps> = ({
           portalPlacement={tagPanelPos}
           portalBackdrop
           portalPanelRef={tagPanelPortalRef}
-          applyLabel="完成"
+          applyLabel={msg("完成")}
           autoFocus
           onInputKeyDown={(e) => {
             if (e.key === 'Enter') onSaveTag();

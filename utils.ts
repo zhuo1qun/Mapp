@@ -155,8 +155,8 @@ export const fileToBase64 = (file: File, compress: boolean = true): Promise<stri
   });
 };
 
-export const formatDate = (timestamp: number): string => {
-  return new Date(timestamp).toLocaleDateString(undefined, {
+export const formatDate = (timestamp: number, locale?: string): string => {
+  return new Date(timestamp).toLocaleDateString(locale, {
     month: 'short',
     day: 'numeric',
     year: 'numeric'

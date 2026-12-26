@@ -1,3 +1,4 @@
+import { useMessages } from '../../../utils/i18n';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, Loader2, SwitchCamera, X } from 'lucide-react';
 import { THEME_COLOR, THEME_COLOR_DARK } from '../../../constants';
@@ -27,6 +28,7 @@ export function CameraCaptureDialog({
   chromeSurfaceStyle,
   chromeAppearance
 }: Props) {
+  const msg = useMessages();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
   const setVideoRef = useCallback((node: HTMLVideoElement | null) => {
@@ -168,7 +170,7 @@ export function CameraCaptureDialog({
         type="button"
         onClick={() => handleClose()}
         className="rounded-lg p-2 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-500"
-        aria-label="取消拍照"
+        aria-label={msg("取消拍照")}
       >
         <X size={20} />
       </button>
@@ -180,8 +182,8 @@ export function CameraCaptureDialog({
         onClick={() => handleFlipCamera()}
         disabled={!isReady || isCapturing || !!errorMessage}
         className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 disabled:cursor-not-allowed disabled:opacity-40"
-        aria-label="切换摄像头"
-        title="切换摄像头"
+        aria-label={msg("切换摄像头")}
+        title={msg("切换摄像头")}
       >
         <SwitchCamera size={20} />
       </button>
@@ -196,7 +198,7 @@ export function CameraCaptureDialog({
         style={{ backgroundColor: shutterBg }}
         onMouseEnter={() => setShutterHover(true)}
         onMouseLeave={() => setShutterHover(false)}
-        aria-label="拍照"
+        aria-label={msg("拍照")}
       >
         {isCapturing ? <Loader2 className="animate-spin" size={18} /> : <Camera size={18} />}
       </button>
@@ -222,7 +224,7 @@ export function CameraCaptureDialog({
         {!isReady && !errorMessage ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/50 text-sm text-white">
             <Loader2 className="animate-spin" size={28} />
-            正在打开摄像头…
+            {msg("正在打开摄像头…")}
           </div>
         ) : null}
         {errorMessage ? (
@@ -241,7 +243,7 @@ export function CameraCaptureDialog({
                     className="rounded-lg px-4 py-2 text-sm font-semibold text-theme-chrome-fg shadow-sm transition active:scale-[0.98] disabled:opacity-50"
                     style={{ backgroundColor: themeColor }}
                   >
-                    重试保存这张照片
+                    {msg("重试保存这张照片")}
                   </button>
                 ) : null}
                 <button
@@ -249,7 +251,7 @@ export function CameraCaptureDialog({
                   onClick={handleClose}
                   className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-200"
                 >
-                  关闭
+                  {msg("关闭")}
                 </button>
               </div>
             </div>
@@ -274,7 +276,7 @@ export function CameraCaptureDialog({
     <ChromeWindow
       open={open}
       onClose={handleClose}
-      backdropLabel="关闭拍照"
+      backdropLabel={msg("关闭拍照")}
       placement="center"
       surface="window"
       appearance={chromeAppearance}

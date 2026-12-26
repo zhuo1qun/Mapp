@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Editor } from '@tiptap/core';
 import { Code2, Heading1, Heading2, List, ListOrdered, MessageSquareQuote } from 'lucide-react';
@@ -52,6 +53,7 @@ function getSlashMenuState(editor: Editor): SlashMenuState | null {
 
 /** 轻量 `/` 块菜单；保留 Markdown 输入规则，二者可以混用。 */
 export function EditorSlashMenu({ editor }: EditorSlashMenuProps) {
+  const msg = useMessages();
   const [menu, setMenu] = useState<SlashMenuState | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -60,9 +62,9 @@ export function EditorSlashMenu({ editor }: EditorSlashMenuProps) {
     const query = menu.query.toLocaleLowerCase();
     if (!query) return COMMANDS;
     return COMMANDS.filter((command) =>
-      [command.label, ...command.keywords].some((value) => value.toLocaleLowerCase().includes(query))
+      [msg(command.label), command.label, ...command.keywords].some((value) => value.toLocaleLowerCase().includes(query))
     );
-  }, [menu]);
+  }, [menu, msg]);
 
   const syncMenu = useCallback(() => {
     setMenu(getSlashMenuState(editor));
@@ -131,7 +133,7 @@ export function EditorSlashMenu({ editor }: EditorSlashMenuProps) {
       className="note-editor-transient-layer fixed w-52 overflow-hidden rounded-lg border border-gray-200 bg-white p-1 shadow-xl"
       style={{ left: Math.min(menu.x, window.innerWidth - 224), top: menu.y }}
       role="listbox"
-      aria-label="插入内容"
+      aria-label={msg("插入内容")}
     >
       {visibleCommands.map((command, index) => {
         const Icon = command.icon;
@@ -148,7 +150,7 @@ export function EditorSlashMenu({ editor }: EditorSlashMenuProps) {
             onClick={() => runCommand(command.id)}
           >
             <Icon size={16} strokeWidth={2} />
-            {command.label}
+            {msg(command.label)}
           </button>
         );
       })}

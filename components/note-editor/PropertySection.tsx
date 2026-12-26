@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React, { useRef } from 'react';
 import { Tag as TagIcon } from 'lucide-react';
 import type { Tag } from '../../types';
@@ -72,6 +73,7 @@ export const PropertySection: React.FC<PropertySectionProps> = ({
   onBeforeOpenTime,
   trailingSlot
 }) => {
+  const msg = useMessages();
   const chromeAppearance = useChromeAppearance(chromeAppearanceProp);
   const addTagBtnRef = useRef<HTMLButtonElement>(null);
   const dismiss = onDismissOverlays ?? (() => {});
@@ -81,13 +83,13 @@ export const PropertySection: React.FC<PropertySectionProps> = ({
       className={`relative flex shrink-0 flex-col ${
         standalone ? '' : 'before:absolute before:top-0 before:left-3 before:right-3 before:border-t before:border-gray-400/50'
       }`}
-      aria-label="属性"
+      aria-label={msg("属性")}
     >
       <div
         className="px-4 pt-2 pb-1 flex items-center justify-between gap-2"
       >
         <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wide shrink-0">
-          属性
+          {msg("属性")}
         </span>
         <div className="flex items-center gap-1 shrink-0 min-w-0">
           {editingTagId ? null : (
@@ -105,7 +107,7 @@ export const PropertySection: React.FC<PropertySectionProps> = ({
               className={`${NOTE_EDITOR_ADD_PILL_CLASS} ${
                 isAddingTag ? NOTE_EDITOR_ADD_PILL_ACTIVE : NOTE_EDITOR_ADD_PILL_IDLE
               }`}
-              title="添加标签"
+              title={msg("添加标签")}
               aria-expanded={isAddingTag}
             >
               <NoteEditorAddPillLabel expanded={isAddingTag}>+ Tag</NoteEditorAddPillLabel>

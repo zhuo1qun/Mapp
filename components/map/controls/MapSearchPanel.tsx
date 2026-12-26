@@ -1,3 +1,4 @@
+import { useMessages } from '../../../utils/i18n';
 import React, { useRef, useState } from 'react';
 import { Search, Copy, Loader2 } from 'lucide-react';
 import { ChromeIconButton } from '../../ui/ChromeIconButton';
@@ -50,6 +51,7 @@ export const MapSearchPanel: React.FC<MapSearchPanelProps> = ({
   onClose,
   hostedWindow = false
 }) => {
+  const msg = useMessages();
   const wrapRef = useRef<HTMLDivElement>(null);
   const menuTop = useChromeMenuTop(isOpen && !hostedWindow, wrapRef, 8);
   const searchBody = (
@@ -71,7 +73,7 @@ export const MapSearchPanel: React.FC<MapSearchPanelProps> = ({
         nonChromeIdleHover="none"
         className="transition-all hover:scale-105 active:scale-95"
         onClick={onToggle}
-        tooltip="检索"
+        tooltip={msg("检索")}
       >
         <Search size={18} className="sm:w-5 sm:h-5" />
       </ChromeIconButton>
@@ -80,7 +82,7 @@ export const MapSearchPanel: React.FC<MapSearchPanelProps> = ({
         surface="window"
         open={isOpen}
         onClose={onClose}
-        backdropLabel="关闭检索"
+        backdropLabel={msg("关闭检索")}
         top={menuTop}
         align="end"
         appearance={menuChromeAppearance}
@@ -107,6 +109,7 @@ export function MapSearchPanelBody({
   borderGeoJSON: any;
   onClearBorder: () => void;
 }) {
+  const msg = useMessages();
   const {
     borderSearchQuery,
     setBorderSearchQuery,
@@ -135,13 +138,13 @@ export function MapSearchPanelBody({
   return (
     <>
         <div className="mb-3 flex min-w-0 items-center justify-between gap-2">
-          <h3 className="shrink-0 text-xs font-medium text-gray-500">检索</h3>
+          <h3 className="shrink-0 text-xs font-medium text-gray-500">{msg("检索")}</h3>
           {borderGeoJSON ? (
             <div className="flex items-center gap-2">
               <button
                 onClick={() => handleCopyBorder(borderGeoJSON)}
                 className="p-1.5 rounded-lg bg-gray-50 text-gray-500 hover:bg-gray-100 transition-colors border border-gray-100"
-                title="Copy Border GeoJSON"
+                title={msg("复制边界 GeoJSON")}
               >
                 <Copy size={14} />
               </button>
@@ -149,7 +152,7 @@ export function MapSearchPanelBody({
                 onClick={onClearBorder}
                 className="text-[10px] font-bold px-2 py-1 rounded-lg bg-red-50 text-red-500 hover:bg-red-100 transition-colors border border-red-100"
               >
-                Clear Border
+                {msg("清除边界")}
               </button>
             </div>
           ) : null}
@@ -157,12 +160,12 @@ export function MapSearchPanelBody({
 
         <ChromeSegmentedControl
           className="mb-4"
-          aria-label="检索模式"
+          aria-label={msg("检索模式")}
           value={borderSearchMode}
           onChange={setBorderSearchMode}
           options={[
-            { id: 'region', label: '画边界' },
-            { id: 'place', label: '找地点' }
+            { id: 'region', label: msg("画边界") },
+            { id: 'place', label: msg("找地点") }
           ]}
         />
 
@@ -176,7 +179,7 @@ export function MapSearchPanelBody({
               value={borderSearchQuery}
               onChange={(e) => setBorderSearchQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && requestBorderSearch()}
-              placeholder={borderSearchMode === 'region' ? '输入地区名称' : '输入地点名称'}
+              placeholder={borderSearchMode === 'region' ? msg("输入地区名称") : msg("输入地点名称")}
               trailing={
                 isSearchingBorder ? (
                   <div className="flex h-full w-8 shrink-0 items-center justify-center">
@@ -191,7 +194,7 @@ export function MapSearchPanelBody({
             className="h-9 shrink-0 rounded-[10px] px-3 text-sm font-bold text-theme-chrome-fg shadow-sm transition-[opacity,transform] active:scale-[0.98] disabled:opacity-50 sm:h-10"
             style={{ backgroundColor: themeColor }}
           >
-            搜索
+            {msg("搜索")}
           </button>
         </div>
 

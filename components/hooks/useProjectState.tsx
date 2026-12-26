@@ -239,6 +239,7 @@ export const useProjectState = (): UseProjectStateReturn => {
         id: `frame_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
       })),
       backgroundOpacity: project.backgroundOpacity,
+      ...(project.mapStyleId ? { mapStyleId: project.mapStyleId } : {}),
       themeColor: project.themeColor,
       graphLayers: project.graphLayers,
       graphLayerStandard: project.graphLayerStandard,

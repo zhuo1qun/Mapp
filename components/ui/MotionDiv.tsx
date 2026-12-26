@@ -1,5 +1,6 @@
+import { useReducedMotion } from '../../utils/preferences/motion';
 import { motion } from 'framer-motion';
-import type { ComponentPropsWithoutRef } from 'react';
+import { forwardRef, type ComponentPropsWithoutRef } from 'react';
 
 /**
  * framer-motion 11 + TS 5.8：`HTMLMotionProps<'div'>` 在部分版本下展开成 unknown，导致丢失 className。
@@ -18,6 +19,15 @@ export type MotionDivProps = ComponentPropsWithoutRef<'div'> & {
   layoutRoot?: boolean;
 };
 
-export const MotionDiv = motion.div as unknown as React.ForwardRefExoticComponent<
+const AnimatedDiv = motion.div as unknown as React.ForwardRefExoticComponent<
   MotionDivProps & React.RefAttributes<HTMLDivElement>
 >;
+
+// Keep the same element and exit callbacks while disabling layout, fade and size tweens.
+export const MotionDiv = forwardRef<HTMLDivElement, MotionDivProps>(function MotionDiv(props, ref) {
+  const reduced = useReducedMotion();
+  const overrides = reduced
+    ? { initial: false, transition: { type: false, duration: 0 }, layout: false, layoutId: undefined }
+    : undefined;
+  return <AnimatedDiv ref={ref} {...props} {...overrides} />;
+});

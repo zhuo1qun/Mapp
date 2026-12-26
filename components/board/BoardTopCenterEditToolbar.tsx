@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React from 'react';
 import { Pencil, StickyNote } from 'lucide-react';
 import { ChromeIconButton } from '../ui/ChromeIconButton';
@@ -71,6 +72,7 @@ export const BoardTopCenterEditToolbar: React.FC<Props> = ({
   onToggleBoxSelect,
   onClearSelectingNotePosition
 }) => {
+  const msg = useMessages();
   // 窄屏时工具随编辑模式常驻：不受画布、编辑器或外点事件影响。
   const isCompactMenuOpen = isEditMode;
   const toggleCompactEditMode = () => {
@@ -112,7 +114,7 @@ export const BoardTopCenterEditToolbar: React.FC<Props> = ({
             activeVariant="theme"
             nonChromeIdleHover="imperative-gray100"
             onClick={onToggleSelectNotePosition}
-            tooltip={isSelectingNotePosition ? '取消放置' : '便签'}
+            tooltip={isSelectingNotePosition ? msg("取消放置") : msg("便签")}
           >
             <StickyNote size={18} className="sm:w-5 sm:h-5" />
           </ChromeIconButton>
@@ -124,7 +126,7 @@ export const BoardTopCenterEditToolbar: React.FC<Props> = ({
             activeVariant="theme"
             nonChromeIdleHover="imperative-gray100"
             onClick={onEnableDrawFrame}
-            tooltip="簇"
+            tooltip={msg("簇")}
           >
             <FrameToolIcon className="sm:h-5 sm:w-5" />
           </ChromeIconButton>
@@ -136,7 +138,7 @@ export const BoardTopCenterEditToolbar: React.FC<Props> = ({
             activeVariant="theme"
             nonChromeIdleHover="imperative-gray100"
             onClick={onToggleBoxSelect}
-            tooltip="框选"
+            tooltip={msg("框选")}
           >
             <BoxSelectToolIcon className="sm:h-5 sm:w-5" />
           </ChromeIconButton>
@@ -160,7 +162,7 @@ export const BoardTopCenterEditToolbar: React.FC<Props> = ({
           activeVariant="theme"
           nonChromeIdleHover="imperative-gray100"
           onClick={toggleCompactEditMode}
-          tooltip={isEditMode ? '完成编辑' : '编辑'}
+          tooltip={isEditMode ? msg("完成编辑") : msg("编辑")}
           aria-expanded={isCompactMenuOpen}
           aria-controls="board-edit-radial-menu"
         >
@@ -194,7 +196,7 @@ export const BoardTopCenterEditToolbar: React.FC<Props> = ({
               onClick={() => {
                 onToggleSelectNotePosition();
               }}
-              tooltip={isSelectingNotePosition ? '取消放置' : '便签'}
+              tooltip={isSelectingNotePosition ? msg("取消放置") : msg("便签")}
             >
               <StickyNote size={18} />
             </ChromeIconButton>
@@ -222,7 +224,7 @@ export const BoardTopCenterEditToolbar: React.FC<Props> = ({
               onClick={() => {
                 onEnableDrawFrame();
               }}
-              tooltip="簇"
+              tooltip={msg("簇")}
             >
               <FrameToolIcon />
             </ChromeIconButton>
@@ -250,7 +252,7 @@ export const BoardTopCenterEditToolbar: React.FC<Props> = ({
               onClick={() => {
                 onToggleBoxSelect();
               }}
-              tooltip="框选"
+              tooltip={msg("框选")}
             >
               <BoxSelectToolIcon />
             </ChromeIconButton>

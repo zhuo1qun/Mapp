@@ -1,3 +1,4 @@
+import { useMessages } from '../../../utils/i18n';
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { PointShare } from '../../note-editor/PointShare';
 import { ChevronLeft, ChevronRight, Pencil, Search, Trash2 } from 'lucide-react';
@@ -10,7 +11,7 @@ import { isDisplayableImageSrc, noteNeedsMediaResolve, noteOrderedDisplayMediaSo
 import { loadNoteImages } from '../../../utils/persistence/storage';
 import { TagChip } from '../../ui/TagChip';
 import { NoteIconButton } from '../../note-editor/NoteIconButton';
-import { ExternalNavigationSheet } from './ExternalNavigationSheet';
+import { ExternalNavigationSheet, type PointMapAction } from './ExternalNavigationSheet';
 import type { MapChromeAppearance } from '../../../utils/map/mapChromeStyle';
 import { useChromeAppearance } from '../../ui/chromeAppearanceContext';
 import { loadMediaDetailResource } from '../../../utils/resources/featureResources';
@@ -62,8 +63,9 @@ export const NotePreviewCard: React.FC<NotePreviewCardProps> = ({
   onFocusMap,
   hosted = false
 }) => {
+  const msg = useMessages();
   const chromeAppearance = useChromeAppearance(chromeAppearanceProp);
-  const [navSheetOpen, setNavSheetOpen] = useState(false);
+  const [mapAction, setMapAction] = useState<PointMapAction | null>(null);
   const [mediaDetailOpen, setMediaDetailOpen] = useState(false);
   const [displayNote, setDisplayNote] = useState<Note>(note);
   const [mediaLoading, setMediaLoading] = useState(() => noteNeedsMediaResolve(note));
@@ -229,9 +231,9 @@ export const NotePreviewCard: React.FC<NotePreviewCardProps> = ({
           <div className="relative z-10 flex shrink-0 items-center gap-1.5">
             {showMapFocus ? (
               <NoteIconButton
-                label="定位"
-                title="定位到点位"
-                aria-label="定位到点位"
+                label={msg("定位")}
+                title={msg("定位到点位")}
+                aria-label={msg("定位到点位")}
                 onClick={(e) => {
                   e.stopPropagation();
                   onFocusMap?.(note);
@@ -242,12 +244,12 @@ export const NotePreviewCard: React.FC<NotePreviewCardProps> = ({
                 <Search size={14} strokeWidth={2} aria-hidden />
               </NoteIconButton>
             ) : null}
-            {!passThrough && <PointShare note={note} size={14} navigate={showGo ? () => setNavSheetOpen(true) : undefined} />}
+            {!passThrough && <PointShare note={note} size={14} navigate={showGo ? setMapAction : undefined} />}
             {showEdit ? (
               <NoteIconButton
-                label="编辑"
-                title="编辑"
-                aria-label="编辑"
+                label={msg("编辑")}
+                title={msg("编辑")}
+                aria-label={msg("编辑")}
                 onClick={(e) => {
                   e.stopPropagation();
                   onOpenEditor?.(note.id);
@@ -260,9 +262,9 @@ export const NotePreviewCard: React.FC<NotePreviewCardProps> = ({
             ) : null}
             {showDelete ? (
               <NoteIconButton
-                label="删除"
-                title="删除"
-                aria-label="删除"
+                label={msg("删除")}
+                title={msg("删除")}
+                aria-label={msg("删除")}
                 onClick={(e) => {
                   e.stopPropagation();
                   onDelete?.(note.id);
@@ -283,8 +285,8 @@ export const NotePreviewCard: React.FC<NotePreviewCardProps> = ({
             {currentOk ? (
               <button
                 type="button"
-                aria-label="打开媒体详情"
-                title="打开媒体详情"
+                aria-label={msg("打开媒体详情")}
+                title={msg("打开媒体详情")}
                 onClick={(event) => {
                   event.stopPropagation();
                   if (onOpenMediaEditor) onOpenMediaEditor(note.id, currentImageIndex);
@@ -301,7 +303,7 @@ export const NotePreviewCard: React.FC<NotePreviewCardProps> = ({
               </button>
             ) : (
               <div className="text-xs text-gray-400 py-8">
-                {mediaLoading ? '加载中' : '暂无图片'}
+                {mediaLoading ? msg("加载中") : msg("暂无图片")}
               </div>
             )}
             {allImages.length > 1 && (
@@ -383,11 +385,11 @@ export const NotePreviewCard: React.FC<NotePreviewCardProps> = ({
     </div>
     {showGo ? (
       <ExternalNavigationSheet
-        open={navSheetOpen}
+        action={mapAction}
         lat={note.coords.lat}
         lng={note.coords.lng}
         label={previewTitle}
-        onClose={() => setNavSheetOpen(false)}
+        onClose={() => setMapAction(null)}
         panelChromeStyle={chromeSurfaceStyle}
         chromeAppearance={chromeAppearance}
       />

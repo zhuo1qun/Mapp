@@ -1,3 +1,4 @@
+import { useI18n } from '../../utils/i18n';
 import { requestPersistentProjectStorage } from '../../utils/permissions/projectStorage';
 import { useEffect, useState } from 'react';
 import {
@@ -13,7 +14,19 @@ export function usePanelPermissions() {
   const [permissions, setPermissions] = useState<Record<string, PermissionState>>({
     location: 'unknown', orientation: readDeviceOrientationPermission(), camera: 'unknown', clipboard: 'unknown', storage: 'unknown'
   });
-  const [storageText, setStorageText] = useState('正在读取…');
+  const { t } = useI18n();
+  const [capacity, setCapacity] = useState<string | null>(null);
+  const [storageError, setStorageError] = useState(false);
+  const storageHint = permissions.storage === 'granted'
+    ? t('已开启', 'Enabled')
+    : permissions.storage === 'denied'
+      ? t('浏览器未批准，可稍后重试', 'Request denied. Try again later.')
+      : t('点击申请，降低本地数据被清理的风险', 'Request persistence to reduce the risk of losing local data.');
+  const storageText = permissions.storage === 'unsupported'
+    ? t('浏览器不支持申请持久存储', 'This browser does not support persistent storage.')
+    : storageError ? t('无法查询存储状态', 'Storage status unavailable')
+      : capacity === null ? t('正在读取…', 'Checking…')
+        : [capacity || t('无法查询容量', 'Storage estimate unavailable'), storageHint].join(' · ');
   const [locationAvailability, setLocationAvailability] = useState<LocationAvailability>('unknown');
 
   const setPermission = (id: string, state: PermissionState) => setPermissions((current) => ({ ...current, [id]: state }));
@@ -52,7 +65,6 @@ export function usePanelPermissions() {
       const storage = navigator.storage;
       if (!storage?.persist) {
         setPermission('storage', 'unsupported');
-        setStorageText('浏览器不支持申请持久存储');
         return;
       }
       const [estimate, persisted] = await Promise.all([
@@ -63,10 +75,9 @@ export function usePanelPermissions() {
       setPermission('storage', persisted ? 'granted' : 'prompt');
       const used = (estimate?.usage || 0) / 1024 / 1024;
       const quota = (estimate?.quota || 0) / 1024 / 1024;
-      const capacity = estimate ? `${used.toFixed(1)} MB / ${quota.toFixed(0)} MB` : '无法查询容量';
-      setStorageText(`${capacity}，${persisted ? '已开启' : '点击申请，降低本地数据被清理的风险'}`);
+      setCapacity(estimate ? `${used.toFixed(1)} MB / ${quota.toFixed(0)} MB` : '');
     })().catch(() => {
-      if (active) setStorageText('无法查询存储状态');
+      if (active) setStorageError(true);
     });
     return () => {
       active = false;
@@ -94,7 +105,8 @@ export function usePanelPermissions() {
       } else if (id === 'storage') {
         const granted = await requestPersistentProjectStorage();
         setPermission(id, granted ? 'granted' : 'denied');
-        setStorageText(text => text.split('，')[0] + (granted ? '，已开启' : '，浏览器未批准，可稍后重试'));
+        setStorageError(false);
+        setCapacity(value => value ?? '');
       }
     } catch (error) {
       if (id === 'location') {

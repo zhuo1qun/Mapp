@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActionDialog } from './ActionDialog';
 import type { DownloadRequest } from '../../utils/resources/downloadRequest';
@@ -34,12 +35,13 @@ export function DownloadDialog({ request, finish, themeColor, surfaceStyle }: {
   themeColor: string;
   surfaceStyle: React.CSSProperties;
 }) {
+  const msg = useMessages();
   return (
     <ActionDialog themeColor={themeColor} surfaceStyle={surfaceStyle}
-      title={`下载${request.feature}组件？`} cancelLabel="取消" confirmLabel="下载并继续"
+      title={`下载${request.feature}组件？`} cancelLabel={msg("取消")} confirmLabel={msg("下载并继续")}
       onCancel={() => finish(false)} onConfirm={() => finish(true)}>
-      <p>需要下载{request.names.join('和')}，共约 <strong>{(request.bytes / 1e6).toFixed(1)} MB</strong>。</p>
-      <p>{request.detail}组件会尽量保存在此浏览器中，清理缓存后需重新下载。</p>
+      <p>{msg("需要下载")}{request.names.join('和')}{msg("，共约")} <strong>{(request.bytes / 1e6).toFixed(1)} MB</strong>。</p>
+      <p>{request.detail}{msg("组件会尽量保存在此浏览器中，清理缓存后需重新下载。")}</p>
     </ActionDialog>
   );
 }

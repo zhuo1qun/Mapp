@@ -1,3 +1,4 @@
+import { mapMotionOptions } from '../../utils/map/mapMotion';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import type { Coordinates, Note, Project } from '../../types';
 import { saveImage } from '../../utils/persistence/storage';
@@ -321,7 +322,7 @@ export const useImageImport = (props: UseImageImportProps) => {
       if (newNotes[0] && isNoteMapPlaced(newNotes[0])) {
         try {
           const { lat, lng } = newNotes[0].coords;
-          latest.current.mapInstance?.flyTo([lat, lng], 16, { duration: 1.5 });
+          latest.current.mapInstance?.flyTo([lat, lng], 16, mapMotionOptions(1.5));
         } catch (error) {
           // Map movement cannot turn a successful project write into a failed import.
           console.warn('Unable to focus imported point:', error);

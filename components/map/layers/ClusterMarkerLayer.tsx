@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '../../../utils/preferences/motion';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useMap, useMapEvents } from 'react-leaflet';
 import type { Map as LeafletMap, LeafletMouseEvent, DragEndEvent } from 'leaflet';
@@ -150,7 +151,7 @@ function ClusterMarkerLayerInner({
       window.clearTimeout(clusterFadeTimerRef.current);
       clusterFadeTimerRef.current = null;
     }
-    if (!previous || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    if (!previous || prefersReducedMotion()) {
       setClusterFadeTransition(null);
       return;
     }

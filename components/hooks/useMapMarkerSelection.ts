@@ -1,3 +1,4 @@
+import { mapMotionOptions } from '../../utils/map/mapMotion';
 import { useCallback, useEffect, type MutableRefObject } from 'react';
 import type { useMapNoteSelection } from './useMapNoteSelection';
 import L, { type Map as LeafletMap } from 'leaflet';
@@ -116,7 +117,7 @@ export function useMapMarkerSelection({
           const center = bounds.isValid()
             ? bounds.getCenter()
             : L.latLng(clusterNotes[0]!.coords.lat, clusterNotes[0]!.coords.lng);
-          mapInstance.flyTo(center, targetZoom, { duration: 0.45 });
+          mapInstance.flyTo(center, targetZoom, mapMotionOptions(0.45));
           return;
         }
       }

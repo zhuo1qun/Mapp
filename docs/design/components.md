@@ -1,6 +1,6 @@
 # Mapp 组件选用与差异清单
 
-依据网页版当前工作树整理，2026-12-25。下表用于选择组件，尺寸和视觉状态见[基础样式](foundations.md)。源码集中在 [components/ui](../../components/ui)，同名文件可直接查属性定义。
+依据网页版当前工作树整理，2026-12-26。下表用于选择组件，尺寸和视觉状态见[基础样式](foundations.md)。源码集中在 [components/ui](../../components/ui)，同名文件可直接查属性定义。
 
 | 场景 | 优先复用 | 选择依据 |
 | --- | --- | --- |
@@ -12,6 +12,8 @@
 | 文本与搜索 | ChromeTextField、ChromeSearchField | 普通文本先看 TextField。沿用项目命名样式时用 SearchField 并关闭 showLeadingIcon，给字段可访问名称 |
 | 底部操作组 | ChromeFloatingToolbar | 默认 bottom，自行定位用 none。房间在线状态和操作布局见 [InviteRoom](../../components/InviteRoom.tsx) |
 | 操作菜单 | ChromeMenuShell、ChromeMenuItem | 同一触发器下的一组操作。互斥选项同时可见时考虑 ChromeSegmentedControl |
+| 常规设置 | [GeneralSettings](../../components/GeneralSettings.tsx) 和 [ChromeSegmentedControl](../../components/ui/ChromeSegmentedControl.tsx) | 主页和工作区共用。分段选项使用稳定 id，Tab 只停在当前项，方向键循环选择，Home 和 End 选首尾 |
+| 点位链接 | [PointShare](../../components/note-editor/PointShare.tsx) 和 [ExternalNavigationSheet](../../components/map/overlays/ExternalNavigationSheet.tsx) | 编辑与预览共用。区分复制 Mapp 网址、复制地图链接与出发。兼容范围见[界面偏好与点位链接](preferences-and-links.md) |
 | 设置与范围 | ChromeToggle、ChromeLabeledSlider、ChromeCapsuleSlider | 开关用于二值状态，范围值按是否需要常驻标签选择。已有设置页还使用 SettingsToggleSwitch 和 SettingsCompactSlider，先核对交互 |
 | 标签与帮助 | TagChip、TagAddPanel、HelpHint、PortalTooltip | 标签展示与添加分开处理。图标本身仍需可访问名称 |
 | 动画与加载 | WorkspaceChromePresence、ChromeSheetPresence、ModuleLoadProgress | 先检查父容器有无开合动画，避免叠加。模块下载进度复用已有进度组件 |
@@ -23,6 +25,14 @@
 1. 用 open 控制可见性。ChromeWindow 默认 placement 为 anchored，compactBehavior 为 sheet。命名窗口显式选择 center 和 none，窄屏仍保持居中。需要窄屏全屏时可选择 fullscreen。居中范围取决于挂载容器，先确认是整页还是工作区。
 2. 设置 role、aria-modal 和名称。标题关闭、遮罩和取消共用同一个关闭逻辑。表单忙碌时检查每条关闭路径。
 3. 名称字段传 themeColor、autoFocus、aria-label 和 showLeadingIcon={false}。取消与提交按钮用 flex-1 等分，提交走表单 onSubmit。保存失败时保留输入。
+
+## 设置窗口
+
+[GeneralSettingsWindow](../../components/settings/GeneralSettingsWindow.tsx) 集中负责标题、关闭、主题色选择和应用子页。主页、项目栏和 Table 直接打开。项目栏的资源快捷按钮可用 resourcesOnly 直达权限页。常规设置依次展示界面、外观、玻璃效果和应用。资源与权限、关于 Mapp 共用窗口内返回动作。物理参数仅在主页彩蛋开启时出现。
+
+[SettingsPanel](../../components/SettingsPanel.tsx) 组合视图设置和底部操作。Mapping 的底图选择之后依次展示[显示和尺寸与聚合](../../components/settings/MapDisplaySettings.tsx)。关闭标签或媒体后隐藏对应大小滑块，恢复显示时沿用先前数值。Board 使用[画布显示设置](../../components/settings/BoardDisplaySettings.tsx)。两个视图底部都保留常规设置和导出快照。Table 保留独立下载按钮。
+
+输入框 ChromeTextField、下拉触发器 chromePanelFieldClass、分段页签 ChromeSegmentedControl 和数值滑块 ChromeCapsuleSlider 共用槽底。输入框与下拉框保留圆角矩形，页签与滑块使用胶囊槽。页签选中块和数值填充都放在 `.chrome-well-rail` 内，复用 `.chrome-raised`。开关沿用同款凸起材质和圆形手柄，开启时轨道使用主题色。操作按钮继续用 `.chrome-field`。
 
 ## 协作房间
 
@@ -43,7 +53,7 @@
 
 ## Board 展示形式
 
-单选与多选工具栏共用展示形式选择器。自动按文字和媒体决定，摘要显示首行，详情沿用展开布局，媒体跟随编辑器排序。全局媒体样式控制文字卡上的媒体装饰。旧展开记录沿用详情布局。
+单选与多选工具栏共用展示形式选择器。自动按文字和媒体决定，摘要显示首行，详情沿用展开布局，媒体跟随编辑器排序。文字卡用首选媒体作为淡化背景，独立媒体便签保留图片、缩放手柄和标题。画布设置只控制媒体显隐，不写入便签展示形式。旧展开记录沿用详情布局。
 
 Board 选框仅在右下角显示主题色实心直角手柄，边长 36px，粗细 12px，两端为圆头，拐角为直角，无描边，拖动区域覆盖整个手柄。
 

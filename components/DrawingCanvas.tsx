@@ -1,3 +1,4 @@
+import { useMessages } from '../utils/i18n';
 
 import React, { useRef, useState, useEffect, type CSSProperties } from 'react';
 import { Eraser, Pencil, Trash2, Check, X } from 'lucide-react';
@@ -24,6 +25,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
   chromeAppearance,
   chromeSurfaceStyle
 }) => {
+  const msg = useMessages();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [isDrawing, setIsDrawing] = useState(false);
@@ -255,7 +257,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
            type="button"
            onClick={(e) => { e.stopPropagation(); onCancel(); }}
            className="rounded-lg p-2 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-500"
-           aria-label="取消涂鸦"
+           aria-label={msg("取消涂鸦")}
          >
             <X size={20} />
          </button>
@@ -268,7 +270,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
               onClick={() => setMode('draw')}
               className={`rounded-md p-1.5 transition-all ${mode === 'draw' ? 'bg-white shadow-sm' : 'text-gray-400'}`}
               style={mode === 'draw' ? { color: themeColor } : undefined}
-              aria-label="画笔"
+              aria-label={msg("画笔")}
             >
               <Pencil size={18} />
             </button>
@@ -277,7 +279,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
               onClick={() => setMode('erase')}
               className={`rounded-md p-1.5 transition-all ${mode === 'erase' ? 'bg-white shadow-sm' : 'text-gray-400'}`}
               style={mode === 'erase' ? { color: themeColor } : undefined}
-              aria-label="橡皮"
+              aria-label={msg("橡皮")}
             >
               <Eraser size={18} />
             </button>
@@ -291,7 +293,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
                     onClick={() => { setColor(c); setMode('draw'); }}
                     className={`h-5 w-5 rounded-md border border-black/10 transition-transform ${color === c && mode === 'draw' ? 'scale-110 ring-1 ring-gray-400' : ''}`}
                     style={{ backgroundColor: c }}
-                    aria-label={`颜色 ${c}`}
+                    aria-label={`${msg("颜色")} ${c}`}
                 />
             ))}
          </div>
@@ -312,7 +314,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
           }}
           onMouseEnter={() => setDoneHover(true)}
           onMouseLeave={() => setDoneHover(false)}
-          aria-label="完成涂鸦"
+          aria-label={msg("完成涂鸦")}
         >
             <Check size={20} />
          </button>
@@ -323,8 +325,8 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
         onClick={clearCanvas}
         onPointerDown={(e) => e.stopPropagation()}
         className="absolute top-4 left-4 z-50 rounded-lg p-2 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-500 group"
-        title="清空"
-        aria-label="清空画布"
+        title={msg("清空")}
+        aria-label={msg("清空画布")}
       >
         <div className="origin-bottom-right transition-transform duration-300 group-hover:rotate-12">
              <div className="rotate-45">

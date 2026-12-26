@@ -43,6 +43,9 @@ const project = (overrides: Partial<Project> = {}): Project => ({
   ...overrides
 });
 
+assert.equal(createImportedProjectShell(project({mapStyleId:'satellite'})).mapStyleId, 'satellite');
+assert.equal(createImportedProjectShell(project()).mapStyleId, undefined);
+
 const createSequentialIds = (...ids: string[]) => () => {
   const id = ids.shift();
   assert.ok(id, 'the test must supply enough generated IDs');

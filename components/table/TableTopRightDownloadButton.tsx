@@ -1,3 +1,4 @@
+import { useMessages } from '../../utils/i18n';
 import React from 'react';
 import { Download } from 'lucide-react';
 import { ChromeIconButton } from '../ui/ChromeIconButton';
@@ -15,6 +16,7 @@ export const TableTopRightDownloadButton: React.FC<Props> = ({
   chromeHoverBackground,
   onDownload
 }) => {
+  const msg = useMessages();
   if (!isUIVisible) return null;
   return (
     <div
@@ -31,7 +33,7 @@ export const TableTopRightDownloadButton: React.FC<Props> = ({
           onDownload();
         }}
         onPointerDown={(e) => e.stopPropagation()}
-        tooltip="下载"
+        tooltip={msg("下载")}
       >
         <Download size={18} className="sm:w-5 sm:h-5" />
       </ChromeIconButton>

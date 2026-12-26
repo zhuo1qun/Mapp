@@ -1,3 +1,5 @@
+import { prefersReducedMotion } from '../utils/preferences/motion';
+import { useMessages } from '../utils/i18n';
 import { usePointClipboard } from './hooks/usePointClipboard';
 import { CopySelection } from './note-editor/PointShare';
 import React, { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect } from 'react';
@@ -48,7 +50,6 @@ interface TableViewProps {
   mapUiChromeBlurPx?: number;
   onMapUiChromeBlurPxChange?: (blurPx: number) => void;
   mapStyleId?: string;
-  onMapStyleChange?: (styleId: string) => void;
 }
 
 type PendingTableDelete =
@@ -88,8 +89,8 @@ export const TableView: React.FC<TableViewProps> = ({
   mapUiChromeBlurPx = 4,
   onMapUiChromeBlurPxChange,
   mapStyleId = 'carto-light-nolabels',
-  onMapStyleChange,
 }) => {
+  const msg = useMessages();
   const chromeAppearance = useChromeAppearance();
   const ch = panelChromeStyle;
   const chHover = chromeHoverBackground;
@@ -100,7 +101,7 @@ export const TableView: React.FC<TableViewProps> = ({
   const [editorNoteId, setEditorNoteId] = useState<string | null>(null);
   const [checked, setChecked] = useState(new Set<string>());
   useEffect(() => setChecked(new Set()), [project.id]);
-  usePointClipboard(project, onUpdateProject, !!editorNoteId, checked);
+  usePointClipboard(project, onUpdateProject, !!editorNoteId, checked, { acceptMapLinks: true });
   const editorHost = useNoteEditorHost(!!editorNoteId, editorNoteId ?? undefined, () => setEditorNoteId(null));
   const canvasViewportRef = useRef<HTMLDivElement>(null);
   const canvasStageRef = useRef<HTMLDivElement>(null);
@@ -222,23 +223,23 @@ export const TableView: React.FC<TableViewProps> = ({
         const deltaX =
           viewportRect.left + viewportRect.width / 2 -
           (editorMainRect.left + editorMainRect.width / 2);
-        setIsCanvasAutoPanning(true);
+        setIsCanvasAutoPanning(!prefersReducedMotion());
         setCanvasPan((current) => ({ x: current.x + deltaX, y: 0 }));
         canvasAutoPanTimerRef.current = window.setTimeout(() => {
           setIsCanvasAutoPanning(false);
-        }, 400);
+        }, prefersReducedMotion() ? 0 : 400);
         return;
       }
 
       const listRect = listWindow.getBoundingClientRect();
       const deltaX = viewportRect.left + viewportRect.width / 2 - (listRect.left + listRect.width / 2);
-      setIsCanvasAutoPanning(true);
+      setIsCanvasAutoPanning(!prefersReducedMotion());
       setCanvasPan((current) => ({ x: current.x + deltaX, y: 0 }));
       // 与 NoteEditor 的退出挂载时间同步；编辑器移除后画布归零，图层窗口位置不会跳变。
       canvasAutoPanTimerRef.current = window.setTimeout(() => {
         setIsCanvasAutoPanning(false);
         setCanvasPan({ x: 0, y: 0 });
-      }, 400);
+      }, prefersReducedMotion() ? 0 : 400);
     };
     canvasAutoPanFrameRef.current = requestAnimationFrame(() => alignCanvas());
   }, [editorNoteId, isWideTableCanvas]);
@@ -404,7 +405,7 @@ export const TableView: React.FC<TableViewProps> = ({
 
   const commitWindowNavigator = useCallback((target: TableWindowTarget) => {
     if (canvasAutoPanTimerRef.current != null) window.clearTimeout(canvasAutoPanTimerRef.current);
-    setIsCanvasAutoPanning(true);
+    setIsCanvasAutoPanning(!prefersReducedMotion());
     setCanvasPan((current) => ({
       ...current,
       x:
@@ -418,7 +419,7 @@ export const TableView: React.FC<TableViewProps> = ({
     }));
     canvasAutoPanTimerRef.current = window.setTimeout(() => {
       setIsCanvasAutoPanning(false);
-    }, 400);
+    }, prefersReducedMotion() ? 0 : 400);
   }, [detailCanvasSnapX, editorCanvasSnapX, isCanvasMediaDetailOpen, moreCanvasSnapX]);
 
   const handleCanvasMediaDetailOpenChange = useCallback((open: boolean, shouldFocus = false) => {
@@ -597,12 +598,12 @@ export const TableView: React.FC<TableViewProps> = ({
         {onUpdateProject ? (
           <div className="relative mb-6 w-full max-w-xl mx-auto">
             {checked.size > 0 && <div className="mb-2 flex items-center gap-2 rounded-xl bg-white px-3 py-1 text-sm text-gray-700 shadow">
-              已选 {checked.size} 个点位
+              {msg("已选")} {checked.size} {msg("个点位")}
               <CopySelection notes={textNotes.filter(n => checked.has(n.id))} className="rounded-full p-2 hover:bg-black/5" />
-              <button type="button" className="ml-auto text-xs" onClick={() => setChecked(new Set())}>取消选择</button>
+              <button type="button" className="ml-auto text-xs" onClick={() => setChecked(new Set())}>{msg("取消选择")}</button>
             </div>}
             <ProjectNotesLayerPanel
-              renderSelection={n => <input type="checkbox" aria-label={'选择点位 ' + n.text.slice(0, 24)} checked={checked.has(n.id)}
+              renderSelection={n => <input type="checkbox" aria-label={msg('选择点位') + ' ' + n.text.slice(0, 24)} checked={checked.has(n.id)}
                 onChange={() => setChecked(prev => {
                   const next = new Set(prev);
                   if (next.has(n.id)) next.delete(n.id); else next.add(n.id);
@@ -629,10 +630,10 @@ export const TableView: React.FC<TableViewProps> = ({
             />
           </div>
         ) : (
-          <p className="mb-4 text-sm text-gray-500">只读模式：筛选面板需要项目写入权限。</p>
+          <p className="mb-4 text-sm text-gray-500">{msg("只读模式：筛选面板需要项目写入权限。")}</p>
         )}
         {textNotes.length === 0 ? (
-          <div className="py-12 text-center italic text-gray-400">暂无便签数据</div>
+          <div className="py-12 text-center italic text-gray-400">{msg("暂无便签数据")}</div>
         ) : null}
 
         </div>
@@ -688,8 +689,6 @@ export const TableView: React.FC<TableViewProps> = ({
         onMapUiChromeOpacityBottomChange={onMapUiChromeOpacityBottomChange ?? (() => {})}
         mapUiChromeBlurPx={mapUiChromeBlurPx}
         onMapUiChromeBlurPxChange={onMapUiChromeBlurPxChange ?? (() => {})}
-        currentMapStyle={mapStyleId}
-        onMapStyleChange={onMapStyleChange ?? (() => {})}
       />
 
       <DeleteConfirmDialog
