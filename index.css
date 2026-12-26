@@ -2658,3 +2658,26 @@ body:has(.home-create-window,[aria-labelledby="home-settings-title"]) .app-root[
 .app-root[data-vertical]:has(.bottom-project-handle) .room-workspace .bottom-6 {
   bottom: calc(2.25rem + max(8px, var(--app-safe-bottom, 0px))) !important;
 }
+
+/* Keep the search drawer and home forms within the visible keyboard viewport. */
+@media (max-width: 639px), (pointer: coarse) {
+  input[data-keyboard-aware] {
+    font-size: 16px;
+  }
+  .home-create-window:focus-within {
+    top: calc(var(--keyboard-view-top, 0px) + var(--keyboard-view-height, 100dvh) / 2) !important;
+    max-height: calc(var(--keyboard-view-height, 100dvh) - 1rem) !important;
+  }
+  .room-window:focus-within {
+    position: absolute;
+    inset-inline: 0;
+    top: var(--keyboard-view-top, 0px);
+    height: var(--keyboard-view-height, 100dvh);
+  }
+  .map-keyboard-search.ui-compact-bottom-sheet:focus-within {
+    top: auto !important;
+    bottom: max(0px, calc(100% - var(--keyboard-view-height, 100dvh) - var(--keyboard-view-top, 0px))) !important;
+    max-height: calc(var(--keyboard-view-height, 100dvh) - 1rem) !important;
+    overflow-y: auto;
+  }
+}

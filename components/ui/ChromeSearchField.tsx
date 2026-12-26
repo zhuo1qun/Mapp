@@ -6,6 +6,7 @@ import { useChromeAppearance } from './chromeAppearanceContext';
 interface ChromeSearchFieldProps
   extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> {
   themeColor: string;
+  keyboardAware?: boolean;
   containerClassName?: string;
   containerStyle?: React.CSSProperties;
   trailing?: ReactNode;

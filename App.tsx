@@ -140,7 +140,9 @@ const HomePhysicsPlayground = lazy(() =>
     default: HomePhysicsPlayground
   }))
 );
-const InviteRoom = lazy(() => import('./components/InviteRoom'));
+const loadRoom = () => import('./components/InviteRoom');
+let readyRoom: Awaited<ReturnType<typeof loadRoom>>['default'] | undefined;
+const LazyRoom = lazy(loadRoom);
 const Playground = lazy(() =>
   import('./components/Playground').then(({ Playground }) => ({ default: Playground }))
 );
@@ -243,7 +245,10 @@ export default function App() {
   const [launching,setLaunching]=useState(false);
   const [openingRoom,setOpeningRoom]=useState<string>();
   const [roomId,setRoomId]=useState<string|null>(null);
-  const changeRooms=(open:boolean)=>{setInvite(undefined);setRoomId(null);setRoomsOpen(open)};
+  const [InviteRoom, setRoomComponent] = useState<typeof LazyRoom | NonNullable<typeof readyRoom>>(()=>LazyRoom);
+  const changeRooms=(open:boolean)=>{
+    if(open) setRoomComponent(()=>readyRoom ?? LazyRoom);
+    setInvite(undefined);setRoomId(null);setRoomsOpen(open)};
   const [isPlaygroundOpen, setIsPlaygroundOpen] = useState(
     () =>
       isSupabaseEnabled() &&
@@ -1662,6 +1667,7 @@ export default function App() {
     let cancelled = false;
     let cancelIdle: (() => void) | undefined;
     const preload = () => {
+      if (!cancelled && import.meta.env.VITE_ROOMS_ENABLED === 'true') void loadRoom().then(m=>{readyRoom=m.default}).catch(()=>{});
       if (!cancelled) void Promise.allSettled([loadEditorResource(), loadBoardResource(), loadTableResource()]);
     };
     void Promise.all([loadProjectManager(), loadMapResource()]).then(() => {
@@ -1934,7 +1940,10 @@ export default function App() {
               }
               if(id){setSidebarDockedInline(false);setIsSidebarOpen(false)}
             }} targetId={roomTarget}
-            onBack={() => changeRooms(false)}
+            onBack={() => {
+              changeRooms(false);
+              if(archivePending.current){archivePending.current=false;void projectState.loadProjects()}
+            }}
             themeColor={themeColor}
             onThemeColorChange={handleThemeColorChange}
             uiDarkMode={uiDarkMode}

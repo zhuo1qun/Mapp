@@ -196,6 +196,7 @@ export default function InviteRoom({onEnded,invitation,restoring,onRestoreFailed
     if(next==='创建房间'&&!account){setAfterLogin(next);setPane('管理员登录');return}
     setAfterLogin('进入房间');setPane(next);
   }
+  const dismissExisting=()=>{if(!busy)setExisting(null)};
   if(restoring && !room)return null;
   if(!room||!project)return <main className="room-window flex h-dvh items-start justify-center overflow-auto p-5">
     <div key={pane} role="dialog" aria-label={pane} style={glass} className={panel+' my-auto w-full max-w-md rounded-3xl sm:max-w-lg'}>
@@ -212,20 +213,20 @@ export default function InviteRoom({onEnded,invitation,restoring,onRestoreFailed
         setInviteUsed(true);
         if(target&&target.id!==joined.id){await rpc('leave',{room:joined.id});throw Error('房间码与所选项目不匹配')}
         setRoom(joined);
-      })}}>{invited?<span className="self-center text-sm">你收到了 Mapp 协作房间邀请</span>:<ChromeSearchField themeColor={accent} showLeadingIcon={false} containerClassName="min-w-0 flex-1" required  name="code" placeholder="输入房间码"/>}<ChromeActionButton themeColor={accent} disabled={busy} type="submit" tone="primary" className="shrink-0">加入</ChromeActionButton></form>
+      })}}>{invited?<span className="self-center text-sm">你收到了 Mapp 协作房间邀请</span>:<ChromeSearchField keyboardAware themeColor={accent} showLeadingIcon={false} containerClassName="min-w-0 flex-1" autoFocus required name="code" placeholder="输入房间码"/>}<ChromeActionButton themeColor={accent} disabled={busy} type="submit" tone="primary" className="shrink-0">加入</ChromeActionButton></form>
         <div className="flex flex-col items-start gap-2">
           {account?<ChromeActionButton themeColor={accent} disabled={busy} className="chrome-field" title={account} onClick={()=>void db.auth.signOut({scope:'local'})}>退出登录</ChromeActionButton>:
             <ChromeActionButton themeColor={accent} disabled={busy} className="chrome-field" onClick={()=>navigate('管理员登录')}>管理员登录</ChromeActionButton>}
           {account&&!target&&<ChromeActionButton themeColor={accent} disabled={busy} className="chrome-field" onClick={()=>navigate('创建房间')}>创建房间</ChromeActionButton>}
         </div>
       </>:pane==='创建房间'?<>
-        <form className="grid gap-3" onSubmit={e=>{e.preventDefault();const args=Object.fromEntries(new FormData(e.currentTarget));void run(async()=>{
+        <form className="grid gap-3" onSubmit={e=>{e.preventDefault();const args=Object.fromEntries(new FormData(e.currentTarget));e.currentTarget.querySelector<HTMLInputElement>("input:focus")?.blur();void run(async()=>{
           const active=await rpc('mine');if(active){updateRoomRow(active.id,active);setExisting(active);return}
           setRoom(await rpc('create',args));
         })}}>
-          <ChromeSearchField themeColor={accent} showLeadingIcon={false} containerClassName="min-w-0 flex-1"  required maxLength={80} name="name" placeholder="新房间名称"/>
-          <ChromeSearchField themeColor={accent} showLeadingIcon={false} containerClassName="min-w-0 flex-1"  required minLength={8} maxLength={64} name="code" placeholder="自定房间码，至少 8 位"/>
-          <label className="text-sm">同时在线上限（含管理员）<ChromeSearchField themeColor={accent} showLeadingIcon={false} containerClassName="min-w-0 flex-1"  name="limit" type="number" min={2} max={100} defaultValue={30} required/></label>
+          <ChromeSearchField keyboardAware themeColor={accent} showLeadingIcon={false} containerClassName="min-w-0 flex-1"  required maxLength={80} name="name" placeholder="新房间名称"/>
+          <ChromeSearchField keyboardAware themeColor={accent} showLeadingIcon={false} containerClassName="min-w-0 flex-1"  required minLength={8} maxLength={64} name="code" placeholder="自定房间码，至少 8 位"/>
+          <label className="text-sm">同时在线上限（含管理员）<ChromeSearchField keyboardAware themeColor={accent} showLeadingIcon={false} containerClassName="min-w-0 flex-1"  name="limit" type="number" min={2} max={100} defaultValue={30} required/></label>
           <ChromeActionButton themeColor={accent} disabled={busy} type="submit" tone="primary">创建房间</ChromeActionButton>
         </form></>:<>
         {afterLogin==='创建房间'&&<p className="text-sm opacity-70">创建房间前，请先登录管理员账号。</p>}
@@ -237,16 +238,19 @@ export default function InviteRoom({onEnded,invitation,restoring,onRestoreFailed
           }
           setPane(afterLogin);
 
-        })}}><ChromeSearchField themeColor={accent} showLeadingIcon={false} containerClassName="min-w-0 flex-1"  name="email" required type="email" placeholder="管理员邮箱"/><ChromeSearchField themeColor={accent} showLeadingIcon={false} containerClassName="min-w-0 flex-1"  name="password" required type="password" placeholder="密码"/><ChromeActionButton themeColor={accent} disabled={busy} type="submit" tone="primary">登录</ChromeActionButton></form>
+        })}}><ChromeSearchField keyboardAware themeColor={accent} showLeadingIcon={false} containerClassName="min-w-0 flex-1"  name="email" required type="email" placeholder="管理员邮箱"/><ChromeSearchField keyboardAware themeColor={accent} showLeadingIcon={false} containerClassName="min-w-0 flex-1"  name="password" required type="password" placeholder="密码"/><ChromeActionButton themeColor={accent} disabled={busy} type="submit" tone="primary">登录</ChromeActionButton></form>
       </>}
     </div></div>
-    <ChromeWindow open={!!existing} onClose={()=>setExisting(null)} placement="center" compactBehavior="none" presenceKind="dialog" backdropLabel="取消" role="dialog" aria-label="已有活动房间" style={glass} className="w-[min(24rem,92vw)]">
-      <ChromeWindowHeader title="已有活动房间" onClose={()=>setExisting(null)}/>
+    <ChromeWindow open={!!existing} onClose={dismissExisting} placement="center" compactBehavior="none" presenceKind="dialog" backdropLabel="取消" role="dialog" aria-label="已有活动房间" style={glass} className="w-[min(24rem,92vw)]">
+      <ChromeWindowHeader title="已有活动房间" onClose={dismissExisting}/>
       {existing&&<div className="grid gap-3 p-3 text-sm"><strong>{existing.name} · 协作</strong>
         <span>{existing.online}/{existing.capacity} 人在线 · {existing.points.length} 个点位</span>
-        <p>请先保存并结束这个房间的共享，再创建新房间。</p>
-        <div className="flex justify-end gap-2"><ChromeActionButton onClick={()=>setExisting(null)}>取消</ChromeActionButton>
-        <ChromeActionButton tone="primary" themeColor={accent} onClick={()=>{setRoom(existing);setExisting(null)}}>进入已有房间</ChromeActionButton></div></div>}
+        <p>保存并结束后，其他成员将无法再访问旧房间。你会留在此页继续创建。</p>
+        {message&&<p role="status" className="break-words">{message}</p>}
+        <div className="flex flex-wrap justify-end gap-2">
+          <ChromeActionButton disabled={busy} onClick={dismissExisting}>取消</ChromeActionButton>
+          <ChromeActionButton disabled={busy} className="chrome-field" onClick={()=>{setRoom(existing);setExisting(null)}}>进入已有房间</ChromeActionButton>
+          <ChromeActionButton disabled={busy} tone="primary" themeColor={accent} onClick={()=>void save(true,existing.id)}>{busy?'保存中…':'保存并结束共享'}</ChromeActionButton></div></div>}
     </ChromeWindow></main>;
 
   async function archivePhotos(project:Project){
@@ -289,8 +293,9 @@ export default function InviteRoom({onEnded,invitation,restoring,onRestoreFailed
     const {coords,text,emoji,tags}=n;
     merge(await rpc(action,{room:id,point:action==='add'?undefined:n.id,revision:n.revision,body:{coords,text,emoji,tags,photos}}));
   },true)}
-  function save(close:boolean){return run(async()=>{
-    const snapshot=await rpc(close?'archive':'read',{room:id});
+  function save(close:boolean,previousRoomId?:string){return run(async()=>{
+    const roomId=previousRoomId ?? id;
+    const snapshot=await rpc(close?'archive':'read',{room:roomId});
     const source=projectOf(snapshot);
     const stamp=new Date().toLocaleString('sv-SE',{hour12:false});
     const copy:Project={...source,name:source.name+' · '+stamp,id:'project_'+crypto.randomUUID(),createdAt:Date.now(),notes:source.notes.map(n=>({...n,id:'note_'+crypto.randomUUID(),revision:1}))};
@@ -299,9 +304,16 @@ export default function InviteRoom({onEnded,invitation,restoring,onRestoreFailed
     if(!saved||saved.notes.length!==copy.notes.length||saved.notes.some((n,i)=>n.id!==copy.notes[i].id))throw Error('本地保存校验失败，房间仍保留');
     const receipt='已保存「'+copy.name+'」 · '+saved.notes.length+' 个点位';
     if(close){
-      try{ending.current=true;await rpc('close',{room:id,version:snapshot.version})}
+      try{ending.current=true;await rpc('close',{room:roomId,version:snapshot.version})}
       catch(e){ending.current=false;say(receipt+'。未确认关闭，请检查房间状态。'+(e as Error).message);return}
-      ending.current=false;endView(snapshot.id,receipt+'，共享已结束');return;
+      ending.current=false;
+      if(previousRoomId){
+        updateRoomRow(previousRoomId);
+        setExisting(null);
+        say(receipt+'，共享已结束。可继续创建新房间。');
+        return;
+      }
+      endView(snapshot.id,receipt+'，共享已结束');return;
     }
     say(receipt+(close?'，共享已结束':'，共享继续'));
   })}

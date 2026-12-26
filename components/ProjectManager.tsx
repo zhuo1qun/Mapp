@@ -1884,6 +1884,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
               <span className="shrink-0 text-xs font-medium text-gray-600">项目名称</span>
               <ChromeSearchField
                 ref={newProjectNameInputRef}
+                keyboardAware
                 autoFocus
                 showLeadingIcon={false}
                 themeColor={themeColor}

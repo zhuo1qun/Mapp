@@ -1351,7 +1351,7 @@ export const MapView: React.FC<MapViewProps> = ({
                       align: 'end' as const,
                       surface: 'window' as const,
                       backdropLabel: '关闭检索',
-                      className: `${CHROME_TOOLBAR_WINDOW_CLASS} overflow-y-auto p-3`,
+                      className: `${CHROME_TOOLBAR_WINDOW_CLASS} map-keyboard-search overflow-y-auto p-3`,
                       style: menuStyle,
                       role: 'dialog',
                       'aria-label': '检索',

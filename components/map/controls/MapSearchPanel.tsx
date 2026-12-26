@@ -169,6 +169,7 @@ export function MapSearchPanelBody({
         <div className="flex gap-2 mb-3">
           <ChromeSearchField
               ref={searchInputRef}
+                keyboardAware
               autoFocus
               themeColor={themeColor}
               containerClassName={`flex-1 ${searchShake ? 'chrome-field-shake' : ''}`.trim()}

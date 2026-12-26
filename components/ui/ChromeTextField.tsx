@@ -1,8 +1,11 @@
+import { useKeyboardViewport } from './useKeyboardViewport';
 import React, { forwardRef, type InputHTMLAttributes, type ReactNode } from 'react';
 import { useChromeAppearance } from './chromeAppearanceContext';
 
 export interface ChromeTextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> {
   themeColor: string;
+  /** Let the surrounding window position itself above a software keyboard. */
+  keyboardAware?: boolean;
   containerClassName?: string;
   containerStyle?: React.CSSProperties;
   leading?: ReactNode;
@@ -17,6 +20,7 @@ export const ChromeTextField = forwardRef<HTMLInputElement, ChromeTextFieldProps
   function ChromeTextField(
     {
       themeColor,
+      keyboardAware = false,
       containerClassName = '',
       containerStyle,
       leading,
@@ -28,6 +32,8 @@ export const ChromeTextField = forwardRef<HTMLInputElement, ChromeTextFieldProps
     ref
   ) {
     const appearance = useChromeAppearance();
+    const [focused, setFocused] = React.useState(false);
+    useKeyboardViewport(keyboardAware && focused);
     return (
       <div
         className={`chrome-input-well chrome-input-well--${appearance} relative flex h-9 min-w-0 items-center overflow-hidden rounded-[10px] transition-[box-shadow,background-color] sm:h-10 ${containerClassName}`.trim()}
@@ -43,6 +49,9 @@ export const ChromeTextField = forwardRef<HTMLInputElement, ChromeTextFieldProps
           autoComplete="off"
           className={`h-full min-w-0 flex-1 appearance-none border-0 bg-transparent py-0 text-sm leading-normal outline-none placeholder:text-current placeholder:opacity-45 focus:ring-0 ${className}`.trim()}
           {...inputProps}
+          data-keyboard-aware={keyboardAware || undefined}
+          onFocus={event=>{if(keyboardAware)setFocused(true);inputProps.onFocus?.(event)}}
+          onBlur={event=>{if(keyboardAware)setFocused(false);inputProps.onBlur?.(event)}}
         />
         {trailing}
       </div>
