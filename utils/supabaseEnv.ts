@@ -1,6 +1,6 @@
 /**
- * 云端服务总开关。暂停期间即使部署环境仍保留 URL / public key，也绝不发起
- * Supabase 请求；恢复时将 VITE_SUPABASE_ENABLED 设为 true 即可。
+ * 开关仅控制使用本模块的旧版云服务（如 Playground）。
+ * 协作房间由 VITE_ROOMS_ENABLED 单独控制，个人项目不自动同步。
  */
 export function isSupabaseEnabled(): boolean {
   return import.meta.env.VITE_SUPABASE_ENABLED === 'true';

@@ -6,7 +6,7 @@ import renderer from 'react-test-renderer';
 
 const result = await build({
   stdin: { contents: `
-    export { useImageEditing } from './components/hooks/useImageEditing';
+    export { useImageEditing, useEditorMediaPreview } from './components/hooks/useImageEditing';
     export { CutoutCancelled } from './utils/resources/cutoutAssets';
     export { rotateImageLeft } from './utils/media/imageOperations';
   `, resolveDir: process.cwd() },
@@ -90,3 +90,41 @@ globalThis.document = { createElement: () => ({
 assert.deepEqual(await rotateImageLeft('original'), { dataUrl: 'rotated', width: 480, height: 640 });
 assert.deepEqual(calls, [[0, 640], -Math.PI / 2]);
 console.log('PASS image edits, recovery, cancellation, stale result isolation and rotation');
+
+let preview, removed, consumed = 0;
+const detailEvents = [];
+const options = {
+  isOpen: true, isCanvasWindow: true, noteId: 'test',
+  onCanvasMediaDetailOpenChange: (...args) => detailEvents.push(args),
+  onInitialMediaPreviewConsumed: () => consumed++
+};
+function PreviewProbe({ ids, request }) {
+  preview = mod.exports.useEditorMediaPreview({
+    ...media, mediaItems: ids.map(id => ({ id })), displaySrcs: ids,
+    removeMediaAt: index => { removed = index; }
+  }, { ...options, initialMediaPreviewRequest: request });
+  return null;
+}
+const probe = (ids, request) => React.createElement(PreviewProbe, { ids, request });
+act(() => { root = renderer.create(probe(['a', 'b'])); });
+assert.deepEqual(detailEvents.at(-1), [true, false]);
+act(() => preview.openPreview(1));
+assert.deepEqual(detailEvents.at(-1), [true, true]);
+act(() => root.update(probe(['b', 'a'])));
+assert.equal(preview.detailIndex, 0);
+act(() => preview.removePreviewItem(0));
+assert.equal(removed, 0);
+act(() => root.update(probe(['a'])));
+assert.equal(preview.mediaDetailOpen, true);
+act(() => preview.closePreview());
+const request = { key: 1, index: 1 };
+act(() => root.update(probe([], request)));
+assert.equal(consumed, 0);
+act(() => root.update(probe(['a', 'b'], request)));
+assert.equal(preview.detailIndex, 1);
+act(() => preview.closePreview());
+act(() => root.update(probe(['a', 'b'], request)));
+assert.equal(preview.mediaDetailOpen, false);
+assert.equal(consumed, 1);
+act(() => root.unmount());
+console.log('PASS media preview selection, reorder, deletion and one-shot requests');

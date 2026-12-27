@@ -67,7 +67,7 @@ export const NoteHeader: React.FC<NoteHeaderProps> = ({
         <button
           type="button"
           onClick={onToggleFavorite}
-          title={isFavorite ? msg("取消收藏") : msg("收藏")}
+          aria-label={isFavorite ? msg("取消收藏") : msg("收藏")}
           className={`group gap-0 rounded-full p-2 min-h-9 min-w-9 box-border inline-flex items-center justify-center transition-colors active:scale-95 ${
             isFavorite
               ? 'bg-black/[0.06] hover:bg-black/[0.1]'

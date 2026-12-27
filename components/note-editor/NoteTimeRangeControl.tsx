@@ -196,7 +196,7 @@ export const NoteTimeRangeControl: React.FC<NoteTimeRangeControlProps> = ({
         className={`${NOTE_EDITOR_ADD_PILL_CLASS} max-w-full ${
           isEditingTime || hasTime ? NOTE_EDITOR_ADD_PILL_ACTIVE : NOTE_EDITOR_ADD_PILL_IDLE
         }`}
-        title={msg("点击修改起止时间")}
+        aria-label={msg("点击修改起止时间")}
         aria-expanded={isEditingTime}
       >
         {hasTime || isEditingTime ? (

@@ -38,7 +38,7 @@ export const ClusterNavigation: React.FC<ClusterNavigationProps> = ({
         style={currentIndex !== 0 ? { color: 'white' } : undefined}
         onMouseEnter={(e) => currentIndex !== 0 && (e.currentTarget.style.color = themeColor)}
         onMouseLeave={(e) => currentIndex !== 0 && (e.currentTarget.style.color = 'white')}
-        title={msg("上一篇便签")}
+        data-tooltip="" aria-label={msg("上一篇便签")}
       >
         <svg
           width="40"
@@ -73,7 +73,7 @@ export const ClusterNavigation: React.FC<ClusterNavigationProps> = ({
         style={currentIndex !== total - 1 ? { color: 'white' } : undefined}
         onMouseEnter={(e) => currentIndex !== total - 1 && (e.currentTarget.style.color = themeColor)}
         onMouseLeave={(e) => currentIndex !== total - 1 && (e.currentTarget.style.color = 'white')}
-        title={msg("下一篇便签")}
+        data-tooltip="" aria-label={msg("下一篇便签")}
       >
         <svg
           width="40"

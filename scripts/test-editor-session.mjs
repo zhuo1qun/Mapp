@@ -132,8 +132,7 @@ assert.equal(dirty(), false);
 
 await render({ initialNote: { id: 'sketch-only' }, isNewNote: true });
 events.length = 0;
-const sketchButton = React.Children.toArray(control('MediaSection').moreActionsSlot.props.children)
-  .find(child => child.props.title === '添加涂鸦');
+const sketchButton = tree.root.findByProps({ 'aria-label': '添加涂鸦' });
 await act(async () => sketchButton.props.onClick());
 act(() => control('DrawingCanvas').onSave('data:image/png;base64,Ag=='));
 assert.equal(control('NoteHeader').discardDraft, false);

@@ -51,13 +51,12 @@ async function installBuiltinExamplesOnce(): Promise<boolean> {
   const legacyIds = readExampleProjectIds();
   const registry = readExampleRegistry();
 
-  // 日常启动只读两个小型 localStorage 条目，不再扫描 IndexedDB 中的全部项目。
-  // 旧版本已安装的数组记录同样视为完成，避免升级时补建一份。
+  // 外层检查尚未安装，取得锁时另一窗口已完成。通知当前窗口刷新列表。
   if (
     localStorage.getItem(BUILTIN_EXAMPLE_INSTALLED_KEY) === '1' &&
     (Object.keys(registry).length > 0 || legacyIds.length > 0)
   ) {
-    return false;
+    return true;
   }
 
   // 仅在安装记录缺失或未完成时扫描：saveProject 成功但 localStorage 尚未来得及写入时，

@@ -223,7 +223,7 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
                 <button
                   type="button"
                   aria-label={msg("返回媒体详情")}
-                  title={msg("返回媒体详情")}
+                  data-tooltip={msg("返回媒体详情")}
                   disabled={!!editAction}
                   onClick={onBackFromLasso}
                   className="chrome-menu-item inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent text-gray-500 disabled:opacity-40"
@@ -257,7 +257,7 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
                 <button
                   type="button"
                   aria-label={msg("关闭媒体详情")}
-                  title={msg("关闭媒体详情")}
+                  data-tooltip={msg("关闭媒体详情")}
                   onClick={onClose}
                   className="chrome-menu-item inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent text-gray-500"
                 >
@@ -274,7 +274,7 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
                     disabled={!!editAction}
                     onClick={() => void onRotateCounterClockwise()}
                     className="chrome-menu-item inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 text-[11px] font-medium text-gray-600 disabled:cursor-wait disabled:opacity-50"
-                    title={msg("逆时针旋转 90°")}
+                    data-tooltip="" aria-label={msg("逆时针旋转 90°")}
                   >
                     {editAction === 'rotate' ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />}
                     {msg("逆时针旋转")}
@@ -286,7 +286,7 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
                     disabled={!!editAction}
                     onClick={() => void onAutoRemoveBackground()}
                     className="chrome-menu-item inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 text-[11px] font-medium text-gray-600 disabled:cursor-wait disabled:opacity-50"
-                    title={hasMask ? msg("用自动抠图重新制作并替换当前蒙版") : msg("在本机自动识别主体并创建蒙版")}
+                    data-tooltip="" aria-label={hasMask ? msg("用自动抠图重新制作并替换当前蒙版") : msg("在本机自动识别主体并创建蒙版")}
                   >
                     {editAction === 'auto' ? <Loader2 size={13} className="animate-spin" /> : <Wand2 size={13} />}
                     {editAction === 'auto' ? msg("处理中") : msg("一键抠图")}
@@ -298,7 +298,7 @@ export const MediaDetailWindow: React.FC<MediaDetailWindowProps> = ({
                     disabled={!!editAction}
                     onClick={onStartLasso}
                     className="chrome-menu-item inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 text-[11px] font-medium text-gray-600 disabled:opacity-40"
-                    title={hasMask ? msg("用套索重新制作并替换当前蒙版") : msg("用套索圈选主体并创建蒙版")}
+                    data-tooltip="" aria-label={hasMask ? msg("用套索重新制作并替换当前蒙版") : msg("用套索圈选主体并创建蒙版")}
                   >
                     <LassoSelect size={13} />
                     {msg("套索裁剪")}

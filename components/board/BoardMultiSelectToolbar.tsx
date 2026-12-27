@@ -137,7 +137,7 @@ export const BoardMultiSelectToolbar: React.FC<BoardMultiSelectToolbarProps> = (
             }}
             onPointerDown={stopToolbarEvent}
             className={iconButtonClass}
-            title={msg("定位到地图")}
+            data-tooltip="" aria-label={msg("定位到地图")}
           >
             <MapPin size={16} />
           </button>
@@ -179,7 +179,7 @@ export const BoardMultiSelectToolbar: React.FC<BoardMultiSelectToolbarProps> = (
               }}
               onPointerDown={stopToolbarEvent}
               className={iconButtonClass}
-              title={msg("退出多选")}
+              data-tooltip="" aria-label={msg("退出多选")}
             >
               <Undo2 size={16} />
             </button>
@@ -192,7 +192,7 @@ export const BoardMultiSelectToolbar: React.FC<BoardMultiSelectToolbarProps> = (
               onPointerDown={stopToolbarEvent}
               className={`${multiBatchPanel === 'tag' ? activeButtonClass : iconButtonClass}`}
               style={multiBatchPanel === 'tag' ? { boxShadow: `inset 0 0 0 1px ${themeColor}` } : undefined}
-              title={msg("批量添加标签")}
+              data-tooltip="" aria-label={msg("批量添加标签")}
             >
               <TagIcon size={16} />
             </button> : null}
@@ -205,44 +205,44 @@ export const BoardMultiSelectToolbar: React.FC<BoardMultiSelectToolbarProps> = (
               onPointerDown={stopToolbarEvent}
               className={`${multiBatchPanel === 'time' ? activeButtonClass : iconButtonClass}`}
               style={multiBatchPanel === 'time' ? { boxShadow: `inset 0 0 0 1px ${themeColor}` } : undefined}
-              title={msg("批量修改起止时间")}
+              data-tooltip="" aria-label={msg("批量修改起止时间")}
             >
               <Clock size={16} />
             </button> : null}
             {props.copyAction}
             {locateButtons}
             {canGroup && (
-              <button type="button" onClick={(e) => { stopToolbarEvent(e); onRunGroup?.(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} title={msg("成组 (⌘G)")}><Group size={16} /></button>
+              <button type="button" onClick={(e) => { stopToolbarEvent(e); onRunGroup?.(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} data-tooltip="" aria-label={msg("成组 (⌘G)")}><Group size={16} /></button>
             )}
             {canUngroup && (
-              <button type="button" onClick={(e) => { stopToolbarEvent(e); onRunUngroup?.(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} title={msg("取消编组 (⌘⇧G)")}><Ungroup size={16} /></button>
+              <button type="button" onClick={(e) => { stopToolbarEvent(e); onRunUngroup?.(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} data-tooltip="" aria-label={msg("取消编组 (⌘⇧G)")}><Ungroup size={16} /></button>
             )}
             {showDelete ? <button
               type="button"
               onClick={(e) => { stopToolbarEvent(e); onRunBatchDelete(); }}
               onPointerDown={stopToolbarEvent}
               className={`cursor-pointer border-0 p-2 rounded-lg transition-colors ${isDark ? 'text-red-300 hover:bg-red-500/15' : 'text-red-600 hover:bg-red-50'}`}
-              title={msg("批量删除")}
+              data-tooltip="" aria-label={msg("批量删除")}
             ><Trash2 size={16} /></button> : null}
           </>
         ) : (
           <>
-            <button type="button" onClick={(e) => { stopToolbarEvent(e); onExitMultiSelectToolbar(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} title={msg("退出多选")}><Undo2 size={16} /></button>
-            <button ref={boardBrowseTagFilterButtonRef} type="button" onClick={(e) => { stopToolbarEvent(e); onOpenBrowseTagFilterPanel(); }} onPointerDown={stopToolbarEvent} className={browseTagFilterPanelOpen ? activeButtonClass : iconButtonClass} style={browseTagFilterPanelOpen ? { boxShadow: `inset 0 0 0 1px ${themeColor}` } : undefined} title={msg("按标签筛选")}><TagIcon size={16} /></button>
-            <button ref={boardBrowseTimeFilterButtonRef} type="button" onClick={(e) => { stopToolbarEvent(e); onOpenBrowseTimeFilterPanel(); }} onPointerDown={stopToolbarEvent} className={browseTimeFilterPanelOpen ? activeButtonClass : iconButtonClass} style={browseTimeFilterPanelOpen ? { boxShadow: `inset 0 0 0 1px ${themeColor}` } : undefined} title={msg("按起止年筛选")}><Clock size={16} /></button>
+            <button type="button" onClick={(e) => { stopToolbarEvent(e); onExitMultiSelectToolbar(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} data-tooltip="" aria-label={msg("退出多选")}><Undo2 size={16} /></button>
+            <button ref={boardBrowseTagFilterButtonRef} type="button" onClick={(e) => { stopToolbarEvent(e); onOpenBrowseTagFilterPanel(); }} onPointerDown={stopToolbarEvent} className={browseTagFilterPanelOpen ? activeButtonClass : iconButtonClass} style={browseTagFilterPanelOpen ? { boxShadow: `inset 0 0 0 1px ${themeColor}` } : undefined} data-tooltip="" aria-label={msg("按标签筛选")}><TagIcon size={16} /></button>
+            <button ref={boardBrowseTimeFilterButtonRef} type="button" onClick={(e) => { stopToolbarEvent(e); onOpenBrowseTimeFilterPanel(); }} onPointerDown={stopToolbarEvent} className={browseTimeFilterPanelOpen ? activeButtonClass : iconButtonClass} style={browseTimeFilterPanelOpen ? { boxShadow: `inset 0 0 0 1px ${themeColor}` } : undefined} data-tooltip="" aria-label={msg("按起止年筛选")}><Clock size={16} /></button>
             {props.copyAction}
             {locateButtons}
-            <button type="button" onClick={(e) => { stopToolbarEvent(e); onEnterEditModeFromBrowse(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} title={msg("进入编辑模式")}><Pencil size={16} /></button>
+            <button type="button" onClick={(e) => { stopToolbarEvent(e); onEnterEditModeFromBrowse(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} data-tooltip="" aria-label={msg("进入编辑模式")}><Pencil size={16} /></button>
           </>
         )) : (
           <>
             {onSendToBack ? (
-              <button type="button" onClick={(e) => { stopToolbarEvent(e); onSendToBack(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} title={msg("置于底层 (⌘⇧[)")}><SendToBack size={16} /></button>
+              <button type="button" onClick={(e) => { stopToolbarEvent(e); onSendToBack(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} data-tooltip="" aria-label={msg("置于底层 (⌘⇧[)")}><SendToBack size={16} /></button>
             ) : null}
             {onBringToFront ? (
-              <button type="button" onClick={(e) => { stopToolbarEvent(e); onBringToFront(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} title={msg("置于顶层 (⌘⇧])")}><BringToFront size={16} /></button>
+              <button type="button" onClick={(e) => { stopToolbarEvent(e); onBringToFront(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} data-tooltip="" aria-label={msg("置于顶层 (⌘⇧])")}><BringToFront size={16} /></button>
             ) : null}
-            {!isEditMode ? <button type="button" onClick={(e) => { stopToolbarEvent(e); onEnterEditModeFromBrowse(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} title={msg("进入编辑模式")}><Pencil size={16} /></button> : null}
+            {!isEditMode ? <button type="button" onClick={(e) => { stopToolbarEvent(e); onEnterEditModeFromBrowse(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} data-tooltip="" aria-label={msg("进入编辑模式")}><Pencil size={16} /></button> : null}
           </>
         )}
       </div>

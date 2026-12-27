@@ -12,7 +12,6 @@ interface EditorAreaProps {
   onDropImages: (e: React.DragEvent) => void;
   isProcessingImages: boolean;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
-  updateCursorPosition: () => void;
   editor: Editor | null;
   themeColor: string;
   reserveBottomCorner?: boolean;
@@ -26,7 +25,6 @@ export const EditorArea: React.FC<EditorAreaProps> = ({
   onDropImages,
   isProcessingImages,
   textareaRef,
-  updateCursorPosition,
   editor,
   themeColor,
   reserveBottomCorner = false
@@ -54,9 +52,6 @@ export const EditorArea: React.FC<EditorAreaProps> = ({
             value={text}
             onChange={(e) => onTextChange(e.target.value)}
             onPaste={onPaste}
-            onSelect={updateCursorPosition}
-            onKeyUp={updateCursorPosition}
-            onClick={updateCursorPosition}
             className="note-editor-textarea cursor-text w-full h-full bg-transparent border-none resize-none focus:ring-0 py-2 px-4 text-gray-800 leading-relaxed overflow-y-auto break-words whitespace-pre-wrap text-[1.05rem]"
             spellCheck={false}
             style={{

@@ -31,10 +31,14 @@ const result = await build({
       build.onResolve({ filter: /\/DeferredNoteEditor$/ }, () => ({ path: 'DeferredNoteEditor', namespace: 'control' }));
       build.onResolve({ filter: /\/(ProjectNotesLayerPanel|WorkspaceWindowLinkOverlay|SaveBeforeCloseDialog|SettingsPanel|TableTopLeftSettingsButton|TableTopRightDownloadButton|TableWindowNavigator|ChromeWindow|NotePreviewCard)$/ }, args =>
         ({ path: args.path.split('/').pop(), namespace: 'control' }));
-      build.onResolve({ filter: /\/(note-editor\/[A-Z]\w+|DeleteConfirmDialog|ExternalNavigationSheet|useTiptapEditor|featureResources)$|\.wasm\?url$/ }, args =>
+      build.onResolve({ filter: /\/(note-editor\/(?:NoteHeader|ContentSection|PropertySection|MediaSection|MetadataSection|NoteLocationPreview|PointShare)|DeleteConfirmDialog|ExternalNavigationSheet|useTiptapEditor|featureResources)$|\.wasm\?url$/ }, args =>
         ({ path: args.path.split('/').pop(), namespace: 'control' }));
 build.onLoad({ filter: /^PointShare$/, namespace: "control" }, () => ({ contents: "export const PointShare = () => null, CopySelection = () => null, copyPoints = async () => true;" }));
       build.onLoad({ filter: /.*/, namespace: 'control' }, ({ path }) => {
+        if (path === 'MediaSection') return {
+          resolveDir: process.cwd(),
+          contents: 'export const MediaSection = props => require("react").createElement("MediaSection", props, props.moreActionsSlot);'
+        };
         if (path === 'leaflet') return { contents: 'export default {};' };
         if (path === 'DeferredNoteEditor') return {
           resolveDir: process.cwd(),

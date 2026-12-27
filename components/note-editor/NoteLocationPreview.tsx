@@ -172,7 +172,7 @@ export const NoteLocationPreview: React.FC<NoteLocationPreviewProps> = ({
       type="button"
       className={`relative block aspect-square w-full overflow-hidden rounded-xl text-left transition-transform duration-200 hover:scale-[1.01] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--chrome-fg-strong)] ${className ?? ''}`}
       onClick={onOpenMap}
-      title={msg("在 Mapping 中查看此位置")}
+      data-tooltip={msg("在 Mapping 中查看此位置")}
       aria-label={msg("在 Mapping 中查看此位置")}
     >
       {content}

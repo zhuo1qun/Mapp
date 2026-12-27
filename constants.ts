@@ -138,9 +138,6 @@ export const TAG_COLORS = [
   '#fb7185', // rose-400
 ];
 
-/** 打开项目全屏遮罩淡入（秒），与左侧栏背后遮罩一致（duration: 0.2） */
-export const PROJECT_OPEN_OVERLAY_FADE_S = 0.2;
-
 /** 整屏左滑与左侧栏抽屉同节奏，见 App 内 ProjectManager 外层 MotionDiv */
 export const PROJECT_OPEN_SLIDE_DURATION_S = 0.3;
 export const PROJECT_OPEN_SLIDE_EASE: [number, number, number, number] = [0.4, 0, 0.2, 1];
@@ -153,14 +150,7 @@ export const PROJECT_RETURN_HOME_LIST_MOVE_EASE: [number, number, number, number
 /** 项目加载完成后，全宽中间态保留的一小段稳定时间。 */
 export const PROJECT_ENTER_SETTLE_MS = 80;
 
-/** 窄屏覆盖式抽屉的最大宽度（px）。 */
-export const PROJECT_SIDEBAR_DRAWER_WIDTH_PX = 420;
 /** 宽屏工作区内的项目导航宽度；导航不应挤占地图/画布。 */
 export const PROJECT_SIDEBAR_DOCKED_WIDTH_PX = 360;
 /** 与 Tailwind `lg` 一致：≥此宽度停靠到工作区左侧。 */
 export const PROJECT_SIDEBAR_FIXED_WIDTH_MIN_VIEWPORT_PX = 1024;
-/** 项目列表在停靠模式下与侧栏同宽。 */
-export const PROJECT_LIST_MAX_WIDTH_PX = PROJECT_SIDEBAR_DOCKED_WIDTH_PX;
-
-/** 毫秒版，供 setTimeout 兜底 */
-export const PROJECT_OPEN_OVERLAY_FADE_MS = Math.round(PROJECT_OPEN_OVERLAY_FADE_S * 1000);

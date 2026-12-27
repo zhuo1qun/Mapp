@@ -26,6 +26,17 @@ function chromeGradientBackground(dark: boolean, opacity: number): string {
   return `linear-gradient(180deg, rgb(${rgb} / ${top}) 0%, rgb(${rgb} / ${bottom}) 100%)`;
 }
 
+/** 窗口与其内部的凸起控件共享同一渐变，透明度只在各自表面绘制一次。 */
+function chromeSurfaceFill(dark: boolean, opacity: number) {
+  const gradient = chromeGradientBackground(dark, opacity);
+  return {
+    backgroundColor: 'transparent',
+    backgroundImage: gradient,
+    '--chrome-window-fill': gradient,
+    '--map-chrome-surface-opacity': opacity
+  };
+}
+
 /**
  * 对话框的背景遮罩也跟随「面板背景透明度 / 模糊半径」。
  *
@@ -127,9 +138,7 @@ export function mapChromeControlStyle(
   const dark = chromeIsDark(appearance);
   const style = {
     // 不能再铺一层带 alpha 的 backgroundColor；它会与渐变复合，导致下端受上端牵连。
-    backgroundColor: 'transparent',
-    backgroundImage: chromeGradientBackground(dark, o),
-    '--map-chrome-surface-opacity': o,
+    ...chromeSurfaceFill(dark, o),
     // 内联 color 覆盖图标按钮的默认 Tailwind 前景色，让 SVG 图标与文字一同继承。
     color: dark ? 'rgba(255, 255, 255, 0.92)' : '#374151',
     // 外轮廓取与面板明暗相反的低对比线，避免暗底上出现白色亮框。
@@ -166,9 +175,7 @@ export function mapChromeContentStyle(
   const b = Math.min(48, Math.max(0, blurPx));
   const dark = chromeIsDark(appearance);
   const style = {
-    backgroundColor: 'transparent',
-    backgroundImage: chromeGradientBackground(dark, o),
-    '--map-chrome-surface-opacity': o,
+    ...chromeSurfaceFill(dark, o),
     color: dark ? 'rgba(255, 255, 255, 0.92)' : '#1f2937',
     // 面板根节点本身也必须覆盖原本的 gray-100 描边，不能只处理内部子元素。
     '--chrome-border': dark ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.08)',
@@ -206,9 +213,7 @@ export function mapChromeSurfaceStyle(
   const b = Math.min(48, Math.max(0, blurPx));
   const dark = chromeIsDark(appearance);
   const style = {
-    backgroundColor: 'transparent',
-    backgroundImage: chromeGradientBackground(dark, o),
-    '--map-chrome-surface-opacity': o,
+    ...chromeSurfaceFill(dark, o),
     color: dark ? 'rgba(255, 255, 255, 0.92)' : undefined,
     '--chrome-border': dark ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.08)',
     borderColor: dark ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.08)'

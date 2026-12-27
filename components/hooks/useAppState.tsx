@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Note } from '../../types';
 
 interface UseAppStateReturn {
   // Theme
@@ -7,8 +6,6 @@ interface UseAppStateReturn {
   setThemeColor: (color: string) => void;
 
   // Sidebar
-  isSidebarOpen: boolean;
-  setIsSidebarOpen: (open: boolean) => void;
   sidebarButtonY: number;
   setSidebarButtonY: (y: number) => void;
 
@@ -32,23 +29,14 @@ interface UseAppStateReturn {
     startButtonY: number;
   }>;
 
-  // Route planning
-  isRouteMode: boolean;
-  setIsRouteMode: (mode: boolean) => void;
-  waypoints: Note[];
-  setWaypoints: (waypoints: Note[]) => void;
 }
 
 export const useAppState = (): UseAppStateReturn => {
   const [themeColor, setThemeColor] = useState('#3B82F6');
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [sidebarButtonY, setSidebarButtonY] = useState(96);
   const [showMapImportMenu, setShowMapImportMenu] = useState(false);
   const [showBorderPanel, setShowBorderPanel] = useState(false);
   const [borderGeoJSON, setBorderGeoJSON] = useState<any | null>(null);
-  // Route planning
-  const [isRouteMode, setIsRouteMode] = useState(false);
-  const [waypoints, setWaypoints] = useState<Note[]>([]);
 
   const mapViewFileInputRef = useRef<HTMLInputElement | null>(null);
   const sidebarButtonDragRef = useRef({ isDragging: false, startY: 0, startButtonY: 0 });
@@ -62,8 +50,6 @@ export const useAppState = (): UseAppStateReturn => {
   return {
     themeColor,
     setThemeColor,
-    isSidebarOpen,
-    setIsSidebarOpen,
     sidebarButtonY,
     setSidebarButtonY,
     showMapImportMenu,
@@ -74,10 +60,6 @@ export const useAppState = (): UseAppStateReturn => {
     setBorderGeoJSON,
     mapViewFileInputRef,
     sidebarButtonDragRef,
-    isRouteMode,
-    setIsRouteMode,
-    waypoints,
-    setWaypoints
   };
 };
 

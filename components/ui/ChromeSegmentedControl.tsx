@@ -71,7 +71,7 @@ export function ChromeSegmentedControl<T extends string>({
               event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('button[role="radio"]')[next]?.focus();
               if (next !== index) onChange(options[next].id);
             }}
-            title={opt.title}
+            data-tooltip={opt.title}
             aria-label={opt.ariaLabel ?? opt.title}
             onClick={() => onChange(opt.id)}
             className={`relative z-10 flex min-w-0 flex-1 items-center justify-center border-0 bg-transparent font-bold transition-colors ${

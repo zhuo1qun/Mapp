@@ -27,6 +27,7 @@ export const NoteIconButton: React.FC<NoteIconButtonProps> = ({
   themeColor,
   active = false,
   label,
+  title,
   className = '',
   style,
   type = 'button',
@@ -51,7 +52,7 @@ export const NoteIconButton: React.FC<NoteIconButtonProps> = ({
     .join(' ');
 
   return (
-    <button type={type} className={`${classes} group gap-0`} style={mergedStyle} {...rest}>
+    <button type={type} aria-label={title ?? label} data-tooltip={label ? undefined : title} className={`${classes} group gap-0`} style={mergedStyle} {...rest}>
       {label ? <NoteEditorAddPillLabel>{label}</NoteEditorAddPillLabel> : null}
       {children}
     </button>

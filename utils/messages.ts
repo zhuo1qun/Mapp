@@ -90,7 +90,6 @@ export const english = {
   "请先配置房间服务。": "Set up the room service first.",
   "· 协作": "· Shared",
   "移出列表": "Remove from list",
-  "凭码加入，无需注册。半透明点位可另存到本地编辑。": "Join with a code. Save translucent points locally to edit them.",
   "邀请已过期": "Invitation expired",
   "房间码与所选项目不匹配": "The code belongs to another room",
   "你收到了 Mapp 协作房间邀请": "You’re invited to a Mapp room",

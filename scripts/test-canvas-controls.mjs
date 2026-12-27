@@ -6,6 +6,9 @@ import renderer from 'react-test-renderer';
 
 const result = await build({
   stdin: { contents: `
+    export * from './components/hooks/useFileDropZone';
+    export * from './components/hooks/useWorkspaceTransition';
+    export { workspaceLayout } from './components/hooks/useWorkspaceLayout';
     export * from './components/hooks/useBoardInteractionMachine';
     export * from './components/hooks/useBoardPointerCapture';
     export * from './components/hooks/useNoteSelection';
@@ -81,6 +84,98 @@ function unmount() {
   tree = null;
   assert.equal(timers.size, 0);
   assert.equal(raf.size, 0);
+}
+
+// Workspace transitions share a clock for local loads and room restoration.
+{
+  let workspace, pending, loads = 0, home = 0;
+  function Workspace({ active = false, reduced = false }) {
+    workspace = api.useWorkspaceTransition(active, reduced);
+    return null;
+  }
+  const advance = async ms => act(async () => { tick(ms); });
+  const frames = async () => act(async () => { paint(); paint(); });
+  const start = async fn => act(async () => { pending = fn(); });
+  const load = async () => { loads++; return true; };
+  const local = { kind: 'local', id: 'a' };
+  render(Workspace);
+  await start(() => workspace.enter(local, load));
+  assert.equal(workspace.pendingEnterWorkspaceFromHome, true);
+  assert.equal(await workspace.enter(local, load), false);
+  assert.equal(loads, 0);
+  await frames();
+  await advance(300);
+  assert.equal(loads, 1);
+  render(Workspace, { active: true });
+  await advance(380);
+  assert.equal(workspace.isProjectEnterFullWidth, false);
+  assert.equal(workspace.isProjectEnterTransition, true);
+  await frames();
+  await advance(300);
+  assert.equal(await pending, true);
+  assert.equal(workspace.inProjectHomeTransition, false);
+  await start(() => workspace.enterRoom('room', () => loads++));
+  await frames();
+  await advance(300);
+  assert.equal(workspace.openingRoom, 'room');
+  await act(async () => workspace.finishRoomRestore('room', false));
+  assert.equal(await pending, false);
+  assert.equal(workspace.openingRoom, undefined);
+  await start(() => workspace.enterRoom('other', () => loads++));
+  await frames();
+  await advance(300);
+  await act(async () => workspace.finishRoomRestore('other', true));
+  const interrupted = pending;
+  await start(() => workspace.returnHome(() => home++));
+  assert.equal(await interrupted, false);
+  assert.equal(workspace.returnHomeClearingSelection, true);
+  await advance(220);
+  assert.equal(workspace.sidebarExpandingToHome, true);
+  await advance(680);
+  assert.equal(home, 1);
+  render(Workspace);
+  await frames();
+  await pending;
+  assert.equal(workspace.atSteadyProjectHome, true);
+  await start(() => workspace.enter({ id: 'default', kind: 'preview' }, load));
+  render(Workspace, { active: true });
+  assert.equal(workspace.isSidebarOpen, false);
+  render(Workspace, { active: true, reduced: true });
+  await start(() => workspace.enter(local, load));
+  assert.equal(await pending, true);
+  await start(() => workspace.returnHome(() => home++));
+  assert.equal(home, 2);
+  render(Workspace);
+  await start(() => workspace.enter(local, load));
+  unmount();
+  assert.equal(await pending, false);
+  assert.equal(api.workspaceLayout(1280, 800, true, true).expanded.width, 794);
+  assert.equal(api.workspaceLayout(390, 800, true, true).expanded.height, 496);
+  assert.equal(api.workspaceLayout(390, 800, false, false).leftInset, 0);
+  assert.equal(api.workspaceLayout(1280, 800, false, false).leftInset, 360);
+  console.log('PASS workspace transitions, cancellation, reduced motion and responsive layout');
+}
+
+// Opening the create dialog must disarm the home drop zone and clear its overlay.
+{
+  let zone;
+  const received = [];
+  function DropZone({ enabled }) {
+    zone = api.useFileDropZone(data => received.push(data), enabled);
+    return null;
+  }
+  const event = { preventDefault() {}, stopPropagation() {}, dataTransfer: { types: ['Files'] } };
+  render(DropZone, { enabled: true });
+  act(() => zone.rootProps.onDragEnter(event));
+  assert.equal(zone.isDragging, true);
+  render(DropZone, { enabled: false });
+  assert.equal(zone.isDragging, false);
+  act(() => zone.rootProps.onDrop(event));
+  assert.equal(received.length, 0);
+  render(DropZone, { enabled: true });
+  act(() => zone.rootProps.onDrop(event));
+  assert.deepEqual(received, [event.dataTransfer]);
+  unmount();
 }
 
 const notes = ['a', 'b', 'c'].map((id, index) => ({
@@ -389,15 +484,15 @@ console.log('PASS Mapping orientation, warm GPS, deferred fly-to, permission ret
       notes, selectedNoteIds: new Set(['a', 'b']), filterFrameIds: new Set(),
       replaceSelection: ids => { applied = [...ids]; }
     });
-    layers = api.useProjectLayers(notes, project, patch => changes.push(patch));
+    layers = api.useProjectLayers(notes, project, next => changes.push(next));
     return null;
   }
-  act(() => { mounted = create(React.createElement(Probe, {})); });
+  act(() => { mounted = create(React.createElement(Probe, { project: { id: "p", notes } })); });
   assert.equal(layers.standard, 'tag');
   layers.changeStandard('frame');
   act(() => mounted.update(React.createElement(Probe, { project: changes[0] })));
   layers.changeLayers(layers.layers);
-  assert.deepEqual(changes[1], { graphFrameLayers: layers.layers });
+  assert.deepEqual(changes[1], { ...changes[0], graphFrameLayers: layers.layers });
   act(() => filters.toggleTagFilter());
   act(() => {
     filters.setBrowseTagFilterPendingDefault(false);

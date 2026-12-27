@@ -827,7 +827,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
                             }}
                             className="h-3 w-3 rounded-full border border-white/90 shadow-sm transition-transform hover:scale-110"
                             style={{ backgroundColor: c }}
-                            title={
+                            data-tooltip={
                               onUpdateFrame
                                 ? `${msg("点击切换簇颜色")} · ${c}`
                                 : `${msg("簇颜色")} · ${c}`
@@ -1032,7 +1032,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
                                               backgroundColor: t.color ?? themeColor,
                                               color: 'white'
                                             }}
-                                            title={msg("点击编辑该便签的这一条标签")}
+                                            data-tooltip="" aria-label={msg("点击编辑该便签的这一条标签")}
                                             onClick={(e) => {
                                               e.stopPropagation();
                                               openTableTagEditPanel(note.id, tagIndex, t, e.currentTarget);
@@ -1062,7 +1062,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
                                     type="button"
                                     draggable={false}
                                     className="min-w-0 flex-1 truncate text-left text-xs text-gray-500 hover:text-gray-700"
-                                    title={note.text || ''}
+                                    data-tooltip={note.text || ''}
                                     onClick={() => onActivateNote?.(note)}
                                   >
                                     {truncateRawTextLabel(note.text || '')}

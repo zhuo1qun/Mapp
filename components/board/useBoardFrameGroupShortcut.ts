@@ -6,7 +6,7 @@ import {
   clearGroupsSharedWithSelectedNotes
 } from '../../utils/board/boardBatchOperations';
 
-type UpdateProject = (projectOrId: Project | string, updates?: Partial<Project>) => void | Promise<void>;
+type UpdateProject = (project: Project) => void | Promise<void>;
 
 /** Cmd/Ctrl+G 成组，Cmd/Ctrl+Shift+G 解散所选卡片所在的组。 */
 export function useBoardFrameGroupShortcut({

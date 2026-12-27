@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { NormPoint } from '../../types';
 import { fitBoardMediaDimensions } from '../../utils/board/boardPlacement';
 import { CutoutCancelled } from '../../utils/resources/cutoutAssets';
@@ -160,6 +160,68 @@ export function useImageEditing(media: Media, index: number, noteId: string | un
         setRecovery(null);
         setRecoveryError(null);
       }
+    }
+  };
+}
+
+type PreviewOptions = {
+  isOpen: boolean;
+  noteId?: string;
+  isCanvasWindow: boolean;
+  initialMediaPreviewRequest?: { key: number; index: number } | null;
+  onInitialMediaPreviewConsumed?: () => void;
+  onCanvasMediaDetailOpenChange?: (open: boolean, focus?: boolean) => void;
+};
+
+export function useEditorMediaPreview(
+  media: ReturnType<typeof useMediaHandler>,
+  { isOpen, noteId, isCanvasWindow, initialMediaPreviewRequest: request,
+    onInitialMediaPreviewConsumed, onCanvasMediaDetailOpenChange }: PreviewOptions
+) {
+  const { mediaItems, displaySrcs, removeMediaAt } = media;
+  // undefined lets Table show its first item without moving the canvas. null means dismissed.
+  const [selectedId, select] = useState<string | null | undefined>();
+  const consumed = useRef<number | null>(null);
+  const selected = selectedId == null ? -1 : mediaItems.findIndex(item => item.id === selectedId);
+  const detailIndex = Math.max(0, selected);
+  const { stickerSize, resetPreview, detailProps } = useImageEditing(media, detailIndex, noteId, isOpen);
+  const mediaDetailOpen = isOpen && (selected >= 0 ||
+    (isCanvasWindow && selectedId === undefined && displaySrcs.length > 0) || !!detailProps.lassoImageSrc);
+
+  useEffect(() => {
+    select(undefined);
+    consumed.current = null;
+  }, [noteId, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !request || consumed.current === request.key) return;
+    const index = Math.min(request.index, displaySrcs.length - 1);
+    if (!displaySrcs[index] || !mediaItems[index]) return;
+    consumed.current = request.key;
+    select(mediaItems[index].id);
+    onInitialMediaPreviewConsumed?.();
+  }, [isOpen, request, displaySrcs, mediaItems, onInitialMediaPreviewConsumed]);
+
+  const canvasOpen = isCanvasWindow && mediaDetailOpen;
+  const focus = canvasOpen && selected >= 0;
+  useEffect(() => {
+    onCanvasMediaDetailOpenChange?.(canvasOpen, focus);
+  }, [canvasOpen, focus, onCanvasMediaDetailOpenChange]);
+  useEffect(() => () => onCanvasMediaDetailOpenChange?.(false), [onCanvasMediaDetailOpenChange]);
+
+  return {
+    stickerSize, detailProps, detailIndex, mediaDetailOpen,
+    openPreview(index: number) {
+      resetPreview();
+      select(mediaItems[index]?.id ?? null);
+    },
+    closePreview() {
+      select(null);
+      resetPreview();
+    },
+    removePreviewItem(index: number) {
+      if (selected === index) select(mediaItems[index + 1]?.id ?? mediaItems[index - 1]?.id ?? null);
+      removeMediaAt(index);
     }
   };
 }

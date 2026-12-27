@@ -91,3 +91,20 @@ assert.deepEqual(merged.project.notes.map((item) => item.id), ['existing', 'merg
 assert.equal('connections' in merged.project, false);
 
 console.log('PASS: Full project import preserves ID remapping, duplicate filtering, and ignores legacy connections');
+
+async function checkImportRouting() {
+  const { prepareProjectImport } = await import('../utils/import/prepareProjectImport');
+  const asFile = (data: unknown) => new File([JSON.stringify(data)], 'project.json');
+  const empty = await prepareProjectImport(asFile({ project: project({ notes: [], frames: [] }) }));
+  assert.equal(empty.kind, 'create');
+  assert.equal(empty.project.notes.length, 0);
+  const target = project({ id: 'target', notes: [note('same')] });
+  const result = await prepareProjectImport(asFile({ project: target }), target);
+  assert.equal(result.kind, 'merge');
+  assert.equal(result.project.id, target.id);
+  assert.equal(result.duplicateCount, 1);
+  for (const file of [new File(['{'], 'broken.json'), asFile({}), asFile({ project: { ...target, projectKind: 'graph' } })]) {
+    assert.equal((await prepareProjectImport(file)).kind, 'error');
+  }
+}
+void checkImportRouting().catch(error => { console.error(error); process.exitCode = 1; });

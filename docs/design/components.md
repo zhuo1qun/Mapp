@@ -10,7 +10,7 @@
 | 文字操作 | [ChromeActionButton](../../components/ui/ChromeActionButton.tsx) | 默认 quiet，提交用 primary 并传 themeColor，破坏性操作用 danger。表单明确 type，提交期间传 disabled |
 | 图标操作 | ChromeIconButton 或 chromePanelGhostIconButtonClass | 独立工具按钮自带玻璃面。面板内辅助图标用无框类，提供 aria-label |
 | 文本与搜索 | ChromeTextField、ChromeSearchField | 普通文本先看 TextField。沿用项目命名样式时用 SearchField 并关闭 showLeadingIcon，给字段可访问名称 |
-| 底部操作组 | ChromeFloatingToolbar | 默认 bottom，自行定位用 none。房间在线状态和操作布局见 [InviteRoom](../../components/InviteRoom.tsx) |
+| 工作区底部操作组 | [WorkspaceToolbar 与 WorkspaceToolbarItem](../../components/ui/WorkspaceToolbar.tsx) | 复用 ChromeFloatingToolbar 和 ChromeActionButton 的 toolbar 尺寸。普通项目传 selected 和 expanded，房间传 status 与主操作 primary。 |
 | 操作菜单 | ChromeMenuShell、ChromeMenuItem | 同一触发器下的一组操作。互斥选项同时可见时考虑 ChromeSegmentedControl |
 | 常规设置 | [GeneralSettings](../../components/GeneralSettings.tsx) 和 [ChromeSegmentedControl](../../components/ui/ChromeSegmentedControl.tsx) | 主页和工作区共用。分段选项使用稳定 id，Tab 只停在当前项，方向键循环选择，Home 和 End 选首尾 |
 | 点位链接 | [PointShare](../../components/note-editor/PointShare.tsx) 和 [ExternalNavigationSheet](../../components/map/overlays/ExternalNavigationSheet.tsx) | 编辑与预览共用。区分复制 Mapp 网址、复制地图链接与出发。兼容范围见[界面偏好与点位链接](preferences-and-links.md) |
@@ -32,11 +32,18 @@
 
 [SettingsPanel](../../components/SettingsPanel.tsx) 组合视图设置和底部操作。Mapping 的底图选择之后依次展示[显示和尺寸与聚合](../../components/settings/MapDisplaySettings.tsx)。关闭标签或媒体后隐藏对应大小滑块，恢复显示时沿用先前数值。Board 使用[画布显示设置](../../components/settings/BoardDisplaySettings.tsx)。两个视图底部都保留常规设置和导出快照。Table 保留独立下载按钮。
 
-输入框 ChromeTextField、下拉触发器 chromePanelFieldClass、分段页签 ChromeSegmentedControl 和数值滑块 ChromeCapsuleSlider 共用槽底。输入框与下拉框保留圆角矩形，页签与滑块使用胶囊槽。页签选中块和数值填充都放在 `.chrome-well-rail` 内，复用 `.chrome-raised`。开关沿用同款凸起材质和圆形手柄，开启时轨道使用主题色。操作按钮继续用 `.chrome-field`。
+输入框 ChromeTextField、下拉触发器 chromePanelFieldClass、分段页签 ChromeSegmentedControl 和数值滑块 ChromeCapsuleSlider 共用槽底。输入框与下拉框保留圆角矩形，页签与滑块使用胶囊槽。页签选中块和数值填充都放在 `.chrome-well-rail` 内，复用 `.chrome-raised`，从窗口继承 `--chrome-window-fill`，不单独覆盖颜色或透明度。开关沿用同款凸起材质和圆形手柄，开启时轨道使用主题色。设置窗口、新建项目和进入房间的次操作共用 ChromeActionButton 的 `tone="field"`，主操作保留主题色。
 
 ## 协作房间
 
 [房间](../../components/InviteRoom.tsx) 分享、复制确认和结束共享使用 ActionDialog，分享字段使用只读 ChromeTextField。全部点位与普通筛选复用 ProjectNotesLayerPanel 的底栏。显隐仅影响当前房间视图，点击隐藏项名称会显示并定位。底栏另存取可见点位，工具栏保存和结束共享取完整快照。
+
+### 房间模块职责
+
+- [会话](../../features/room/useRoomSession.ts) 管理身份、项目列表恢复与退出。[实时同步](../../features/room/useRoomRealtime.ts) 负责订阅、心跳和重新连接。并发刷新合并为一次后续读取，卸载后忽略回包。
+- [客户端](../../features/room/roomClient.ts) 管理 Supabase 连接和登录。[房间 API](../../features/room/roomApi.ts) 封装房间命令，界面不直接请求数据库。
+- [项目转换](../../features/room/roomProject.ts) 处理点位归属、版本和 Mapping 数据。[媒体](../../features/room/roomMedia.ts) 管理每次会话的下载缓存及上传。释放会话时仅清除缓存映射。
+- [本地归档](../../features/room/roomArchive.ts) 共用单点和整房间的写入校验。管理员关闭前先校验本地副本，再按快照版本请求关闭。冲突时保留副本并提示用户重新检查房间。回归测试见 [test-room](../../scripts/test-room.mjs)。
 
 ## 仍未统一
 
@@ -45,7 +52,6 @@
 | 位置 | 源码现状 | 下次调整时的处理 |
 | --- | --- | --- |
 | [筛选面板](../../components/layer/ProjectNotesLayerPanel.tsx) 底部 copyVisible、saveVisible | 两个原生 button 重复写 h-8、text-xs、font-medium、禁用态，通用操作按钮默认 font-semibold | 保留设置页同款浅底与等宽布局，先比较共享按钮叠加 chrome-field 的效果 |
-| 房间底部操作组 | 通过父级选择器强制修改所有内部按钮的圆角 | 若有第二个相同场景，将内外圆角一起收进工具栏变体，避免影响其他按钮 |
 
 ## 筛选面板
 
@@ -60,3 +66,38 @@ Board 选框仅在右下角显示主题色实心直角手柄，边长 36px，粗
 ## 手机输入与键盘
 
 ChromeTextField 和 ChromeSearchField 传 keyboardAware 时，在聚焦期间监听可视区域高度和偏移，移动端输入字号使用 16px。窗口通过 --keyboard-view-height 和 --keyboard-view-top 决定居中或贴底。需要打开即输入时另传 autoFocus，避免影响只读和非首选字段。
+
+## 项目加载与文件拖放
+
+- 项目列表和更多菜单只接收 ProjectSummary。新建时传名称，打开已保存项目时传 savedId。重命名非当前项目必须先读取完整记录，读取或保存失败时保留输入。更新列表中的其他项目不能切换当前工作区。
+
+- [useProjectState](../../components/hooks/useProjectState.tsx) 负责启动时读取本地项目列表，首次读取成功后由[本地维护任务](../../utils/persistence/storageMaintenance.ts)延迟迁移和检查损坏媒体。普通项目不自动读写云端，房间连接独立管理。
+- 主页和新建窗口共用 [useFileDropZone](../../components/hooks/useFileDropZone.ts) 管理拖放状态，窗口打开时停用主页接收区。Mapping 和 Table 通过 [useFileDrop](../../components/hooks/useFileDrop.ts) 复用同一组事件，并各自决定接收的文件类型。
+- [完整项目导入](../../utils/import/prepareProjectImport.ts) 负责校验、恢复媒体、生成新标识或合并去重。调用方负责保存一次。进入项目时显式区分新建和已保存，空项目也按已保存的标识打开。
+
+## 工作区进入与返回
+
+[useWorkspaceTransition](../../components/hooks/useWorkspaceTransition.ts) 统一管理项目列表进入、侧栏切换、房间恢复、广场直接展开及返回主页。列表选中项由待进入的项目标识驱动，数据加载成功后才交给当前项目。房间通过恢复成功或失败回调结束等待。返回主页可中断进入过程，取消待执行的动画和过期的加载提交。
+
+[useWorkspaceLayout](../../components/hooks/useWorkspaceLayout.ts) 根据视口计算主页、项目栏和工作区控件的边距。新增入口复用现有进入流程，业务组件只负责加载和提交数据。
+
+### 工作区交互与媒体预览
+
+- Mapping 和 Board 使用 [SelectionDeleteDialog](../../components/ui/SelectionDeleteDialog.tsx) 处理键盘删除。视图提供选区、编辑状态和删除权限，确认时重新核对目标及权限。输入框和编辑器内的删除键留给文本编辑。
+- Mapping、Board 和 Table 通过 [useProjectLayers](../../components/layer/useProjectLayers.ts) 合并图层设置并回传完整项目。Board 的图层面板与设置面板共用互斥状态。
+- [useMediaHandler](../../components/hooks/useMediaHandler.ts) 管理媒体列表、显示来源和保存。[useEditorMediaPreview](../../components/hooks/useImageEditing.ts) 按媒体 ID 跟踪预览，排序后保持选择，删除后优先选择下一项。Table 自动展示首项时不移动画布。
+
+### 视图模块分工
+
+| 入口 | 状态和交互 | 界面组合 |
+| --- | --- | --- |
+| [MapView](../../components/MapView.tsx) | [useMapWorkspace](../../components/map/useMapWorkspace.ts) 组织地图实例、选择和定位。[useMapScene](../../components/map/useMapScene.ts) 处理可见图层与聚合。[useMapImport](../../components/map/useMapImport.ts) 接收文件和剪贴板内容。[useMapActions](../../components/map/useMapActions.ts) 连接点位操作 | 地图内的 [工具栏](../../components/map/MapWorkspaceControls.tsx) 与地图外的 [工作区浮层](../../components/map/MapWorkspaceOverlays.tsx) 分开挂载，依赖 Leaflet 上下文的组件留在 MapContainer 内 |
+| [BoardView](../../components/BoardView.tsx) | [useBoardCanvas](../../components/board/useBoardCanvas.ts) 管理画布、视口和选区。[useBoardEditing](../../components/board/useBoardEditing.ts) 处理展示、筛选与批量编辑。[useBoardGestures](../../components/board/useBoardGestures.ts) 连接指针事件与编辑动作 | [框图层](../../components/board/BoardFrameLayer.tsx) 和 [选区工具](../../components/board/BoardSelectionTools.tsx) 跟随画布变换，工作区工具栏留在 BoardScene 外 |
+| [NoteEditor](../../components/NoteEditor.tsx) | [useEditorSession](../../components/note-editor/useEditorSession.ts) 管理正文和焦点。[useEditorMedia](../../components/note-editor/useEditorMedia.ts) 连接媒体、预览及拍摄状态。[useEditorActions](../../components/note-editor/useEditorActions.ts) 处理标签、保存与删除 | [媒体操作](../../components/note-editor/EditorMediaActions.tsx) 持有文件输入框，[拍摄与涂鸦](../../components/note-editor/EditorCapture.tsx) 按需加载。内嵌与独立窗口共用编辑会话 |
+
+新增交互优先放入对应领域的 Hook。选区、视口、预览等已有状态按原分组传递，按钮锚点、文件输入框等局部引用由实际渲染它们的组件持有。
+
+### 按钮文字与悬停提示
+
+- [ExpandableLabel](../../components/ui/ExpandableLabel.tsx) 统一工具栏、页签和编辑器胶囊的展开文字。优先使用 ChromeIconButton、WorkspaceToolbarItem 和 NoteIconButton。已展开按钮名时不重复弹出提示。
+- [PortalTooltip](../../components/ui/PortalTooltip.tsx) 提供浮动提示和长按帮助。普通按钮设置 `aria-label` 和 `data-tooltip=""` 即可沿用按钮名称，额外说明写入 `data-tooltip`。由应用入口的 ButtonTooltips 统一处理悬停与键盘聚焦，避免同时设置原生 title。

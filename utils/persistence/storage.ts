@@ -1825,6 +1825,7 @@ export async function loadProjectList(): Promise<string[]> {
 
 // 加载项目摘要（只包含基本信息，不包含图片，用于项目列表显示）
 export interface ProjectSummary {
+  builtinExampleId?: string;
   id: string;
   name: string;
   type: 'map';
@@ -1839,7 +1840,7 @@ function projectSummaryKey(projectId: string): string {
   return `${PROJECT_SUMMARY_PREFIX}${projectId}`;
 }
 
-function buildProjectSummary(project: Project): ProjectSummary {
+export function buildProjectSummary(project: Project): ProjectSummary {
   let hasImages = false;
   let hasSketches = false;
   for (const note of project.notes) {
@@ -1849,6 +1850,7 @@ function buildProjectSummary(project: Project): ProjectSummary {
   }
   return {
     id: project.id,
+    builtinExampleId: project.builtinExampleId,
     name: project.name,
     type: project.type,
     projectKind: project.projectKind,

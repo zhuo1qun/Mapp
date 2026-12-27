@@ -45,8 +45,6 @@ export function useMediaHandler({
   const [isProcessingImages, setIsProcessingImages] = useState(false);
   const [isResolvingMedia, setIsResolvingMedia] = useState(false);
 
-  const [previewImage, setPreviewImage] = useState<string | null>(null);
-  const [previewImageIndex, setPreviewImageIndex] = useState(0);
 
   const prevIsOpenRef = useRef(false);
   const prevNoteIdRef = useRef<string | undefined>(undefined);
@@ -73,34 +71,6 @@ export function useMediaHandler({
     ].join('|');
   }, [initialNote?.media, initialNote?.images, initialNote?.imageRefs, initialNote?.sketch]);
 
-  /** 兼容旧调用：仅 image 项的展示 URL */
-  const images = useMemo(
-    () =>
-      mediaItems
-        .map((m, i) => (m.kind === 'image' ? displaySrcs[i] || '' : null))
-        .filter((x): x is string => x != null),
-    [mediaItems, displaySrcs]
-  );
-
-  const imageRefs = useMemo(
-    () =>
-      mediaItems
-        .filter((m) => m.kind === 'image')
-        .map((m) => ({
-          assetId: m.assetId,
-          source: m.source,
-          variantId: m.variantId,
-          variantEnabled: m.variantEnabled
-        })),
-    [mediaItems]
-  );
-
-  const sketch = useMemo(() => {
-    const idx = mediaItems.findIndex((m) => m.kind === 'sketch');
-    if (idx < 0) return undefined;
-    return displaySrcs[idx] || undefined;
-  }, [mediaItems, displaySrcs]);
-
   const appendDisplayImages = useCallback((base64Images: string[]) => {
     if (base64Images.length === 0) return;
     setMediaItems((prev) => [
@@ -114,33 +84,6 @@ export function useMediaHandler({
     setDisplaySrcs((prev) => [...prev, ...base64Images]);
   }, []);
 
-  const setImages = useCallback(
-    (updater: string[] | ((prev: string[]) => string[])) => {
-      setMediaItems((prevMedia) => {
-        const imageIndices = prevMedia
-          .map((m, i) => (m.kind === 'image' ? i : -1))
-          .filter((i) => i >= 0);
-        setDisplaySrcs((prevDisplay) => {
-          const prevImageSrcs = imageIndices.map((i) => prevDisplay[i] || '');
-          const nextImageSrcs = typeof updater === 'function' ? updater(prevImageSrcs) : updater;
-          if (nextImageSrcs.length > prevImageSrcs.length) {
-            const added = nextImageSrcs.slice(prevImageSrcs.length);
-            // append handled outside via appendDisplayImages preferred
-            queueMicrotask(() => appendDisplayImages(added));
-            return prevDisplay;
-          }
-          const next = prevDisplay.slice();
-          imageIndices.forEach((mi, j) => {
-            if (j < nextImageSrcs.length) next[mi] = nextImageSrcs[j] || '';
-          });
-          return next;
-        });
-        return prevMedia;
-      });
-    },
-    [appendDisplayImages]
-  );
-
   const appendSketch = useCallback((dataUrl: string) => {
     if (!dataUrl) return;
     setMediaItems((prev) => [
@@ -152,24 +95,6 @@ export function useMediaHandler({
       }
     ]);
     setDisplaySrcs((prev) => [...prev, dataUrl]);
-  }, []);
-
-  const setSketch = useCallback((next: string | undefined) => {
-    // 兼容旧调用：空则删首个涂鸦；非空则追加（不再覆盖已有涂鸦）
-    if (!next || next === '') {
-      setMediaItems((prev) => {
-        const idx = prev.findIndex((m) => m.kind === 'sketch');
-        if (idx < 0) return prev;
-        setDisplaySrcs((d) => d.filter((_, i) => i !== idx));
-        return prev.filter((_, i) => i !== idx);
-      });
-      return;
-    }
-    appendSketch(next);
-  }, [appendSketch]);
-
-  const setImageRefs = useCallback((_refs: Note['imageRefs']) => {
-    // legacy no-op：权威在 mediaItems
   }, []);
 
   useEffect(() => {
@@ -190,11 +115,6 @@ export function useMediaHandler({
     if (!(openedNow || noteChanged || mediaChanged)) return;
 
     const gen = ++loadGenRef.current;
-    if (openedNow || noteChanged) {
-      setPreviewImage(null);
-      setPreviewImageIndex(0);
-    }
-
     const { items, needsResolve } = initialEditorMedia(initialNote);
     setMediaItems(items);
     setDisplaySrcs(items.map((m) => m.source?.kind === 'remote' ? m.source.url : ''));
@@ -221,17 +141,10 @@ export function useMediaHandler({
   }, [noteId, isOpen, noteMediaChecksum, initialNote]);
 
   const reorderMedia = useCallback((nextItems: NoteMediaItem[]) => {
-    setMediaItems((prev) => {
-      const byId = new Map(prev.map((m, i) => [m.id, { m, i }] as const));
-      setDisplaySrcs((prevSrcs) =>
-        nextItems.map((item) => {
-          const hit = byId.get(item.id);
-          return hit ? prevSrcs[hit.i] || '' : '';
-        })
-      );
-      return nextItems;
-    });
-  }, []);
+    const sources = new Map(mediaItems.map((item, i) => [item.id, displaySrcs[i]]));
+    setDisplaySrcs(nextItems.map(item => sources.get(item.id) ?? ''));
+    setMediaItems(nextItems);
+  }, [mediaItems, displaySrcs]);
 
   const replaceMediaWithLocalBlob = useCallback(async (index: number, blob: Blob, signal?: AbortSignal) => {
     if (!blob.type.startsWith('image/')) throw new Error('所选内容不是图片');
@@ -246,9 +159,8 @@ export function useMediaHandler({
       variantEnabled: undefined
     } : entry));
     setDisplaySrcs((prev) => prev.map((src, i) => i === index ? dataUrl : src));
-    if (previewImageIndex === index) setPreviewImage(dataUrl);
     return { assetId, dataUrl };
-  }, [previewImageIndex]);
+  }, []);
 
   /** 将远程图片自动保存为本地资产；跨域禁止读取像素时返回 null。 */
   const materializeRemoteAt = useCallback(async (index: number, signal?: AbortSignal) => {
@@ -300,66 +212,13 @@ export function useMediaHandler({
       variantEnabled: undefined
     } : entry));
     setDisplaySrcs((prev) => prev.map((src, i) => i === index ? dataUrl : src));
-    setPreviewImageIndex(index);
-    setPreviewImage(dataUrl);
     return { width, height };
   }, [displaySrcs, materializeRemoteAt, mediaItems]);
 
   const removeMediaAt = useCallback((index: number) => {
-    setMediaItems((prev) => prev.filter((_, i) => i !== index));
-    setDisplaySrcs((prev) => {
-      const next = prev.filter((_, i) => i !== index);
-      setPreviewImageIndex((pidx) => {
-        if (pidx === index) {
-          if (next.length === 0) {
-            setPreviewImage(null);
-            return 0;
-          }
-          const newIndex = Math.min(index, next.length - 1);
-          setPreviewImage(next[newIndex] || null);
-          return newIndex;
-        }
-        if (pidx > index) return pidx - 1;
-        return pidx;
-      });
-      return next;
-    });
+    setMediaItems(items => items.filter((_, i) => i !== index));
+    setDisplaySrcs(srcs => srcs.filter((_, i) => i !== index));
   }, []);
-
-  const removeImage = useCallback(
-    (index?: number) => {
-      if (index === undefined) {
-        setMediaItems((prev) => {
-          const next = prev.filter((m) => m.kind !== 'image');
-          setDisplaySrcs((d) => {
-            const kept: string[] = [];
-            prev.forEach((m, i) => {
-              if (m.kind !== 'image') kept.push(d[i] || '');
-            });
-            return kept;
-          });
-          return next;
-        });
-        setPreviewImage(null);
-        setPreviewImageIndex(0);
-        return;
-      }
-      // index 是 images 数组下标 → 映射到 media 下标
-      let imageOrdinal = -1;
-      const mediaIndex = mediaItems.findIndex((m) => {
-        if (m.kind !== 'image') return false;
-        imageOrdinal += 1;
-        return imageOrdinal === index;
-      });
-      if (mediaIndex >= 0) removeMediaAt(mediaIndex);
-    },
-    [mediaItems, removeMediaAt]
-  );
-
-  const removeSketch = useCallback(() => {
-    const idx = mediaItems.findIndex((m) => m.kind === 'sketch');
-    if (idx >= 0) removeMediaAt(idx);
-  }, [mediaItems, removeMediaAt]);
 
   const applyVariant = useCallback(async (
     index: number, assetId: string, variantId: string, fallback: string, forceRerender: boolean, signal?: AbortSignal
@@ -372,8 +231,6 @@ export function useMediaHandler({
     } : entry));
     if (!url) return null;
     setDisplaySrcs(prev => prev.map((src, i) => i === index ? url : src));
-    setPreviewImageIndex(index);
-    setPreviewImage(url);
     return measureImage(url);
   }, []);
 
@@ -450,7 +307,6 @@ export function useMediaHandler({
         );
         if (original) {
           setDisplaySrcs((prev) => prev.map((s, i) => (i === index ? original : s)));
-          if (previewImageIndex === index) setPreviewImage(original);
         }
         return;
       }
@@ -463,10 +319,9 @@ export function useMediaHandler({
       signal?.throwIfAborted();
       if (url) {
         setDisplaySrcs((prev) => prev.map((s, i) => (i === index ? url : s)));
-        if (previewImageIndex === index) setPreviewImage(url);
       }
     },
-    [mediaItems, previewImageIndex]
+    [mediaItems]
   );
 
   const loadOriginalImageSrc = useCallback(
@@ -568,12 +423,6 @@ export function useMediaHandler({
     displaySrcs,
     reorderMedia,
     removeMediaAt,
-    images,
-    setImages,
-    imageRefs,
-    setImageRefs,
-    sketch,
-    setSketch,
     appendSketch,
     appendDisplayImages,
     isProcessingImages,
@@ -581,8 +430,6 @@ export function useMediaHandler({
     handleImageUpload,
     handlePaste,
     handleDropImages,
-    removeImage,
-    removeSketch,
     applyLassoSticker,
     applyAutoBackgroundRemoval,
     setImageVariantEnabled,
@@ -592,9 +439,5 @@ export function useMediaHandler({
     rotateMediaCounterClockwise,
     replaceMediaWithLocalBlob,
     isVariantAppliedAt: (index: number) => isMediaItemCropActive(mediaItems[index]),
-    previewImage,
-    setPreviewImage,
-    previewImageIndex,
-    setPreviewImageIndex
   };
 }

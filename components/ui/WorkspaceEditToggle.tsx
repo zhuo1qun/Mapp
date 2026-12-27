@@ -1,8 +1,8 @@
+import { ExpandableLabel } from './ExpandableLabel';
 import { useMessages } from '../../utils/i18n';
 import React from 'react';
 import { Check, Pencil } from 'lucide-react';
 import { ChromeIconButton } from './ChromeIconButton';
-import { PortalTooltip } from './PortalTooltip';
 
 type Props = {
   isEditMode: boolean;
@@ -27,11 +27,9 @@ export function WorkspaceEditToggle({ isEditMode, themeColor, chromeSurfaceStyle
     return <ChromeIconButton chromeSurfaceStyle={chromeSurfaceStyle} chromeHoverBackground={chromeHoverBackground} nonChromeIdleHover="imperative-gray100" onClick={onEnterEditMode} tooltip={msg("编辑")}><Pencil size={18} className="sm:h-5 sm:w-5" /></ChromeIconButton>;
   }
   return (
-    <PortalTooltip content={msg('完成')} compact>
       <button type="button" onClick={(event) => { event.stopPropagation(); event.preventDefault(); onExitEditMode(); }} onPointerDown={(event) => event.stopPropagation()} className="ui-chrome-icon-button-expands flex h-10 items-center gap-1 rounded-xl px-2 text-sm font-bold text-theme-chrome-fg shadow-lg sm:h-12 sm:gap-2 sm:px-3" style={{ backgroundColor: themeColor }} aria-label={msg("完成")} onMouseEnter={(event) => { event.currentTarget.style.backgroundColor = darkenHex(themeColor); }} onMouseLeave={(event) => { event.currentTarget.style.backgroundColor = themeColor; }}>
         <Check size={18} className="sm:h-5 sm:w-5" />
-        <span className="ui-chrome-icon-button-label hidden sm:inline">{msg("完成")}</span>
+        <ExpandableLabel>{msg("完成")}</ExpandableLabel>
       </button>
-    </PortalTooltip>
   );
 }

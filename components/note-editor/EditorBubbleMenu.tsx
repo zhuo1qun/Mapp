@@ -21,7 +21,7 @@ function Control({ active = false, label, onClick, children }: ControlProps) {
       type="button"
       aria-label={label}
       aria-pressed={active}
-      title={label}
+      data-tooltip={label}
       className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
         active ? 'bg-gray-200 text-gray-900' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
       }`}

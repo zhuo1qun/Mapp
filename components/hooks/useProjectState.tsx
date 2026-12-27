@@ -1,7 +1,8 @@
+import { startProjectStorage } from '../../utils/persistence/storageMaintenance';
 import { useState, useEffect, useCallback } from 'react';
-import { Note, Project, ProjectKind } from '../../types';
+import { Note, Project } from '../../types';
 import {
-  loadAllProjects,
+  buildProjectSummary,
   loadProjectSummaries,
   saveUserProject,
   deleteProject as deleteProjectStorage,
@@ -15,7 +16,6 @@ import { buildCopyProjectName } from '../../utils/projectCopyName';
 
 interface UseProjectStateReturn {
   // Project state
-  projects: Project[];
   projectSummaries: ProjectSummary[];
   activeProject: Project | null;
   currentProjectId: string | null;
@@ -25,11 +25,12 @@ interface UseProjectStateReturn {
   isDeletingProject: boolean;
 
   // Actions
-  loadProjects: () => Promise<void>;
-  createProject: (projectData: { name: string; projectKind?: ProjectKind }) => Promise<string>;
-  selectProject: (projectId: string) => Promise<Project | null>;
+  loadProjects: () => Promise<boolean>;
+  createProject: (name: string) => Promise<string>;
+  selectProject: (projectId: string, signal?: AbortSignal) => Promise<Project | null>;
 
   updateProject: (project: Project) => Promise<void>;
+  renameProject: (id: string, name: string) => Promise<void>;
   deleteProject: (projectId: string) => Promise<void>;
   duplicateProject: (project: Project) => Promise<void>;
   addNoteToProject: (projectId: string, note: Note) => Promise<void>;
@@ -37,13 +38,9 @@ interface UseProjectStateReturn {
   deleteNoteFromProject: (projectId: string, noteId: string) => Promise<void>;
   setCurrentProjectId: (id: string | null) => void;
   setActiveProject: (project: Project | null) => void;
-  setIsLoading: (loading: boolean) => void;
-  setIsLoadingProject: (loading: boolean) => void;
-  setLoadingProgress: (progress: number) => void;
 }
 
 export const useProjectState = (): UseProjectStateReturn => {
-  const [projects, setProjects] = useState<Project[]>([]);
   const [projectSummaries, setProjectSummaries] = useState<ProjectSummary[]>([]);
   const [activeProject, setActiveProject] = useState<Project | null>(null);
   const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
@@ -51,22 +48,6 @@ export const useProjectState = (): UseProjectStateReturn => {
   const [isLoadingProject, setIsLoadingProject] = useState(false);
   const [loadingProgress, setLoadingProgress] = useState(0);
   const [isDeletingProject, setIsDeletingProject] = useState(false);
-  // Convert ProjectSummary to basic Project for display
-  const summariesToProjects = useCallback((summaries: ProjectSummary[]): Project[] => {
-    return summaries.map(summary => ({
-      id: summary.id,
-      name: summary.name,
-      type: summary.type,
-      projectKind: summary.projectKind,
-      createdAt: summary.createdAt,
-      backgroundImage: undefined,
-      notes: [], // Empty for now, will be loaded when selected
-      frames: [],
-      backgroundOpacity: 1,
-      themeColor: '#3B82F6' // Default theme color
-    }));
-  }, []);
-
   // Load complete project data with progress
   const loadCompleteProject = useCallback(async (projectId: string): Promise<Project | null> => {
     setLoadingProgress(0);
@@ -116,24 +97,22 @@ export const useProjectState = (): UseProjectStateReturn => {
       await purgeLegacyGraphProjects();
       const summaries = await loadProjectSummaries();
       setProjectSummaries(summaries);
-      setProjects(summariesToProjects(summaries));
+      return true;
     } catch (error) {
       console.error('Failed to load projects:', error);
+      return false;
     } finally {
       setIsLoading(false);
     }
-  }, [summariesToProjects]);
+  }, []);
 
   // Create new project
-  const createProject = useCallback(async (projectData: {
-    name: string;
-    projectKind?: ProjectKind;
-  }): Promise<string> => {
+  const createProject = useCallback(async (name: string) => {
     const newProject: Project = {
       id: `project_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-      name: projectData.name,
+      name,
       type: 'map',
-      projectKind: projectData.projectKind ?? 'mapping',
+      projectKind: 'mapping',
       createdAt: Date.now(),
       notes: [],
       frames: [],
@@ -141,32 +120,19 @@ export const useProjectState = (): UseProjectStateReturn => {
       storageVersion: 3
     };
 
-    await saveUserProject(newProject);
-
-    // Update state
-    setProjects(prev => [...prev, newProject]);
-    setProjectSummaries(prev => [...prev, {
-      id: newProject.id,
-      name: newProject.name,
-      type: newProject.type,
-      projectKind: newProject.projectKind,
-      createdAt: newProject.createdAt,
-      notesCount: 0,
-      hasImages: false,
-      hasSketches: false
-    }]);
-
+    const summary = buildProjectSummary(await saveUserProject(newProject));
+    setProjectSummaries(prev => [...prev, summary]);
     return newProject.id;
   }, []);
 
   const selectProject = useCallback(
-    async (projectId: string): Promise<Project | null> => {
+    async (projectId: string, signal?: AbortSignal): Promise<Project | null> => {
       setCurrentProjectId(projectId);
       setIsLoadingProject(true);
       setLoadingProgress(0);
       try {
         const project = await loadCompleteProject(projectId);
-        if (!project) return null;
+        if (!project || signal?.aborted) return null;
         setActiveProject(project);
         return project;
       } catch {
@@ -185,27 +151,22 @@ export const useProjectState = (): UseProjectStateReturn => {
     // ids. Keep that returned form in React state too; otherwise the UI holds
     // a pre-migration note while storage holds a different one.
     const persistedProject = await saveUserProject(updatedProject);
-    setActiveProject(persistedProject);
-    setProjects(prev => prev.map(p => p.id === persistedProject.id ? persistedProject : p));
-
-    // Also update projectSummaries to reflect name / kind changes
-    setProjectSummaries(prev => prev.map(summary =>
-      summary.id === persistedProject.id
-        ? {
-            ...summary,
-            name: persistedProject.name,
-            projectKind: persistedProject.projectKind
-          }
-        : summary
-    ));
+    setActiveProject(current => current?.id === persistedProject.id ? persistedProject : current);
+    const summary = buildProjectSummary(persistedProject);
+    setProjectSummaries(prev => prev.map(item => item.id === summary.id ? summary : item));
   }, []);
+
+  const renameProject = useCallback(async (id: string, name: string) => {
+    const project = activeProject?.id === id ? activeProject : await loadProject(id, false);
+    if (!project || project.id !== id) throw Error('Project not found');
+    await updateProject({ ...project, name });
+  }, [activeProject, updateProject]);
 
   // Delete project
   const deleteProject = useCallback(async (projectId: string) => {
     setIsDeletingProject(true);
     try {
       await deleteProjectStorage(projectId);
-      setProjects(prev => prev.filter(p => p.id !== projectId));
       setProjectSummaries(prev => prev.filter(p => p.id !== projectId));
       if (currentProjectId === projectId) {
         setCurrentProjectId(null);
@@ -225,7 +186,7 @@ export const useProjectState = (): UseProjectStateReturn => {
 
     const duplicatedProject: Project = {
       id: newProjectId,
-      name: buildCopyProjectName(project.name, projects.map((item) => item.name)),
+      name: buildCopyProjectName(project.name, projectSummaries.map((item) => item.name)),
       type: 'map',
       projectKind: project.projectKind,
       createdAt: Date.now(),
@@ -251,21 +212,9 @@ export const useProjectState = (): UseProjectStateReturn => {
       graphDefaultLayoutMode: project.graphDefaultLayoutMode
     };
 
-    await saveUserProject(duplicatedProject);
-
-    // Update state
-    setProjects(prev => [...prev, duplicatedProject]);
-    setProjectSummaries(prev => [...prev, {
-      id: duplicatedProject.id,
-      name: duplicatedProject.name,
-      type: duplicatedProject.type,
-      projectKind: duplicatedProject.projectKind,
-      createdAt: duplicatedProject.createdAt,
-      notesCount: duplicatedProject.notes.length,
-      hasImages: duplicatedProject.notes.some(note => note.images && note.images.length > 0),
-      hasSketches: duplicatedProject.notes.some(note => !!note.sketch)
-    }]);
-  }, [projects]);
+    const summary = buildProjectSummary(await saveUserProject(duplicatedProject));
+    setProjectSummaries(prev => [...prev, summary]);
+  }, [projectSummaries]);
 
   // Add note to project
   const addNoteToProject = useCallback(async (projectId: string, note: Note) => {
@@ -306,12 +255,9 @@ export const useProjectState = (): UseProjectStateReturn => {
   }, [activeProject, updateProject]);
 
   // Load projects on mount
-  useEffect(() => {
-    loadProjects();
-  }, [loadProjects]);
+  useEffect(() => startProjectStorage(loadProjects), [loadProjects]);
 
   return {
-    projects,
     projectSummaries,
     activeProject,
     currentProjectId,
@@ -323,15 +269,13 @@ export const useProjectState = (): UseProjectStateReturn => {
     createProject,
     selectProject,
     updateProject,
+    renameProject,
     deleteProject,
     duplicateProject,
     addNoteToProject,
     updateNoteInProject,
     deleteNoteFromProject,
     setCurrentProjectId,
-    setActiveProject,
-    setIsLoading,
-    setIsLoadingProject,
-    setLoadingProgress
+    setActiveProject
   };
 };

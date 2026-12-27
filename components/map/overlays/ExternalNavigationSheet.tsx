@@ -129,12 +129,12 @@ export const ExternalNavigationSheet: React.FC<Props> = ({
               </ChromeMenuItem>
               {!copying && (
                 <button type="button" className={chromePanelGhostIconButtonClass}
-                  onClick={() => void copyLink(app.id, url)} title={copyLabel} aria-label={copyLabel}>
+                  onClick={() => void copyLink(app.id, url)} data-tooltip={copyLabel} aria-label={copyLabel}>
                   <CopyIcon size={15} strokeWidth={1.9} aria-hidden />
                 </button>
               )}
               <button type="button" className={chromePanelGhostIconButtonClass}
-                onClick={() => void share(url, openLabel)} title={shareLabel} aria-label={shareLabel}
+                onClick={() => void share(url, openLabel)} data-tooltip={shareLabel} aria-label={shareLabel}
                 disabled={!canShare}>
                 <Share2 size={15} strokeWidth={1.9} aria-hidden />
               </button>

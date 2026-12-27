@@ -195,7 +195,7 @@ export const MediaSection: React.FC<MediaSectionProps> = ({
                     }}
                     onPointerDown={(e) => e.stopPropagation()}
                     className="absolute bottom-0.5 left-0.5 z-10 rounded-full border-0 bg-white/90 p-1 text-gray-600 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 cursor-pointer"
-                    title={msg("保存本地副本")}
+                    data-tooltip={msg("保存本地副本")}
                     aria-label={msg("保存本地副本")}
                   >
                     <Download size={12} />
@@ -210,7 +210,7 @@ export const MediaSection: React.FC<MediaSectionProps> = ({
                   }}
                   onPointerDown={(e) => e.stopPropagation()}
                   className="absolute top-0.5 right-0.5 z-10 bg-red-500 text-white p-1 rounded-full opacity-0 group-hover:opacity-100 transition-opacity border-0 cursor-pointer"
-                  title={msg("移除")}
+                  data-tooltip="" aria-label={msg("移除")}
                 >
                   <X size={12} />
                 </button>

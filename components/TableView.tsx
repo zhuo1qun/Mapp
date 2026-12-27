@@ -29,10 +29,9 @@ interface TableViewProps {
   project: Project;
   /** 写入 Graph Style 等到项目 */
   projectId?: string;
-  onUpdateProject?: (projectOrId: Project | string, updates?: Partial<Project>) => void | Promise<void>;
+  onUpdateProject?: (project: Project) => void | Promise<void>;
   onUpdateNote: (note: Note) => void | Promise<void>;
   onDeleteNote?: (noteId: string) => void | Promise<void>;
-  onUpdateFrames?: (frames: Frame[]) => void;
   onSwitchToBoardView?: (coords?: { x: number; y: number }) => void;
   onSwitchToMapView?: (coords?: { lat: number; lng: number; zoom?: number }) => void;
   onToggleEditor?: (isOpen: boolean) => void;
@@ -71,7 +70,6 @@ export const TableView: React.FC<TableViewProps> = ({
   onUpdateProject,
   onUpdateNote,
   onDeleteNote,
-  onUpdateFrames: _onUpdateFrames,
   onSwitchToBoardView,
   onSwitchToMapView,
   onToggleEditor,
@@ -446,21 +444,18 @@ export const TableView: React.FC<TableViewProps> = ({
     [project.notes]
   );
 
-  const updateLayerSettings = useCallback((patch: Partial<Project>) => {
-    void onUpdateProject?.(project, patch);
-  }, [onUpdateProject, project]);
   const {
     standard: tableGraphLayerStandard, layers: mergedTableLayers,
     changeLayers: handleTableGraphLayersChange,
     changeStandard: handleTableLayerStandardChange
-  } = useProjectLayers(textNotes, project, updateLayerSettings);
+  } = useProjectLayers(textNotes, project, onUpdateProject);
 
   const handleTableBatchNotes = useCallback(
     async (nextSubset: Note[]) => {
       if (!onUpdateProject) return;
       const map = new Map(nextSubset.map((n) => [n.id, n]));
       const mergedAll = project.notes.map((n) => map.get(n.id) ?? n);
-      await onUpdateProject(project, { notes: mergedAll });
+      await onUpdateProject({ ...project, notes: mergedAll });
     },
     [onUpdateProject, project]
   );
@@ -469,7 +464,7 @@ export const TableView: React.FC<TableViewProps> = ({
     async (frameId: string, nextTitle: string) => {
       if (!onUpdateProject) return;
       const nextFrames = (project.frames ?? []).map((f) => (f.id === frameId ? { ...f, title: nextTitle } : f));
-      await onUpdateProject(project, { frames: nextFrames });
+      await onUpdateProject({ ...project, frames: nextFrames });
     },
     [onUpdateProject, project]
   );

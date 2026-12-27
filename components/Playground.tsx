@@ -216,7 +216,6 @@ export function Playground({
     <div className="relative h-dvh w-full overflow-hidden">
       <MapView
         project={project}
-        projectId={project.id}
         workspaceEditMode={editMode}
         onWorkspaceEditModeChange={setEditMode}
         onAddNote={publish}

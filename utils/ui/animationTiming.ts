@@ -1,11 +1,29 @@
-/** 等待两帧，确保 React 提交后的首帧样式已参与浏览器绘制。 */
-export function afterNextPaint(): Promise<void> {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+/** Resolve false on cancellation so stale transitions cannot commit after a newer navigation. */
+function wait(signal: AbortSignal, schedule: (done: () => void) => () => void): Promise<boolean> {
+  if (signal.aborted) return Promise.resolve(false);
+  return new Promise(resolve => {
+    const cancel = schedule(() => {
+      signal.removeEventListener('abort', abort);
+      resolve(true);
+    });
+    function abort() {
+      cancel();
+      resolve(false);
+    }
+    signal.addEventListener('abort', abort, { once: true });
   });
 }
 
-/** 语义化的动画阶段等待，避免流程内散落 Promise + setTimeout。 */
-export function waitForAnimation(ms: number): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
+export function afterNextPaint(signal: AbortSignal) {
+  return wait(signal, done => {
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(done); });
+    return () => cancelAnimationFrame(frame);
+  });
+}
+
+export function waitForAnimation(ms: number, signal: AbortSignal) {
+  return wait(signal, done => {
+    const timer = window.setTimeout(done, ms);
+    return () => window.clearTimeout(timer);
+  });
 }

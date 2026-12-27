@@ -4,7 +4,7 @@ import { generateId } from '../../utils';
 import { generateBoardSlotForImport } from '../../utils/import/projectDataImport';
 
 interface UseCsvImportProps {
-  project: Project;
+  project: Project | null;
   onUpdateProject?: (project: Project) => void | Promise<void>;
 }
 

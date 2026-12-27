@@ -1,3 +1,5 @@
+import React from 'react';
+import renderer from 'react-test-renderer';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
@@ -6,6 +8,8 @@ import 'fake-indexeddb/auto';
 const result = await build({
   stdin: { contents: `
     export * from './utils/permissions/projectStorage';
+    export { startProjectStorage } from './utils/persistence/storageMaintenance';
+    export { useProjectState } from './components/hooks/useProjectState';
     export { saveProject, saveUserProject, loadProject } from './utils/persistence/storage';
   `, resolveDir: process.cwd() },
   bundle: true, platform: 'node', format: 'cjs', write: false, packages: 'external'
@@ -79,3 +83,58 @@ const unsupported = reload();
 await unsupported.offerStorageAfterSave();
 assert.equal(unsupported.storagePromptSnapshot(), 'hidden');
 console.log('PASS first successful user save, deferral, reload, denial, retry and unsupported storage');
+
+const { startProjectStorage } = reload();
+const originalTimeout = globalThis.setTimeout;
+const originalClear = globalThis.clearTimeout;
+const queued = new Set();
+try {
+  globalThis.setTimeout = task => { queued.add(task); return task; };
+  globalThis.clearTimeout = task => queued.delete(task);
+  let loads = 0;
+  const load = async () => { loads++; return true; };
+  startProjectStorage(load)();
+  const stop = startProjectStorage(load);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(loads, 1, 'StrictMode remount reads the list once');
+  assert.equal(queued.size, 1);
+  stop();
+  assert.equal(queued.size, 0, 'unmount cancels pending maintenance');
+  const cancel = startProjectStorage(async () => false);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(queued.size, 0, 'skip maintenance after a failed read');
+  cancel();
+} finally {
+  globalThis.setTimeout = originalTimeout;
+  globalThis.clearTimeout = originalClear;
+}
+console.log('PASS local project startup and cancellation');
+
+const { act, create } = renderer;
+let state, tree;
+function Projects() {
+  state = api.useProjectState();
+  return null;
+}
+const other = { ...project, id: 'other', notes: [{
+  id: 'pin', text: 'keep me', images: [], tags: [], coords: { lat: 28, lng: 112 }
+}] };
+await api.saveProject(other);
+await act(async () => { tree = create(React.createElement(Projects)); });
+await act(async () => { await state.loadProjects(); await state.selectProject(project.id); });
+await act(async () => { await state.renameProject(other.id, 'renamed'); });
+assert.equal(state.activeProject.id, project.id);
+assert.equal(state.currentProjectId, project.id);
+const summary = state.projectSummaries.find(p => p.id === other.id);
+assert.equal(summary.name, 'renamed');
+assert.equal(summary.notesCount, 1);
+assert.equal('notes' in summary, false);
+assert.equal((await api.loadProject(other.id)).notes[0].text, 'keep me');
+await assert.rejects(state.renameProject('missing', 'never saved'), /Project not found/);
+assert.equal(await api.loadProject('missing'), null);
+await act(async () => { await state.renameProject(project.id, 'active'); });
+assert.equal(state.activeProject.name, 'active');
+act(() => tree.unmount());
+console.log('PASS project rename keeps notes and selection, missing project is not recreated');

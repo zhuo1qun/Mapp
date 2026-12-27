@@ -11,7 +11,7 @@ import {
 } from '../../utils/board/boardBatchOperations';
 
 type MultiBatchPanel = 'none' | 'tag' | 'time';
-type UpdateProject = (projectOrId: Project | string, updates?: Partial<Project>) => void | Promise<void>;
+type UpdateProject = (project: Project) => void | Promise<void>;
 
 interface UseBoardBatchActionsOptions {
   notes: Note[];

@@ -1,3 +1,4 @@
+import { ExpandableLabel } from '../ui/ExpandableLabel';
 import React from 'react';
 
 /** NoteEditor「+ Tag / + Emoji / 时间 / 媒体添加」统一胶囊按钮样式 */
@@ -19,11 +20,5 @@ export function NoteEditorAddPillLabel({
   /** 面板打开等按下态：强制显示文案 */
   expanded?: boolean;
 }) {
-  return (
-    <span className={`note-editor-add-pill-label${expanded ? ' is-expanded' : ''}`}>
-      <span className="note-editor-add-pill-label-clip">
-        <span className="note-editor-add-pill-label-text">{children}</span>
-      </span>
-    </span>
-  );
+  return <ExpandableLabel variant="pill" expanded={expanded}>{children}</ExpandableLabel>;
 }

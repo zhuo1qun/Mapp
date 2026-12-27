@@ -1,3 +1,4 @@
+import { useWorkspaceLayout } from './components/hooks/useWorkspaceLayout';
 import { useAppearancePreferences } from './utils/preferences/appearance';
 import { useMessages } from './utils/i18n';
 import { useReducedMotion } from './utils/preferences/motion';
@@ -5,12 +6,12 @@ import { loadEditorResource } from './utils/resources/featureResources';
 import {SubsetWindow} from './components/SubsetWindow';
 import {decodePoints,pointData,isPointLink,encodePoints} from './utils/clipboard/pointCode';
 import {buildNewNotesFromProjectJsonRaws} from './utils/import/projectDataImport';
-import {ChromeFloatingToolbar} from './components/ui/ChromeFloatingToolbar';
+import { WorkspaceToolbar, WorkspaceToolbarItem } from './components/ui/WorkspaceToolbar';
 import { loadProject as readPlaza } from './utils/persistence/storage';
 import { ProjectStorageDialog } from './components/ui/ProjectStorageDialog';
 
 import React, { lazy, Suspense, useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { Map as MapIcon, Grid, Menu, Loader2, Table2, Cloud, CloudOff, CheckCircle2, AlertCircle, Plus } from 'lucide-react';
+import { Map as MapIcon, Grid, Menu, Loader2, Table2 } from 'lucide-react';
 import { AnimatePresence } from 'framer-motion';
 import { MotionDiv } from './components/ui/MotionDiv';
 import { WorkspaceChromePresence } from './components/ui/WorkspaceChromePresence';
@@ -19,47 +20,22 @@ import { get, set } from 'idb-keyval';
 import {
   MAP_STYLE_OPTIONS,
   PROJECT_ENTER_SETTLE_MS,
-  PROJECT_OPEN_OVERLAY_FADE_S,
   PROJECT_OPEN_SLIDE_DURATION_S,
   PROJECT_OPEN_SLIDE_EASE,
-  PROJECT_RETURN_HOME_SELECTION_DURATION_S,
-  PROJECT_RETURN_HOME_LIST_MOVE_DURATION_S,
-  PROJECT_SIDEBAR_DRAWER_WIDTH_PX,
-  PROJECT_SIDEBAR_DOCKED_WIDTH_PX,
-  PROJECT_LIST_MAX_WIDTH_PX,
-  PROJECT_SIDEBAR_FIXED_WIDTH_MIN_VIEWPORT_PX
 } from './constants';
 import { useProjectState } from './components/hooks/useProjectState';
 import { useViewState } from './components/hooks/useViewState';
 import { useAppState } from './components/hooks/useAppState';
-import { 
-  syncProjectsToCloud, 
-  loadProjectsFromCloud, 
-  mergeProjects, 
-  shouldSync,
-  getLastSyncTime,
-  type SyncStatus 
-} from './utils/persistence/sync';
 import {
-  migrateFromOldFormat,
   deleteImage,
   deleteSketch,
   getViewPositionCache,
   clearViewPositionCache,
-  checkStorageUsage,
-  checkStorageDetails,
-  analyzeStorageRedundancy,
-  cleanupCorruptedImages,
-  loadNoteImages,
-  loadAllProjects,
   saveUserProject,
-  ProjectSummary
 } from './utils/persistence/storage';
 import {
   mapChromeSurfaceStyle,
   mapChromeHoverBackground,
-  mapChromeControlStyle,
-  mapChromeControlHoverBackground,
   resolveChromeAppearance,
 } from './utils/map/mapChromeStyle';
 import { ChromeAppearanceContext } from './components/ui/chromeAppearanceContext';
@@ -72,15 +48,13 @@ import { ChromeDropOverlay } from './components/ui/ChromeDropOverlay';
 import { ModuleLoadProgress } from './components/ui/ModuleLoadProgress';
 import { WorkspaceErrorBoundary } from './components/ui/WorkspaceErrorBoundary';
 import { installBuiltinExamples } from './utils/builtinExamples/install';
-import { afterNextPaint, waitForAnimation } from './utils/ui/animationTiming';
+import { useWorkspaceTransition } from './components/hooks/useWorkspaceTransition';
 import { dismissWorkspaceTransients } from './utils/ui/workspaceTransientDismiss';
-import { hasSupabaseClientConfig, isSupabaseEnabled } from './utils/supabaseEnv';
+import { isSupabaseEnabled } from './utils/supabaseEnv';
 import { loadBoardResource, loadMapResource, loadTableResource } from './utils/resources/featureResources';
 import { installVisualViewportInsets } from './utils/ui/visualViewportInsets';
 import { resolveAppViewportSurface, viewportSurfaceMetaColor } from './utils/ui/viewportSurface';
 import { dispatchWorkspacePageResume } from './utils/ui/workspacePageLifecycle';
-
-type ProjectEnterMode = 'from-home' | 'project-switch' | 'steady';
 
 type NoteMediaAssets = {
   images: Set<string>;
@@ -193,16 +167,6 @@ export default function App() {
   // Use custom hooks for state management
   const projectState = useProjectState();
 
-  const [sidebarExpandingToHome, setSidebarExpandingToHome] = useState(false);
-  /** 回主页：先取消选中当前项目卡，完成后再展开侧栏。 */
-  const [returnHomeClearingSelection, setReturnHomeClearingSelection] = useState(false);
-  /** 在项目内切换到另一项目时：先全宽展开再给关闭动画，避免「直接收起」难以感知是否切换成功 */
-  const [sidebarExpandForProjectSwitch, setSidebarExpandForProjectSwitch] = useState(false);
-  /** 进入项目收束段：宽度先收到抽屉，全屏壳布局延后到宽度动画结束再卸，避免生硬同切 */
-  const [projectEnterCollapsing, setProjectEnterCollapsing] = useState(false);
-  /** 从主页点进项目：先进入工作区壳层，左侧由全宽收束为侧栏（非从屏幕外滑入） */
-  const [pendingEnterWorkspaceFromHome, setPendingEnterWorkspaceFromHome] = useState(false);
-  const [sidebarDockedInline, setSidebarDockedInline] = useState(false);
   /** 彩蛋模式：仅稳定主页生效 */
   const [homeEasterEggMode, setHomeEasterEggMode] = useState(false);
   const [homeEasterEggGravityY, setHomeEasterEggGravityY] = useState(1.35);
@@ -228,7 +192,7 @@ export default function App() {
     if(import.meta.env.VITE_ROOMS_ENABLED!=='true')return;
     const check=()=>{
       if(document.hidden || !navigator.onLine)return;
-      void import('./components/InviteRoom').then(m=>m.pruneClosedRooms()).catch(()=>{});
+      void import('./features/room/roomClient').then(m=>m.pruneClosedRooms()).catch(()=>{});
     };
     check();
     const timer=setInterval(check,60000);
@@ -244,7 +208,6 @@ export default function App() {
   const [roomsOpen, setRoomsOpen] = useState(false);
   const [arriving,setArriving]=useState(false);
   const [launching,setLaunching]=useState(false);
-  const [openingRoom,setOpeningRoom]=useState<string>();
   const [roomId,setRoomId]=useState<string|null>(null);
   const [InviteRoom, setRoomComponent] = useState<typeof LazyRoom | NonNullable<typeof readyRoom>>(()=>LazyRoom);
   const changeRooms=(open:boolean)=>{
@@ -256,31 +219,19 @@ export default function App() {
       typeof window !== 'undefined' &&
       window.location.pathname === '/playground'
   );
-  const expandToHomeProjectIdRef = useRef<string | null>(null);
-  /**
-   * 窄屏主页→项目：进入/收束全程留在 docked，结束后再交接 overlay。
-   * 用 ref 避免额外 state；与 projectEnterCollapsing 同帧读取即可。
-   */
-  const enterFromHomeKeepDockedRef = useRef(false);
-
   const viewState = useViewState();
   const appState = useAppState();
 
   // Extract commonly used values for easier access
   const {
-    projects,
-    projectSummaries,
+    projectSummaries: projects,
     activeProject,
     currentProjectId,
     setCurrentProjectId,
     setActiveProject,
-    duplicateProject,
     isLoading,
-    setIsLoading,
     isLoadingProject,
-    setIsLoadingProject,
     loadingProgress,
-    setLoadingProgress,
     isDeletingProject
   } = projectState;
 
@@ -335,8 +286,6 @@ export default function App() {
   const {
     themeColor,
     setThemeColor,
-    isSidebarOpen,
-    setIsSidebarOpen,
     sidebarButtonY,
     setSidebarButtonY,
     showMapImportMenu,
@@ -347,103 +296,36 @@ export default function App() {
     setBorderGeoJSON,
     mapViewFileInputRef,
     sidebarButtonDragRef,
-    isRouteMode,
-    setIsRouteMode,
-    waypoints,
-    setWaypoints
   } = appState;
 
-  const [projectSidebarLargeViewport, setProjectSidebarLargeViewport] = useState(() =>
-    typeof window !== 'undefined' &&
-      window.matchMedia(`(min-width: ${PROJECT_SIDEBAR_FIXED_WIDTH_MIN_VIEWPORT_PX}px)`).matches
-  );
-  const projectSidebarLargeViewportRef = useRef(projectSidebarLargeViewport);
-  projectSidebarLargeViewportRef.current = projectSidebarLargeViewport;
-  const [viewportWidthPx, setViewportWidthPx] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth : PROJECT_LIST_MAX_WIDTH_PX
-  );
-  useEffect(() => {
-    const mq = window.matchMedia(`(min-width: ${PROJECT_SIDEBAR_FIXED_WIDTH_MIN_VIEWPORT_PX}px)`);
-    const onMq = () => setProjectSidebarLargeViewport(mq.matches);
-    const onResize = () => setViewportWidthPx(window.innerWidth);
-    onMq();
-    onResize();
-    mq.addEventListener('change', onMq);
-    window.addEventListener('resize', onResize);
-    return () => {
-      mq.removeEventListener('change', onMq);
-      window.removeEventListener('resize', onResize);
-    };
-  }, []);
-
-  const inProjectHomeTransition =
-    pendingEnterWorkspaceFromHome ||
-    returnHomeClearingSelection ||
-    sidebarExpandingToHome ||
-    sidebarExpandForProjectSwitch ||
-    projectEnterCollapsing;
-
-  /** 点击项目进入/切换：含展开、加载、收束整段中间态 */
-  const isProjectEnterTransition =
-    pendingEnterWorkspaceFromHome ||
-    sidebarExpandForProjectSwitch ||
-    projectEnterCollapsing;
-
-  /** 仅「保持全宽」：展开+加载；收束时改为抽屉宽以驱动宽度动画 */
-  const isProjectEnterFullWidth =
-    (pendingEnterWorkspaceFromHome || sidebarExpandForProjectSwitch) &&
-    !projectEnterCollapsing;
-
   const reducedMotion = useReducedMotion();
-  const projectEnterExpandMs = reducedMotion ? 0 : Math.round(PROJECT_OPEN_SLIDE_DURATION_S * 1000);
+  const {
+    enter, enterRoom, finishRoomRestore, returnHome, openSidebar, closeProjectSidebar,
+    isSidebarOpen, atSteadyProjectHome, openingRoom, pendingProjectId,
+    inProjectHomeTransition, pendingEnterWorkspaceFromHome,
+    isProjectEnterFullWidth, isProjectEnterTransition, sidebarExpandingToHome, returnHomeClearingSelection
+  } = useWorkspaceTransition(Boolean(roomId || activeProject), reducedMotion);
 
-  /**
-   * 项目进入前半段：维持原有的全宽展开与两帧绘制等待。
-   * 各入口仅决定来源模式与是否需要展开，避免把同一节奏复制到新建/导入路径。
-   */
-  const beginProjectEnter = useCallback(
-    async ({
-      projectId,
-      mode,
-      waitForExpand,
-      setCurrentId
-    }: {
-      projectId: string;
-      mode: ProjectEnterMode;
-      waitForExpand: boolean;
-      setCurrentId: boolean;
-    }) => {
-      setSidebarExpandingToHome(false);
-      setProjectEnterCollapsing(false);
-      enterFromHomeKeepDockedRef.current = mode === 'from-home';
-      setSidebarDockedInline(true);
-      setIsSidebarOpen(true);
-      setPendingEnterWorkspaceFromHome(mode === 'from-home');
-      setSidebarExpandForProjectSwitch(mode === 'project-switch');
+  const refreshArchive = useCallback(() => {
+    if (!archivePending.current) return;
+    archivePending.current = false;
+    void projectState.loadProjects();
+  }, [projectState.loadProjects]);
 
-      if (setCurrentId) setCurrentProjectId(projectId);
-      if (!waitForExpand) return;
-
-      await afterNextPaint();
-      await waitForAnimation(projectEnterExpandMs);
-    },
-    [projectEnterExpandMs, setCurrentProjectId, setIsSidebarOpen]
-  );
-
-  /** 项目进入后半段：全宽短暂停留后收束为侧栏。 */
-  const completeProjectEnter = useCallback(async () => {
-    if (projectEnterExpandMs) await waitForAnimation(projectEnterExpandMs + PROJECT_ENTER_SETTLE_MS);
-    setIsSidebarOpen(true);
-    setSidebarDockedInline(true);
-    setProjectEnterCollapsing(true);
-    setPendingEnterWorkspaceFromHome(false);
-    setSidebarExpandForProjectSwitch(false);
-
-    await afterNextPaint();
-    await waitForAnimation(projectEnterExpandMs);
-    enterFromHomeKeepDockedRef.current = false;
-    setProjectEnterCollapsing(false);
-  }, [projectEnterExpandMs, setIsSidebarOpen]);
+  const handleBackToHome = useCallback(() => {
+    const previousId = roomId ?? activeProject?.id;
+    void returnHome(() => {
+      if (previousId) clearViewPositionCache(previousId);
+      clearMapNavigation();
+      clearBoardNavigation();
+      setRoomsOpen(false);
+      setRoomId(null);
+      setCurrentProjectId(null);
+      setActiveProject(null);
+      refreshArchive();
+    });
+  }, [roomId, activeProject?.id, returnHome, clearMapNavigation, clearBoardNavigation,
+    setCurrentProjectId, setActiveProject, refreshArchive]);
 
   /** 加载条：全宽段内显示；一开始收束即隐藏 */
   const projectEnterLoadBarVisible =
@@ -456,8 +338,6 @@ export default function App() {
   const projectEnterLoadProgress = isLoadingProject
     ? Math.max(5, loadingProgress)
     : 100;
-
-  const atSteadyProjectHome = !roomId && !activeProject && !inProjectHomeTransition;
 
   // 离开稳定主页时自动退出彩蛋模式，避免把 UI/物理效果带到其他状态
   useEffect(() => {
@@ -482,6 +362,15 @@ export default function App() {
   const [incoming,receivePoint]=useState<Note>();
   const [linkOpening,setLinkOpening]=useState(()=>isPointLink(location.hash));
   const [receiving,setReceiving]=useState(false);
+  const [previewSaved, setPreviewSaved] = useState(false);
+  useEffect(() => {
+    if (!previewSaved || !atSteadyProjectHome || incoming) return;
+    const timer = window.setTimeout(() => {
+      setPreviewSaved(false);
+      void projectState.loadProjects();
+    }, reducedMotion ? 0 : PROJECT_OPEN_SLIDE_DURATION_S * 1000 + PROJECT_ENTER_SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [previewSaved, atSteadyProjectHome, incoming, reducedMotion, projectState.loadProjects]);
   useEffect(()=>{
     const receive=()=>{
       if(!isPointLink(location.hash))return;
@@ -496,7 +385,7 @@ export default function App() {
     };
     receive();window.addEventListener('hashchange',receive);
     return ()=>window.removeEventListener('hashchange',receive);
-  },[activeProject?.id,roomId]);
+  },[handleBackToHome]);
   function dismissPreview(){setLinkOpening(false);receivePoint(undefined);history.replaceState(history.state,'',location.pathname+location.search)}
   async function acceptPreview(edited:Note){
     if(!incoming||!plazaId||receiving)return;
@@ -509,21 +398,13 @@ export default function App() {
         if(latest.notes.some(n=>{try{return encodePoints([n])===key}catch{return false}})){
           alert(msg("广场已保存这个点位"));setPlaza(latest);
         }else await savePlaza({...latest,notes:[...latest.notes,edited]});
-        setSidebarDockedInline(true);
-        setIsSidebarOpen(true);
+        openSidebar();
         dismissPreview();
-        window.setTimeout(() => void projectState.loadProjects(), reducedMotion ? 0 : projectEnterExpandMs + 80);
+        setPreviewSaved(true);
       };
       if(navigator.locks)await navigator.locks.request('mapp-plaza-'+plazaId,save);else await save();
     }catch(error){alert(msg("保存失败，请重试"));throw error}finally{setReceiving(false)}
   }
-  const vertical = !projectSidebarLargeViewport;
-  const [viewportH,setViewportH]=useState(window.innerHeight);
-  useEffect(()=>{
-    const resize=()=>setViewportH(window.innerHeight);
-    window.addEventListener('resize',resize);
-    return ()=>window.removeEventListener('resize',resize);
-  },[]);
   const showPlaza = atSteadyProjectHome && !homeEasterEggMode && !!plazaId;
   useEffect(() => {
     let cancelled = false;
@@ -564,89 +445,21 @@ export default function App() {
     return savePlaza({ ...current, notes });
   };
 
-  const projectSidebarDrawerWidthPx = useMemo(() => {
-    if (plazaReady) return Math.round(viewportWidthPx * 0.62);
-    // 用数值 px，避免 '100%' ↔ 'min(62vw, Npx)' 无法插值导致收束瞬切
-    if (atSteadyProjectHome || sidebarExpandingToHome || isProjectEnterFullWidth) {
-      return viewportWidthPx;
-    }
-    return projectSidebarLargeViewport
-      ? PROJECT_SIDEBAR_DOCKED_WIDTH_PX
-      : Math.min(PROJECT_SIDEBAR_DRAWER_WIDTH_PX, Math.max(0, viewportWidthPx - 48));
-  }, [
-    isProjectEnterFullWidth,
-    sidebarExpandingToHome,
-    atSteadyProjectHome,
-    projectSidebarLargeViewport,
-    viewportWidthPx, plazaReady
-  ]);
-
-  const framed = (plazaReady && !incoming) || (isSidebarOpen && (vertical || sidebarDockedInline) && !sidebarExpandingToHome && !isProjectEnterFullWidth && (!!activeProject || !!roomId));
+  const framed = (plazaReady && !incoming) || (isSidebarOpen && !sidebarExpandingToHome && !isProjectEnterFullWidth && (!!activeProject || !!roomId));
   const projectSidebarIsFullWidth =
     atSteadyProjectHome || isProjectEnterFullWidth || sidebarExpandingToHome;
-  /**
-   * 宽屏始终 docked；窄屏稳定主页 docked，项目内 overlay。
-   * 过渡期不换壳：回主页/项目切换留在 overlay 上改 width；仅「主页进项目」全程 docked（含收束）。
-   */
-  const projectSidebarIsDocked = vertical ||
-    sidebarDockedInline &&
-    (projectSidebarLargeViewport ||
-      atSteadyProjectHome ||
-      pendingEnterWorkspaceFromHome ||
-      (projectEnterCollapsing && enterFromHomeKeepDockedRef.current));
 
-  const { handleDataImport: handleProjectDataImport } = useDataImport({
-    project: activeProject as Project,
-    onUpdateProject: async (p) => {
-      await projectState.updateProject(p);
-    }
-  });
-  const { handleCsvImport: handleProjectCsvImport } = useCsvImport({
-    project: activeProject as Project,
-    onUpdateProject: async (p) => {
-      await projectState.updateProject(p);
-    }
-  });
-  const tableGraphDataFileDrop = useFileDrop({
+  const tableImport = { project: activeProject, onUpdateProject: projectState.updateProject };
+  const { handleDataImport } = useDataImport(tableImport);
+  const { handleCsvImport } = useCsvImport(tableImport);
+  const tableFileDrop = useFileDrop({
     isEditorOpen,
     handleImageImport: () => {},
-    handleDataImport: handleProjectDataImport,
-    handleCsvImport: handleProjectCsvImport,
+    handleDataImport,
+    handleCsvImport,
     dataOnly: true
   });
 
-
-
-  // Load complete project data with progress
-
-  // Convert ProjectSummary to basic Project for display
-  const summariesToProjects = useCallback((summaries: ProjectSummary[]): Project[] => {
-    return summaries.map(summary => ({
-      id: summary.id,
-      name: summary.name,
-      type: summary.type,
-      createdAt: summary.createdAt,
-      backgroundImage: undefined,
-      notes: [], // Empty for now, will be loaded when selected
-      frames: [],
-      backgroundOpacity: 1,
-      themeColor: themeColor
-    }));
-  }, []);
-  
-  const closeProjectSidebar = useCallback((openingProject = false) => {
-    setSidebarExpandForProjectSwitch(false);
-    setPendingEnterWorkspaceFromHome(false);
-    setProjectEnterCollapsing(false);
-    if (!openingProject && !activeProject && !roomId) {
-      // 无项目时侧栏即启动页：保持全宽 docked，不收到「空工作区」
-      setIsSidebarOpen(true);
-      setSidebarDockedInline(true);
-      return;
-    }
-    setSidebarDockedInline(false);
-    setIsSidebarOpen(false);
-  }, [activeProject,roomId]);
 
   // 编辑模式只保留当前视图的编辑 chrome；项目侧栏沿用自身的抽屉退出动画收起。
   useEffect(() => {
@@ -676,200 +489,58 @@ export default function App() {
     [closeProjectSidebar, isSidebarOpen, viewMode]
   );
 
-  /**
-   * 进入项目节奏：动画（切全屏）→ 加载 → 动画（收束进项目）
-   * 收束时先只改宽度，全屏壳布局等宽度动画结束后再卸，避免与宽度动画同帧硬切。
-   */
   const workspacePreview = Boolean(plazaReady && !incoming);
   const workspaceCovered = workspacePreview || (isSidebarOpen && !plazaReady);
-  const openingPreview = useRef(false);
-  const expandWorkspace = async () => {
-    if (openingPreview.current || inProjectHomeTransition) return;
-    if (!workspacePreview || !plaza) {
+
+  const handleSelectProject = async (id: string, preview = false) => {
+    if (!roomId && currentProjectId === id) {
       closeProjectSidebar();
-      return;
+      return false;
     }
-    openingPreview.current = true;
-    try {
-      if (await projectState.selectProject(plaza.id)) {
-        setViewMode('map');
-        closeProjectSidebar(true);
+    return enter({ id, kind: preview ? 'preview' : 'local' }, async signal => {
+      clearMapNavigation();
+      clearBoardNavigation();
+      const loaded = await projectState.selectProject(id, signal);
+      if (signal.aborted) return false;
+      if (!loaded) {
+        setCurrentProjectId(currentProjectId);
+        return false;
       }
-    } finally {
-      openingPreview.current = false;
-    }
-  };
-
-  const handleSelectProject = useCallback(async (id: string) => {
-    if (currentProjectId === id) {
-      closeProjectSidebar();
-      return;
-    }
-    if (
-      pendingEnterWorkspaceFromHome ||
-      sidebarExpandForProjectSwitch ||
-      projectEnterCollapsing
-    ) {
-      return;
-    }
-
-    const fromHome = !currentProjectId;
-    const switchingProject = !!currentProjectId && currentProjectId !== id;
-    const previousProjectId = currentProjectId;
-
-    clearMapNavigation();
-    clearBoardNavigation();
-
-    // —— 1) 先切到全屏中间态（此时还不加载）——
-    await beginProjectEnter({
-      projectId: id,
-      mode: fromHome ? 'from-home' : switchingProject ? 'project-switch' : 'steady',
-      waitForExpand: true,
-      setCurrentId: true
+      if (roomsOpen) changeRooms(false);
+      if (preview) setViewMode('map');
+      return true;
     });
+  };
 
-    // —— 2) 全屏已就位，开始加载 ——
-    const loaded = await projectState.selectProject(id);
-    if (!loaded) {
-      if (fromHome) {
-        setCurrentProjectId(null);
-        setPendingEnterWorkspaceFromHome(false);
-        enterFromHomeKeepDockedRef.current = false;
-      } else {
-        setCurrentProjectId(previousProjectId);
-        setSidebarExpandForProjectSwitch(false);
-      }
-      setProjectEnterCollapsing(false);
+  const expandWorkspace = () => {
+    if (workspacePreview && plaza) return handleSelectProject(plaza.id, true);
+    closeProjectSidebar();
+  };
+
+  const openRoomProject = (id?: string) => {
+    if (inProjectHomeTransition) return;
+    if (!id) {
+      setRoomTarget(undefined);
+      changeRooms(true);
       return;
     }
-
-    // —— 3) 加载完成后先停在全屏一拍，再收束 ——
-    await completeProjectEnter();
-  }, [
-    currentProjectId,
-    pendingEnterWorkspaceFromHome,
-    sidebarExpandForProjectSwitch,
-    projectEnterCollapsing,
-    projectState,
-    clearMapNavigation,
-    clearBoardNavigation,
-    closeProjectSidebar,
-    beginProjectEnter,
-    completeProjectEnter
-  ]);
-
-  const openRoomProject = async (id?:string) => {
-    if(openingRoom || isProjectEnterTransition)return;
-    if(id && id===roomId)return closeProjectSidebar();
-    if(id){
-      setOpeningRoom(id);
+    if (id === roomId) return closeProjectSidebar();
+    void enterRoom(id, () => {
       clearMapNavigation();
       clearBoardNavigation();
-      await beginProjectEnter({projectId:id,mode:roomId || currentProjectId?'project-switch':'from-home',waitForExpand:true,setCurrentId:false});
-    }
-    setRoomTarget(id);
-    changeRooms(true);
-  };
-  const finishRoomRestore = () => {
-    setOpeningRoom(undefined);
-    setSidebarExpandForProjectSwitch(false);
-    setPendingEnterWorkspaceFromHome(false);
-    enterFromHomeKeepDockedRef.current=false;
+      setRoomTarget(id);
+      changeRooms(true);
+    });
   };
 
-  const handleBackToHome = useCallback(() => {
-    if (sidebarExpandingToHome || returnHomeClearingSelection) return;
-    // 窄屏留在 overlay、宽屏留在 docked：只改 width 拉到全屏，不换壳（避免先收到 0 再展开）。
-    setSidebarExpandForProjectSwitch(false);
-    setPendingEnterWorkspaceFromHome(false);
-    setProjectEnterCollapsing(false);
-    setIsSidebarOpen(true);
-    if (projectSidebarLargeViewport) {
-      setSidebarDockedInline(true);
-    }
-    expandToHomeProjectIdRef.current = roomId ?? currentProjectId;
-    setReturnHomeClearingSelection(true);
-  }, [
-    sidebarExpandingToHome,
-    returnHomeClearingSelection,
-    currentProjectId,roomId,
-    projectSidebarLargeViewport,
-    setIsSidebarOpen
-  ]);
-
-  useEffect(() => {
-    if (!returnHomeClearingSelection || sidebarExpandingToHome) return;
-    const id = window.setTimeout(() => {
-      setSidebarExpandingToHome(true);
-    }, reducedMotion ? 0 : Math.round(PROJECT_RETURN_HOME_SELECTION_DURATION_S * 1000));
-    return () => window.clearTimeout(id);
-  }, [returnHomeClearingSelection, sidebarExpandingToHome, reducedMotion]);
-
-  useEffect(() => {
-    if (!sidebarExpandingToHome) return;
-    const expandMs = Math.round(PROJECT_OPEN_SLIDE_DURATION_S * 1000);
-    const verticalMoveMs = Math.round(PROJECT_RETURN_HOME_LIST_MOVE_DURATION_S * 1000);
-    // 选中态已在展开前播完；这里等侧栏宽度与 Hero/列表落位走完再切主页数据。
-    const ms = reducedMotion ? 0 : Math.max(expandMs * 2 + 80, verticalMoveMs + 80);
-    const id = window.setTimeout(() => {
-      const pid = expandToHomeProjectIdRef.current;
-      expandToHomeProjectIdRef.current = null;
-      if (pid) clearViewPositionCache(pid);
-      clearMapNavigation();
-      clearBoardNavigation();
-      if(archivePending.current){archivePending.current=false;void projectState.loadProjects()}
-      setRoomsOpen(false);setRoomId(null);
-      setCurrentProjectId(null);
-      setActiveProject(null);
-      setIsSidebarOpen(true);
-      setSidebarDockedInline(true);
-      /** 先保留 sidebarExpandingToHome，下一帧再关 transitionListOnly：列表与主页共用 expand 壳与同一套 scroll 区，避免整块列表瞬切 */
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          setSidebarExpandingToHome(false);
-          setReturnHomeClearingSelection(false);
-          setSidebarExpandForProjectSwitch(false);
-          setPendingEnterWorkspaceFromHome(false);
-          setProjectEnterCollapsing(false);
-        });
-      });
-    }, ms);
-    return () => window.clearTimeout(id);
-  }, [
-    sidebarExpandingToHome,
-    reducedMotion,
-    clearMapNavigation,
-    clearBoardNavigation,
-    setCurrentProjectId,
-    setActiveProject,
-    setIsSidebarOpen
-  ]);
-
-  /** 稳定无项目：全宽 docked 侧栏即启动页 */
-  useEffect(() => {
-    if (isLoading) return;
-    if (
-      !roomId && !activeProject &&
-      !pendingEnterWorkspaceFromHome &&
-      !sidebarExpandingToHome &&
-      !sidebarExpandForProjectSwitch
-    ) {
-      setSidebarDockedInline(true);
-      setIsSidebarOpen(true);
-    }
-  }, [
-    isLoading,
-    activeProject,roomId,
-    pendingEnterWorkspaceFromHome,
-    sidebarExpandingToHome,
-    sidebarExpandForProjectSwitch
-  ]);
-
-  // Cloud Sync State
-  const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
-  const [syncError, setSyncError] = useState<string | null>(null);
-  const syncTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
+  const handleRoomEnter = (id: string | null) => {
+    setRoomId(id);
+    if (!id) return;
+    setActiveProject(null);
+    setCurrentProjectId(null);
+    if (openingRoom) finishRoomRestore(id, true);
+    else closeProjectSidebar();
+  };
 
   // UI Visibility State (Tab key toggle)
   const [isUIVisible, setIsUIVisible] = useState(true);
@@ -895,32 +566,10 @@ export default function App() {
     [setViewMode]
   );
 
-  /** 侧栏打开且非全宽时，工作区 UI 以侧栏右缘为左界（CSS --workspace-ui-left-inset） */
-  useEffect(() => {
-    const root = document.documentElement;
-    const computeInsetPx = () => {
-      const sidebarVisible =
-        isUIVisible && isSidebarOpen && projectSidebarIsDocked && !projectSidebarIsFullWidth;
-      if (vertical || incoming || !sidebarVisible) return 0;
-      return PROJECT_SIDEBAR_DOCKED_WIDTH_PX;
-    };
-    const apply = () => {
-      root.style.setProperty('--workspace-ui-left-inset', `${Math.round(computeInsetPx())}px`);
-    };
-    apply();
-    window.addEventListener('resize', apply);
-    return () => {
-      window.removeEventListener('resize', apply);
-      root.style.setProperty('--workspace-ui-left-inset', '0px');
-    };
-  }, [
-    isUIVisible,
-    isSidebarOpen,
-    projectSidebarIsDocked,
-    projectSidebarIsFullWidth,
-    incoming,
-    projectSidebarLargeViewport
-  ]);
+  const sidebarVisible = !incoming && !linkOpening && isSidebarOpen && isUIVisible;
+  const { vertical, expanded, collapsed } = useWorkspaceLayout(
+    Boolean(plazaReady), projectSidebarIsFullWidth, sidebarVisible
+  );
 
   /**
    * 进入项目时工作区占位：中间态内不再单独展示「加载项目」屏（进度并入侧栏顶条），
@@ -1033,21 +682,6 @@ export default function App() {
     [mapUiChromeOpacity, chromeAppearance]
   );
 
-  const mapViewSwitcherChromeStyle = mapChromeControlStyle(
-    mapUiChromeOpacity,
-    mapUiChromeBlurPx,
-    chromeAppearance
-  );
-  const mapViewSwitcherInactiveStyle = { color: mapViewSwitcherChromeStyle.color };
-  const mapViewSwitcherInactiveClass = 'ui-map-chrome-view-switcher-tab';
-  const mapViewSwitcherStyle = {
-    ...mapViewSwitcherChromeStyle,
-    '--map-chrome-tab-hover-bg': mapChromeControlHoverBackground(
-      mapUiChromeOpacity,
-      chromeAppearance
-    )
-  };
-
   useEffect(() => {
     applyThemeChromeCssVars(document.documentElement, themeColor);
   }, [themeColor]);
@@ -1093,149 +727,6 @@ export default function App() {
     };
     loadHomeEasterEggSettings();
   }, []);
-
-  // Load Projects from IndexedDB and Cloud
-  useEffect(() => {
-    const loadProjects = async () => {
-      try {
-        // 1. 快速加载项目（只显示项目列表）
-        await projectState.loadProjects();
-        
-        // 2. 后台执行所有维护和同步任务（不阻塞UI）
-        setTimeout(async () => {
-          try {
-            // 检查存储使用情况和详情
-            const storageUsage = await checkStorageUsage();
-            if (storageUsage) {
-              console.log(`Storage usage: ${storageUsage.used.toFixed(2)}MB used, ${storageUsage.available.toFixed(2)}MB available (${storageUsage.percentage.toFixed(1)}%)`);
-              if (storageUsage.percentage > 80) {
-                console.warn('Storage usage is high, images may be automatically cleaned up by browser');
-              }
-            }
-
-            // 检查存储详情
-            const storageDetails = await checkStorageDetails();
-            if (storageDetails) {
-              console.log('Storage details:', {
-                totalKeys: storageDetails.totalKeys,
-                images: storageDetails.imageKeys,
-                sketches: storageDetails.sketchKeys,
-                projects: storageDetails.projectKeys,
-                totalImageSize: `${storageDetails.totalImageSize.toFixed(2)}MB`,
-                largestImages: storageDetails.largestImages.slice(0, 5).map(img =>
-                  `${img.key.split('-').pop()}: ${img.size.toFixed(2)}MB`
-                )
-              });
-            }
-
-            // 分析存储冗余
-            const redundancyAnalysis = await analyzeStorageRedundancy();
-            if (redundancyAnalysis) {
-              console.log('Storage redundancy analysis:', {
-                uniqueImages: redundancyAnalysis.uniqueImages,
-                duplicateImages: redundancyAnalysis.duplicateImages,
-                uniqueSketches: redundancyAnalysis.uniqueSketches,
-                duplicateSketches: redundancyAnalysis.duplicateSketches,
-                redundantSpace: `${redundancyAnalysis.redundantSpace.toFixed(2)}MB`,
-                topDuplicateGroups: redundancyAnalysis.duplicateGroups.slice(0, 3).map(group => ({
-                  hash: group.hash.substring(0, 8),
-                  count: group.count,
-                  totalSize: `${group.size.toFixed(2)}MB`,
-                  ids: group.ids.slice(0, 3).join(', ') + (group.ids.length > 3 ? '...' : '')
-                }))
-              });
-        }
-        
-            // 数据迁移（后台执行）
-            await migrateFromOldFormat();
-
-            // 保守清理明显损坏的数据（后台执行）
-            const cleanupResult = await cleanupCorruptedImages();
-            if (cleanupResult.imagesCleaned > 0 || cleanupResult.sketchesCleaned > 0) {
-              console.log(`Cleaned ${cleanupResult.imagesCleaned} corrupted images and ${cleanupResult.sketchesCleaned} corrupted sketches`);
-            }
-        
-            // 云端同步（后台执行）
-        // 服务暂停时，即使环境仍留有密钥也不发起任何云端请求。
-        const hasSupabaseConfig = hasSupabaseClientConfig();
-        
-        if (hasSupabaseConfig) {
-          try {
-            setSyncStatus('syncing');
-            const cloudResult = await loadProjectsFromCloud();
-            
-            if (cloudResult.success && cloudResult.projects) {
-              // 旧图谱项目已迁出；不要在云端合并时重新带回 Mapping，下一次同步会覆盖云端旧列表。
-              const cloudMappingProjects = cloudResult.projects.filter(
-                (project) => (project as { projectKind?: unknown }).projectKind !== 'graph'
-              );
-                  // 获取完整的本地项目数据用于合并
-                  const fullLocalProjects = await loadAllProjects(true);
-              // 合并本地和云端数据
-                  const merged = mergeProjects(fullLocalProjects, cloudMappingProjects);
-              
-              // 如果合并后的数据与本地不同，更新本地
-                  const localIds = new Set(fullLocalProjects.map(p => p.id));
-              const mergedIds = new Set(merged.map(p => p.id));
-                  const hasChanges = fullLocalProjects.length !== merged.length ||
-                [...localIds].some(id => !mergedIds.has(id)) ||
-                merged.some(p => {
-                      const local = fullLocalProjects.find(lp => lp.id === p.id);
-                  return !local || (local.version || 0) < (p.version || 0);
-                });
-        
-              if (hasChanges) {
-                // Note: Projects are now managed by useProjectState hook
-                // Update project summaries
-                await projectState.loadProjects();
-              }
-              
-              // 如果云端有更新，同步到云端
-              if (!cloudResult.isNewDevice) {
-                await syncProjectsToCloud(merged);
-              }
-              
-              setSyncStatus('success');
-              setTimeout(() => setSyncStatus('idle'), 2000);
-            } else if (cloudResult.error) {
-              console.warn('Cloud load failed, using local data:', cloudResult.error);
-              setSyncStatus('error');
-              setSyncError(cloudResult.error);
-              setTimeout(() => {
-                setSyncStatus('idle');
-                setSyncError(null);
-              }, 3000);
-        } else {
-              // 新设备，上传本地数据到云端
-                  const fullLocalProjects = await loadAllProjects(true);
-                  if (fullLocalProjects.length > 0) {
-                    await syncProjectsToCloud(fullLocalProjects);
-              }
-              setSyncStatus('success');
-              setTimeout(() => setSyncStatus('idle'), 2000);
-            }
-          } catch (err) {
-            console.error("云端同步失败:", err);
-            setSyncStatus('error');
-            setSyncError(err instanceof Error ? err.message : '同步失败');
-            setTimeout(() => {
-              setSyncStatus('idle');
-              setSyncError(null);
-            }, 3000);
-             }
-        }
-          } catch (error) {
-            console.warn('Background tasks failed:', error);
-          }
-        }, 200);
-      } catch (err) {
-        console.error("Failed to load projects", err);
-        setIsLoading(false);
-      }
-    };
-    loadProjects();
-  }, []);
-
 
   // 禁止浏览器页面双指/捏合缩放；画布（地图/看板）自行处理 pinch。
   useEffect(() => {
@@ -1369,60 +860,6 @@ export default function App() {
     };
   }, []);
 
-  // Save to IndexedDB and Cloud
-  useEffect(() => {
-    if (!isLoading && projects.length > 0) {
-      // Note: Projects are now automatically saved by useProjectState hook
-      
-      // 2. 延迟同步到云端（服务暂停时该分支完全跳过）
-      const hasSupabaseConfig = hasSupabaseClientConfig();
-      
-      if (hasSupabaseConfig) {
-        if (syncTimeoutRef.current) {
-          clearTimeout(syncTimeoutRef.current);
-        }
-        
-        syncTimeoutRef.current = setTimeout(async () => {
-          if (shouldSync()) {
-            try {
-              setSyncStatus('syncing');
-              const result = await syncProjectsToCloud(projects);
-              
-              if (result.success) {
-                setSyncStatus('success');
-                setTimeout(() => setSyncStatus('idle'), 2000);
-              } else {
-                setSyncStatus('error');
-                setSyncError(result.error || '同步失败');
-                setTimeout(() => {
-                  setSyncStatus('idle');
-                  setSyncError(null);
-                }, 3000);
-              }
-            } catch (err) {
-              console.error("云端同步失败:", err);
-              setSyncStatus('error');
-              setSyncError(err instanceof Error ? err.message : '同步失败');
-              setTimeout(() => {
-                setSyncStatus('idle');
-                setSyncError(null);
-              }, 3000);
-            }
-          }
-        }, 2000); // 2秒后同步
-      }
-    }
-    
-    return () => {
-      if (syncTimeoutRef.current) {
-        clearTimeout(syncTimeoutRef.current);
-      }
-    };
-  }, [projects, isLoading]);
-
-
-
-
   const addNote = async (note: Note) => {
     if (!currentProjectId) return;
     await projectState.addNoteToProject(currentProjectId, note);
@@ -1470,63 +907,14 @@ export default function App() {
     }
   };
 
-  const handleCreateProject = async (project: Project) => {
-    const enteringFromHome = !currentProjectId;
-    const hasImportedPayload =
-      (project.notes?.length ?? 0) > 0 ||
-      (project.frames?.length ?? 0) > 0;
-
-    const runEnterRhythm = async (projectId: string) => {
-      await beginProjectEnter({
-        projectId,
-        mode: enteringFromHome ? 'from-home' : 'steady',
-        waitForExpand: enteringFromHome,
-        setCurrentId: enteringFromHome
-      });
-      await projectState.selectProject(projectId);
-      if (enteringFromHome) {
-        await completeProjectEnter();
-      }
-    };
-
-    if (hasImportedPayload) {
+  const handleCreateProject = async (request: { name: string } | { savedId: string }) => {
+    if ('savedId' in request) {
       await projectState.loadProjects();
-      await runEnterRhythm(project.id);
-      return;
+      return handleSelectProject(request.savedId);
     }
-
-    const projectId = await projectState.createProject({
-      name: project.name,
-      projectKind: 'mapping'
-    });
-
+    const id = await projectState.createProject(request.name);
     setViewMode('map');
-    await runEnterRhythm(projectId);
-  };
-
-  const handleDeleteProject = async (id: string) => {
-    await projectState.deleteProject(id);
-  };
-
-  const handleDuplicateProject = async (project: Project) => {
-    await duplicateProject(project);
-  };
-
-  const handleUpdateProject = async (projectOrId: Project | string, updates?: Partial<Project>) => {
-    if (typeof projectOrId === 'string') {
-      // Update by id and updates
-      const currentProject = activeProject;
-      if (currentProject && updates) {
-        await projectState.updateProject({ ...currentProject, ...updates });
-      }
-    } else {
-      // Update by full project object (optionally with updates patch)
-      if (updates) {
-        await projectState.updateProject({ ...projectOrId, ...updates });
-      } else {
-        await projectState.updateProject(projectOrId);
-      }
-    }
+    return handleSelectProject(id);
   };
 
   const openPlayground = useCallback(() => {
@@ -1609,9 +997,8 @@ export default function App() {
             onMapUiChromeBlurPxChange={handleMapUiChromeBlurPxChange}
             onSaveAsProject={async (project) => {
               await saveUserProject(project);
-              await projectState.loadProjects();
               closePlayground();
-              await handleCreateProject(project);
+              await handleCreateProject({ savedId: project.id });
             }}
           />
         </Suspense>
@@ -1643,7 +1030,7 @@ export default function App() {
             easterEggMode
             gravityY={homeEasterEggGravityY}
             mouseConstraintStiffness={homeEasterEggMouseConstraintStiffness}
-            projectNames={projectSummaries.map((p) => p.name)}
+            projectNames={projects.map((p) => p.name)}
             themeColor={themeColor}
           />
         </Suspense>
@@ -1664,28 +1051,23 @@ export default function App() {
       <div className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${uiDarkMode ? 'bg-zinc-800' : 'bg-gray-50'}`}>
         <div data-project-layout style={{ backgroundColor: themeColor }} className={`flex h-full min-h-0 min-w-0 w-full flex-1 flex-row ${uiDarkMode ? 'bg-zinc-800' : 'bg-gray-50'}`}>
           <AnimatePresence initial={false}>
-            {!incoming && !linkOpening && isSidebarOpen && isUIVisible && (
+            {sidebarVisible && (
               <MotionDiv
                 data-home-pane=""
                 key="project-sidebar"
-                className={
-                  projectSidebarIsDocked
-                    ? 'relative z-[1990] h-full min-h-0 shrink-0 overflow-hidden shadow-2xl'
-                    : 'fixed inset-y-0 left-0 z-[2001] h-full min-h-0 shrink-0 overflow-hidden shadow-2xl'
-                }
+                className="relative z-[1990] h-full min-h-0 shrink-0 overflow-hidden"
                 style={{
                   borderRightWidth: projectSidebarIsFullWidth ? 0 : 1,
                   borderRightStyle: 'solid',
                   borderRightColor: themeColor,
                   backgroundColor: themeColor,
-                  willChange: projectSidebarIsDocked ? 'width' : 'transform, width',
-                  boxShadow: projectSidebarIsFullWidth || projectSidebarIsDocked ? 'none' : undefined
+                  willChange: vertical ? 'height' : 'width'
                 }}
-                initial={vertical ? {height:0,width:"100%"} : projectSidebarIsDocked ? { width: 0 } : { x: '-100%' }}
-                animate={vertical ? {x:0,width:'100%',height:plazaReady ? Math.round(viewportH*.62) : projectSidebarIsFullWidth ? viewportH : Math.min(380,Math.round(viewportH*.46))} : {x:0,width:projectSidebarDrawerWidthPx,height:'100%'}}
-                exit={vertical ? {height:0} : projectSidebarIsDocked ? { width: 0 } : { x: '-100%' }}
+                initial={collapsed}
+                animate={expanded}
+                exit={collapsed}
                 transition={{
-                  width: {
+                  [vertical ? 'height' : 'width']: {
                     type: 'tween',
                     duration: PROJECT_OPEN_SLIDE_DURATION_S,
                     ease: PROJECT_OPEN_SLIDE_EASE
@@ -1722,25 +1104,29 @@ export default function App() {
                   }}
                   showProjectLoadBar={projectEnterLoadBarVisible}
                   projectLoadProgress={projectEnterLoadProgress}
-                  projects={summariesToProjects(projectSummaries)}
-                  currentProjectId={openingRoom ?? roomId ?? currentProjectId}
-                  onCreateProject={async project=>{
-                    if(currentProjectId)return handleCreateProject(project);
-                    setLaunching(true);
-                    try { await handleCreateProject(project); setArriving(true); } finally { setLaunching(false); }
+                  projects={projects}
+                  currentProjectId={pendingProjectId ?? roomId ?? currentProjectId}
+                  onCreateProject={async request => {
+                    const fromHome = !currentProjectId && !roomId;
+                    if (fromHome) setLaunching(true);
+                    try {
+                      const entered = await handleCreateProject(request);
+                      if (fromHome && entered && !reducedMotion) setArriving(true);
+                    } finally {
+                      if (fromHome) setLaunching(false);
+                    }
                   }}
-                  onSelectProject={id=>{changeRooms(false);void handleSelectProject(id)}}
-                  onDeleteProject={handleDeleteProject}
-                  onUpdateProject={handleUpdateProject}
-                  onDuplicateProject={handleDuplicateProject}
-                  onCloseSidebar={() => closeProjectSidebar()}
+                  onSelectProject={id => void handleSelectProject(id)}
+                  onDeleteProject={projectState.deleteProject}
+                  onUpdateProject={projectState.updateProject}
+                  onRenameProject={projectState.renameProject}
+                  onDuplicateProject={projectState.duplicateProject}
+                  onCloseSidebar={closeProjectSidebar}
                   onBackToHome={handleBackToHome}
                   plazaId={plazaId}
                   onOpenRooms={import.meta.env.VITE_ROOMS_ENABLED === 'true' ? openRoomProject : undefined}
                   onOpenPlayground={isSupabaseEnabled() ? openPlayground : undefined}
-                  viewMode={viewMode}
                   activeProject={activeProject}
-                  syncStatus={syncStatus}
                   themeColor={themeColor}
                   onThemeColorChange={handleThemeColorChange}
                   mapUiChromeOpacity={mapUiChromeOpacity}
@@ -1757,42 +1143,15 @@ export default function App() {
             )}
           </AnimatePresence>
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      <AnimatePresence>
-      {isSidebarOpen && isUIVisible && !projectSidebarIsDocked && (
-          <div className="fixed inset-0 z-[2000] flex overflow-hidden">
-             <MotionDiv
-               className="fixed inset-0 bg-black/20"
-               onClick={() => {
-                 if (sidebarExpandingToHome || sidebarExpandForProjectSwitch || returnHomeClearingSelection) return;
-                 closeProjectSidebar();
-               }}
-               initial={{ opacity: 0 }}
-               animate={{ opacity: sidebarExpandingToHome || sidebarExpandForProjectSwitch ? 0 : 1 }}
-               exit={{ opacity: 0 }}
-               transition={{ duration: PROJECT_OPEN_OVERLAY_FADE_S }}
-               style={{
-                 willChange: 'opacity',
-                 pointerEvents:
-                   sidebarExpandingToHome || sidebarExpandForProjectSwitch ? 'none' : 'auto'
-               }}
-             />
-        </div>
-      )}
-      </AnimatePresence>
-
       <MotionDiv
         data-project-workspace=""
-        onAnimationEnd={event=>{if(event.animationName==='launch-workspace')setArriving(false)}}
+        onAnimationEnd={event=>{if(event.target === event.currentTarget && ['launch-workspace', 'launch-vertical'].includes(event.animationName)) setArriving(false)}}
         initial={false}
         animate={{ borderRadius: framed ? 24 : 0, marginLeft: framed ? (vertical ? 16 : 8) : 0, marginRight: framed ? 16 : 0, marginTop: framed ? 16 : 0, marginBottom: framed ? (vertical ? 8 : 16) : 0 }}
         transition={{ duration: PROJECT_OPEN_SLIDE_DURATION_S, ease: PROJECT_OPEN_SLIDE_EASE }}
-        className={`${roomsOpen && !roomId && !openingRoom ? "room-host " : ""}${arriving?'new-workspace ':''}relative z-0 min-w-0 min-h-0 flex-1 overflow-hidden${viewMode === 'table' ? ` ${tableGraphDataFileDrop.rootProps.className}` : ''}`}
-        style={{ ...(viewMode === 'table' ? tableGraphDataFileDrop.rootProps.style : {}), contain: plazaReady || (vertical && framed) ? 'layout paint' : undefined, backgroundColor: uiDarkMode ? '#27272a' : '#f9fafb' }}
-        onDragEnter={viewMode === 'table' ? tableGraphDataFileDrop.rootProps.onDragEnter : undefined}
-        onDragOver={viewMode === 'table' ? tableGraphDataFileDrop.rootProps.onDragOver : undefined}
-        onDragLeave={viewMode === 'table' ? tableGraphDataFileDrop.rootProps.onDragLeave : undefined}
-        onDrop={viewMode === 'table' ? tableGraphDataFileDrop.rootProps.onDrop : undefined}
-        onDragEnd={viewMode === 'table' ? tableGraphDataFileDrop.rootProps.onDragEnd : undefined}
+        className={`${roomsOpen && !roomId && !openingRoom ? "room-host " : ""}${arriving?'new-workspace ':''}relative z-0 min-w-0 min-h-0 flex-1 overflow-hidden`}
+        style={{ contain: plazaReady || (vertical && framed) ? 'layout paint' : undefined, backgroundColor: uiDarkMode ? '#27272a' : '#f9fafb' }}
+        {...(viewMode === 'table' ? tableFileDrop.rootProps : {})}
         onPointerDownCapture={event => {
           if (!(event.target instanceof Element && event.target.closest('[data-expand-workspace]'))) {
             handleWorkspaceTransientDismiss(event);
@@ -1806,31 +1165,26 @@ export default function App() {
       >
         <ChromeDropOverlay
           open={
-            viewMode === 'table' && tableGraphDataFileDrop.isDragging
+            viewMode === 'table' && tableFileDrop.isDragging
           }
           themeColor={themeColor}
           chromeOpacity={mapUiChromeOpacity}
           chromeBlurPx={mapUiChromeBlurPx}
           title={msg("拖入 JSON 或 CSV 以导入")}
           description={msg("数据会导入当前表格项目")}
-          onDismiss={tableGraphDataFileDrop.dismissDrag}
+          onDismiss={tableFileDrop.dismissDrag}
         />
         <Suspense fallback={workspaceModuleLoadingFallback}>
         <WorkspaceErrorBoundary themeColor={themeColor}>
       {roomsOpen && <div className={roomId || openingRoom?"absolute inset-0":"fixed inset-0 z-[4000]"} style={{backgroundColor:'transparent'}}><Suspense fallback={null}>
-          <InviteRoom onEnded={msg=>{setRoomNotice(msg);handleBackToHome()}} invitation={invite} restoring={!!openingRoom} onRestoreFailed={finishRoomRestore} key={invite?.id??roomTarget??'entry'} sidebar={!!roomId && isSidebarOpen} onEnter={id=>{
-              setRoomId(id);
-              if(id && openingRoom){
-                setActiveProject(null);
-                setCurrentProjectId(null);
-                void completeProjectEnter().finally(()=>setOpeningRoom(undefined));
-                return;
-              }
-              if(id){setSidebarDockedInline(false);setIsSidebarOpen(false)}
-            }} targetId={roomTarget}
+          <InviteRoom onEnded={msg=>{setRoomNotice(msg);handleBackToHome()}} invitation={invite} restoring={!!openingRoom} onRestoreFailed={() => {
+              if (openingRoom) finishRoomRestore(openingRoom, false);
+            }} key={invite?.id??roomTarget??'entry'} sidebar={!!roomId && isSidebarOpen}
+            onEnter={handleRoomEnter} targetId={roomTarget}
             onBack={() => {
+              if (openingRoom) finishRoomRestore(openingRoom, false);
               changeRooms(false);
-              if(archivePending.current){archivePending.current=false;void projectState.loadProjects()}
+              refreshArchive();
             }}
             themeColor={themeColor}
             onThemeColorChange={handleThemeColorChange}
@@ -1855,7 +1209,7 @@ export default function App() {
           <button type="button" aria-label={isSidebarOpen?msg("收起项目栏"):msg("展开项目栏")} aria-expanded={isSidebarOpen}
             className="bottom-project-handle absolute bottom-0 left-1/2 z-[2005] flex w-14 -translate-x-1/2 items-center justify-center rounded-t-xl pt-2 text-theme-chrome-fg shadow-lg"
             style={{backgroundColor:themeColor,paddingBottom:isSidebarOpen?'8px':'max(8px, var(--app-safe-bottom, 0px))'}}
-            onClick={()=>{if(isSidebarOpen)closeProjectSidebar();else{setSidebarDockedInline(true);setIsSidebarOpen(true)}}}>
+            onClick={isSidebarOpen ? closeProjectSidebar : openSidebar}>
             <Menu size={18}/>
           </button>
         ) : (
@@ -1866,13 +1220,10 @@ export default function App() {
           style={{ top: `${sidebarButtonY}px` }}
         >
           <button
-             onClick={(e) => {
+             onClick={() => {
                // 只有在没有拖动时才触发点击
                if (!sidebarButtonDragRef.current.isDragging) {
-                 setSidebarExpandForProjectSwitch(false);
-                 // 与主页进入 / 侧栏切换项目同一终态：内联打开
-                 setSidebarDockedInline(true);
-                 setIsSidebarOpen(true);
+                 openSidebar();
                }
              }}
              onMouseDown={(e) => {
@@ -1955,12 +1306,9 @@ export default function App() {
             onUpdateNote={updateNote}
             onDeleteNote={deleteNote}
             onToggleEditor={setIsEditorOpen}
-            onUpdateProject={async (project) => {
-              await projectState.updateProject(project);
-            }}
+            onUpdateProject={projectState.updateProject}
             fileInputRef={mapViewFileInputRef}
             navigateToCoords={navigateToMapCoords}
-            projectId={currentProjectId || ''}
             onNavigateComplete={() => {
               clearMapNavigation();
             }}
@@ -1995,10 +1343,6 @@ export default function App() {
             }}
             isUIVisible={isUIVisible && !workspaceCovered}
             isWorkspaceSidebarOpen={workspaceCovered}
-            isRouteMode={isRouteMode}
-            setIsRouteMode={setIsRouteMode}
-            waypoints={waypoints}
-            setWaypoints={setWaypoints}
             onThemeColorChange={handleThemeColorChange}
             uiDarkMode={uiDarkMode}
             onUiDarkModeChange={handleUiDarkModeChange}
@@ -2008,7 +1352,6 @@ export default function App() {
             onMapUiChromeOpacityChange={handleMapUiChromeOpacityChange}
             onMapUiChromeOpacityBottomChange={handleMapUiChromeOpacityBottomChange}
             onMapUiChromeBlurPxChange={handleMapUiChromeBlurPxChange}
-            panelChromeStyle={panelChromeStyle}
           />
           )
         ) : viewMode === 'board' ? (
@@ -2030,7 +1373,7 @@ export default function App() {
               await projectState.updateProject({ ...activeProject, frames });
             }}
             project={activeProject}
-            onUpdateProject={handleUpdateProject}
+            onUpdateProject={projectState.updateProject}
             navigateToCoords={navigateToBoardCoords}
             projectId={currentProjectId || ''}
             onNavigateComplete={() => {
@@ -2104,10 +1447,6 @@ export default function App() {
             onUpdateNote={updateNote}
             onDeleteNote={deleteNote}
             onToggleEditor={setIsEditorOpen}
-            onUpdateFrames={async (frames) => {
-              if (!currentProjectId || !activeProject) return;
-              await projectState.updateProject({ ...activeProject, frames });
-            }}
             onSwitchToBoardView={(coords?: { x: number; y: number }) => {
               setIsEditorOpen(false);
               if (coords) {
@@ -2137,7 +1476,7 @@ export default function App() {
             onMapUiChromeBlurPxChange={handleMapUiChromeBlurPxChange}
             mapStyleId={mapStyle}
             projectId={currentProjectId ?? ''}
-            onUpdateProject={handleUpdateProject}
+            onUpdateProject={projectState.updateProject}
           />
           )
         )}
@@ -2145,7 +1484,7 @@ export default function App() {
         ) : plazaReady && plaza ? (
           <section data-plaza-host data-preview={incoming?true:undefined} aria-label={msg("广场")} className="relative h-full w-full">
             <div className="h-full w-full" inert={!incoming}>
-            <MapView previewPoint={incoming} key={plaza.id} project={plaza} projectId={plaza.id}
+            <MapView previewPoint={incoming} key={plaza.id} project={plaza}
               workspaceEditMode={plazaEdit} onWorkspaceEditModeChange={setPlazaEdit}
               onToggleEditor={open=>{
 
@@ -2155,7 +1494,7 @@ export default function App() {
               onUpdateNote={note => changePlazaNote(note.id, note)}
               onDeleteNote={id => changePlazaNote(id)}
               themeColor={themeColor} mapStyleId={mapStyle} uiDarkMode={uiDarkMode}
-              panelChromeStyle={panelChromeStyle} isUIVisible={!workspaceCovered} isWorkspaceSidebarOpen={workspaceCovered} />
+              isUIVisible={!workspaceCovered} isWorkspaceSidebarOpen={workspaceCovered} />
             </div>
           </section>
         ) : isProjectEnterTransition || isLoadingProject ? (
@@ -2173,60 +1512,18 @@ export default function App() {
         )}
       </MotionDiv>
 
-      <WorkspaceChromePresence
+      <WorkspaceToolbar
         visible={!roomsOpen && !isEditorOpen && !!activeProject && !mappingWorkspaceEditMode && isUIVisible && !isSidebarOpen}
-        motion="slide-up"
-        className="ui-workspace-view-switcher fixed bottom-4 ui-workspace-center-x -translate-x-1/2 z-[var(--z-workspace-tabs)]"
+        opacity={mapUiChromeOpacity} blur={mapUiChromeBlurPx}
+        containerRef={mobileViewSwitcherRef} expanded={isMobileViewSwitcherExpanded}
       >
-        <div ref={mobileViewSwitcherRef}>
-        <ChromeFloatingToolbar placement="none" style={mapViewSwitcherStyle}
-          className="ui-workspace-bottom-bar !p-1.5 flex-nowrap justify-center !gap-1"
-          data-allow-context-menu data-mobile-expanded={isMobileViewSwitcherExpanded ? 'true' : 'false'} data-mapp-chrome-ui="">
-          <button
-              onClick={() => handleWorkspaceViewTabClick('map')}
-              data-active={viewMode === 'map' ? 'true' : 'false'}
-              className={`
-              flex items-center gap-2 ${viewMode === 'map' ? 'px-4' : 'px-3'} py-2 rounded-xl transition-all font-bold text-sm
-              ${viewMode === 'map' 
-                ? 'text-theme-chrome-fg shadow-md scale-105' 
-                : `${mapViewSwitcherInactiveClass} text-gray-500`}
-            `}
-              style={viewMode === 'map' ? { backgroundColor: themeColor } : mapViewSwitcherInactiveStyle}
-            >
-              <MapIcon size={20} />
-              <span className="ui-workspace-view-tab-label">Mapping</span>
-            </button>
-          <button
-            onClick={() => handleWorkspaceViewTabClick('board')}
-            data-active={viewMode === 'board' ? 'true' : 'false'}
-            className={`
-              flex items-center gap-2 ${viewMode === 'board' ? 'px-4' : 'px-3'} py-2 rounded-xl transition-all font-bold text-sm
-              ${viewMode === 'board' 
-                ? 'text-theme-chrome-fg shadow-md scale-105' 
-                : `${mapViewSwitcherInactiveClass} text-gray-500`}
-            `}
-            style={viewMode === 'board' ? { backgroundColor: themeColor } : mapViewSwitcherInactiveStyle}
-          >
-            <Grid size={20} />
-            <span className="ui-workspace-view-tab-label">Board</span>
-          </button>
-          <button
-            onClick={() => handleWorkspaceViewTabClick('table')}
-            data-active={viewMode === 'table' ? 'true' : 'false'}
-            className={`
-              flex items-center gap-2 ${viewMode === 'table' ? 'px-4' : 'px-3'} py-2 rounded-xl transition-all font-bold text-sm
-              ${viewMode === 'table' 
-                ? 'text-theme-chrome-fg shadow-md scale-105' 
-                : `${mapViewSwitcherInactiveClass} text-gray-500`}
-            `}
-            style={viewMode === 'table' ? { backgroundColor: themeColor } : mapViewSwitcherInactiveStyle}
-          >
-            <Table2 size={20} />
-            <span className="ui-workspace-view-tab-label">Table</span>
-          </button>
-        </ChromeFloatingToolbar>
-        </div>
-      </WorkspaceChromePresence>
+        <WorkspaceToolbarItem icon={MapIcon} label="Mapping" themeColor={themeColor}
+          selected={viewMode === 'map'} onClick={() => handleWorkspaceViewTabClick('map')} />
+        <WorkspaceToolbarItem icon={Grid} label="Board" themeColor={themeColor}
+          selected={viewMode === 'board'} onClick={() => handleWorkspaceViewTabClick('board')} />
+        <WorkspaceToolbarItem icon={Table2} label="Table" themeColor={themeColor}
+          selected={viewMode === 'table'} onClick={() => handleWorkspaceViewTabClick('table')} />
+      </WorkspaceToolbar>
             </div>
         </div>
       </div>

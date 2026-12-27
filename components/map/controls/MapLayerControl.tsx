@@ -152,7 +152,7 @@ export function MapLayerChromeBody({
               <button
                 onClick={() => setEditingFrameDescription?.(activeFrame.description || '')}
                 className="p-1 hover:bg-gray-200 rounded transition-colors text-gray-500"
-                title={msg("编辑描述")}
+                data-tooltip="" aria-label={msg("编辑描述")}
               >
                 <Edit3 size={12} />
               </button>
@@ -160,7 +160,7 @@ export function MapLayerChromeBody({
               <button
                 onClick={onSaveFrameDescription}
                 className="p-1 hover:bg-green-100 text-green-600 rounded transition-colors"
-                title={msg("保存描述")}
+                data-tooltip="" aria-label={msg("保存描述")}
               >
                 <Save size={12} />
               </button>

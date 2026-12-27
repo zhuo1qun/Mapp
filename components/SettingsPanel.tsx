@@ -1,3 +1,4 @@
+import { ChromeActionButton } from './ui/ChromeActionButton';
 import { GeneralSettingsWindow } from './settings/GeneralSettingsWindow';
 import { BoardDisplaySettings } from './settings/BoardDisplaySettings';
 import { MapDisplaySettings } from './settings/MapDisplaySettings';
@@ -335,22 +336,14 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         </div>
 
         <div className="grid grid-cols-2 shrink-0 gap-2 px-3 py-2.5">
-          <button
-            type="button"
-            onClick={() => setShowGeneralSettings(true)}
-            className="chrome-field flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-700 transition-colors"
-          >
+          <ChromeActionButton tone="field" onClick={() => setShowGeneralSettings(true)}>
             <Settings size={14} strokeWidth={2} aria-hidden />
             <span className="truncate">{msg("常规设置")}</span>
-          </button>
-            <button
-              type="button"
-              onClick={openSnapshotExport}
-              className="chrome-field flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-700 transition-colors"
-            >
-              <Camera size={14} strokeWidth={2} aria-hidden />
-              <span className="truncate">{msg("导出快照")}</span>
-            </button>
+          </ChromeActionButton>
+          <ChromeActionButton tone="field" onClick={openSnapshotExport}>
+            <Camera size={14} strokeWidth={2} aria-hidden />
+            <span className="truncate">{msg("导出快照")}</span>
+          </ChromeActionButton>
         </div>
     </>
   );

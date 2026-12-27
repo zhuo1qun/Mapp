@@ -325,7 +325,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
         onClick={clearCanvas}
         onPointerDown={(e) => e.stopPropagation()}
         className="absolute top-4 left-4 z-50 rounded-lg p-2 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-500 group"
-        title={msg("清空")}
+        data-tooltip={msg("清空")}
         aria-label={msg("清空画布")}
       >
         <div className="origin-bottom-right transition-transform duration-300 group-hover:rotate-12">

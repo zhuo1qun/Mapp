@@ -188,7 +188,7 @@ export const TagLayerHierarchyList: React.FC<Props> = ({
                 <button
                   type="button"
                   className="min-w-0 flex-1 truncate text-left text-xs text-gray-500 hover:text-gray-700"
-                  title={note.text || ''}
+                  data-tooltip={note.text || ''}
                   onClick={() => onActivateNote?.(note)}
                 >
                   {truncateRawTextLabel(note.text || '')}
@@ -319,7 +319,7 @@ export const TagLayerHierarchyList: React.FC<Props> = ({
                 }}
                 className="h-3 w-3 rounded-full border border-white/90 shadow-sm transition-transform hover:scale-110"
                 style={{ backgroundColor: c }}
-                title={`点击切换颜色：${c}`}
+                data-tooltip="" aria-label={`点击切换颜色：${c}`}
               />
             ))}
           </div>

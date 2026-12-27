@@ -144,7 +144,7 @@ export function MapSearchPanelBody({
               <button
                 onClick={() => handleCopyBorder(borderGeoJSON)}
                 className="p-1.5 rounded-lg bg-gray-50 text-gray-500 hover:bg-gray-100 transition-colors border border-gray-100"
-                title={msg("复制边界 GeoJSON")}
+                data-tooltip="" aria-label={msg("复制边界 GeoJSON")}
               >
                 <Copy size={14} />
               </button>

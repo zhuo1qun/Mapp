@@ -1,3 +1,4 @@
+import { ExpandableLabel } from './ExpandableLabel';
 import React from 'react';
 
 export interface ChromeIconButtonProps
@@ -98,7 +99,7 @@ export const ChromeIconButton = React.forwardRef<HTMLButtonElement, ChromeIconBu
         type={type}
         className={`${baseClass} ${inlineLabel ? 'ui-chrome-icon-button-expands' : ''} ${idleSurfaceClass} ${className}`.trim()}
         style={surfaceStyle}
-        title={tooltip ? undefined : title}
+        data-tooltip={tooltip ? undefined : title}
         aria-label={label}
         onClick={(e) => {
           e.stopPropagation();
@@ -145,7 +146,7 @@ export const ChromeIconButton = React.forwardRef<HTMLButtonElement, ChromeIconBu
         {...rest}
       >
         {children}
-        {inlineLabel ? <span className="ui-chrome-icon-button-label">{inlineLabel}</span> : null}
+        {inlineLabel ? <ExpandableLabel>{inlineLabel}</ExpandableLabel> : null}
       </button>
     );
 

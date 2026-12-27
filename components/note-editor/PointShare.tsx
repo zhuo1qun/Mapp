@@ -17,7 +17,7 @@ export function CopySelection({ notes, className }: { notes: SharePoint[]; class
   const [done, setDone] = useState(false);
   const { t } = useI18n();
   const label = notes.length === 1 ? t('分享为网址', 'Copy Mapp link') : t('复制点位代码', 'Copy point code');
-  return <button type="button" className={className} title={label} aria-label={label}
+  return <button type="button" className={className} data-tooltip={label} aria-label={label}
     onPointerDown={e => e.stopPropagation()} onClick={async e => {
       e.stopPropagation();
       if (await copyPoints(notes)) { setDone(true); setTimeout(() => setDone(false), 1500); }

@@ -138,7 +138,7 @@ export const TagAddPanel: React.FC<TagAddPanelProps> = ({
               // so both dots are smaller but the selected one stands out more.
               transform: selectedColor === c ? 'scale(1.25)' : undefined,
             }}
-            title={c}
+            data-tooltip="" aria-label={c}
           />
         ))}
       </div>

@@ -107,7 +107,7 @@ export const PropertySection: React.FC<PropertySectionProps> = ({
               className={`${NOTE_EDITOR_ADD_PILL_CLASS} ${
                 isAddingTag ? NOTE_EDITOR_ADD_PILL_ACTIVE : NOTE_EDITOR_ADD_PILL_IDLE
               }`}
-              title={msg("添加标签")}
+              aria-label={msg("添加标签")}
               aria-expanded={isAddingTag}
             >
               <NoteEditorAddPillLabel expanded={isAddingTag}>+ Tag</NoteEditorAddPillLabel>

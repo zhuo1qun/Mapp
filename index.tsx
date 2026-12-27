@@ -1,3 +1,4 @@
+import { ButtonTooltips } from './components/ui/PortalTooltip';
 import { startDisplayPreferences } from './utils/preferences/viewDisplay';
 import { MotionConfig } from 'framer-motion';
 import { startPreferences } from './utils/preferences/store';
@@ -32,5 +33,6 @@ const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
     <Shell />
+    <ButtonTooltips />
   </React.StrictMode>
 );

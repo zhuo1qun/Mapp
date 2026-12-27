@@ -4,8 +4,11 @@ import { mergeNoteLayerState, type NoteLayerGroupStandard } from '../../utils/la
 import { emojiLayerStateFromLegacyTagState } from '../../utils/layer/unifiedNoteLayer';
 
 export function useProjectLayers(
-  notes: Note[], project: Project | undefined, update: (patch: Partial<Project>) => void
+  notes: Note[], project: Project | undefined, onUpdateProject?: (project: Project) => void
 ) {
+  const update = useCallback((patch: Partial<Project>) => {
+    if (project) void onUpdateProject?.({ ...project, ...patch });
+  }, [onUpdateProject, project]);
   const standard = useMemo(
     () => (project?.graphLayerStandard ?? 'tag') as NoteLayerGroupStandard,
     [project?.graphLayerStandard]

@@ -10,7 +10,7 @@ import {
 } from '../../utils/import/importErrorFormat';
 
 interface UseDataImportProps {
-  project: Project;
+  project: Project | null;
   onUpdateProject?: (project: Project) => void | Promise<void>;
 }
 

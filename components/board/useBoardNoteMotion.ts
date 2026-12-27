@@ -15,7 +15,6 @@ interface UseBoardNoteMotionProps {
   onDeleteNote?: (noteId: string) => void | Promise<void>;
   onDeleteNotesBatch?: (noteIds: string[]) => void | Promise<void>;
   onToggleEditor: (isOpen: boolean) => void;
-  onBeforeEditorOpen?: () => void;
   filterSelection: NoteSelection['filterSelection'];
 }
 
@@ -31,7 +30,6 @@ export function useBoardNoteMotion({
   onDeleteNote,
   onDeleteNotesBatch,
   onToggleEditor,
-  onBeforeEditorOpen,
   filterSelection
 }: UseBoardNoteMotionProps) {
   const mounted = useMountedRef();
@@ -86,7 +84,6 @@ export function useBoardNoteMotion({
   const openBoardNoteEditor = useCallback(
     (note: Note) => {
       void (async () => {
-        onBeforeEditorOpen?.();
         let loaded = note;
         const hasLoadedImages = !!note.images?.length && note.images.some((image) => image.startsWith('data:'));
         if (!hasLoadedImages) {
@@ -101,7 +98,7 @@ export function useBoardNoteMotion({
         onToggleEditor(true);
       })();
     },
-    [mounted, onBeforeEditorOpen, onToggleEditor]
+    [mounted, onToggleEditor]
   );
 
   const closeEditor = useCallback((reason: 'saved' | 'discarded' = 'discarded') => {

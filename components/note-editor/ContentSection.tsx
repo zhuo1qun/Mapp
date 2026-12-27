@@ -11,7 +11,6 @@ interface ContentSectionProps {
   onDropImages: (e: React.DragEvent) => void;
   isProcessingImages: boolean;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
-  updateCursorPosition: () => void;
   editor: Editor | null;
   themeColor: string;
   cornerOverlay?: React.ReactNode;
@@ -26,7 +25,6 @@ export const ContentSection: React.FC<ContentSectionProps> = ({
   onDropImages,
   isProcessingImages,
   textareaRef,
-  updateCursorPosition,
   editor,
   themeColor,
   cornerOverlay
@@ -42,7 +40,6 @@ export const ContentSection: React.FC<ContentSectionProps> = ({
       onDropImages={onDropImages}
       isProcessingImages={isProcessingImages}
       textareaRef={textareaRef}
-      updateCursorPosition={updateCursorPosition}
       editor={editor}
       themeColor={themeColor}
       reserveBottomCorner={!!cornerOverlay}

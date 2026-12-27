@@ -10,13 +10,6 @@ export const PORTAL_TOOLTIP_Z = 7000;
 
 export type PortalTooltipTone = 'neutral' | 'warning';
 
-const TONE_TOOLTIP_CLASS: Record<PortalTooltipTone, string> = {
-  neutral:
-    'rounded-md bg-gray-900/92 px-2.5 py-1.5 text-left text-xs leading-snug text-gray-100 shadow-md break-words',
-  warning:
-    'rounded-md border border-amber-600/40 bg-amber-950/93 px-2.5 py-1.5 text-left text-xs leading-snug text-amber-50 shadow-md break-words'
-};
-
 type PortalTooltipProps = {
   content: React.ReactNode;
   tone?: PortalTooltipTone;
@@ -40,19 +33,10 @@ export const PortalTooltip: React.FC<PortalTooltipProps> = ({
   children
 }) => {
   const wrapRef = useRef<HTMLSpanElement>(null);
-  const tipRef = useRef<HTMLSpanElement>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const touchHideTimerRef = useRef<number | null>(null);
   const longPressOpenedRef = useRef(false);
   const [open, setOpen] = useState(false);
-  const [tipStyle, setTipStyle] = useState<React.CSSProperties>({
-    position: 'fixed',
-    zIndex: PORTAL_TOOLTIP_Z,
-    visibility: 'hidden',
-    opacity: 0,
-    pointerEvents: 'none'
-  });
-
   const clearLongPressTimer = useCallback(() => {
     if (longPressTimerRef.current != null) {
       window.clearTimeout(longPressTimerRef.current);
@@ -78,63 +62,6 @@ export const PortalTooltip: React.FC<PortalTooltipProps> = ({
     longPressOpenedRef.current = false;
     setOpen(false);
   }, [clearLongPressTimer, clearTouchHideTimer]);
-
-  const reposition = useCallback(() => {
-    const wrap = wrapRef.current;
-    const tip = tipRef.current;
-    if (!wrap || !tip) return;
-
-    const wr = wrap.getBoundingClientRect();
-    const maxW = Math.min(compact ? 12 * 16 : 17 * 16, window.innerWidth - VIEW_PAD_PX * 2);
-    const tipW = tip.offsetWidth || (compact ? 64 : maxW);
-    let left = wr.left + wr.width / 2 - tipW / 2;
-    left = Math.max(VIEW_PAD_PX, Math.min(left, window.innerWidth - tipW - VIEW_PAD_PX));
-    let top = wr.bottom + GAP_PX;
-
-    const tr = tip.getBoundingClientRect();
-    const h = tr.height > 0 ? tr.height : compact ? 28 : 80;
-    if (top + h > window.innerHeight - VIEW_PAD_PX) {
-      top = wr.top - h - GAP_PX;
-    }
-    top = Math.max(VIEW_PAD_PX, top);
-
-    setTipStyle({
-      position: 'fixed',
-      top,
-      left,
-      width: compact ? 'max-content' : maxW,
-      maxWidth: maxW,
-      whiteSpace: compact ? 'nowrap' : undefined,
-      zIndex: PORTAL_TOOLTIP_Z,
-      visibility: 'visible',
-      opacity: 1,
-      pointerEvents: 'none',
-      transition: 'opacity 150ms ease-out'
-    });
-  }, [compact]);
-
-  useLayoutEffect(() => {
-    if (!open) {
-      setTipStyle((s) => ({
-        ...s,
-        visibility: 'hidden',
-        opacity: 0
-      }));
-      return;
-    }
-    reposition();
-  }, [open, content, reposition]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onReposition = () => reposition();
-    window.addEventListener('resize', onReposition);
-    window.addEventListener('scroll', onReposition, true);
-    return () => {
-      window.removeEventListener('resize', onReposition);
-      window.removeEventListener('scroll', onReposition, true);
-    };
-  }, [open, reposition]);
 
   useEffect(
     () => () => {
@@ -170,21 +97,6 @@ export const PortalTooltip: React.FC<PortalTooltipProps> = ({
       childProps.onClick?.(e);
     }
   });
-
-  const portal =
-    open &&
-    typeof document !== 'undefined' &&
-    createPortal(
-      <span
-        ref={tipRef}
-        role="tooltip"
-        className={TONE_TOOLTIP_CLASS[tone]}
-        style={tipStyle}
-      >
-        {content}
-      </span>,
-      document.body
-    );
 
   return (
     <>
@@ -222,7 +134,96 @@ export const PortalTooltip: React.FC<PortalTooltipProps> = ({
       >
         {trigger}
       </span>
-      {portal}
+      {open && wrapRef.current && (
+        <TooltipSurface anchor={wrapRef.current} content={content} compact={compact} tone={tone} />
+      )}
     </>
   );
 };
+
+function TooltipSurface({ anchor, content, compact, tone = 'neutral' }:
+  Omit<PortalTooltipProps, 'children'> & { anchor: HTMLElement }) {
+  const tipRef = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const tip = tipRef.current;
+    if (!tip) return;
+    function position() {
+      if (!tip) return;
+      const maxW = Math.min(compact ? 192 : 272, window.innerWidth - VIEW_PAD_PX * 2);
+      tip.style.maxWidth = maxW + 'px';
+      const wr = anchor.getBoundingClientRect();
+      const rect = tip.getBoundingClientRect();
+      const left = wr.left + (wr.width - rect.width) / 2;
+      const below = wr.bottom + GAP_PX;
+      const top = below + rect.height > window.innerHeight - VIEW_PAD_PX
+        ? wr.top - rect.height - GAP_PX : below;
+      tip.style.left = Math.max(VIEW_PAD_PX, Math.min(left, window.innerWidth - rect.width - VIEW_PAD_PX)) + 'px';
+      tip.style.top = Math.max(VIEW_PAD_PX, top) + 'px';
+    }
+    position();
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
+    return () => {
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', position, true);
+    };
+  }, [anchor, compact, content]);
+
+  return createPortal(
+    <span ref={tipRef} role="tooltip" className="ui-tooltip" data-tone={tone} data-compact={compact || undefined}>
+      {content}
+    </span>, document.body
+  );
+}
+
+/** Delegate native button hints without introducing wrappers into toolbars. */
+export function ButtonTooltips() {
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    let timer: number | undefined;
+    function hide() {
+      window.clearTimeout(timer);
+      setAnchor(null);
+    }
+    function button(target: EventTarget | null) {
+      return target instanceof Element ? target.closest<HTMLButtonElement>('button[data-tooltip]') : null;
+    }
+    function enter(event: PointerEvent | FocusEvent) {
+      const target = button(event.target);
+      if (!target || target === button(event.relatedTarget)) return;
+      if ('pointerType' in event && event.pointerType === 'touch') return;
+      if (event.type === 'focusin' && !target.matches(':focus-visible')) return;
+      hide();
+      timer = window.setTimeout(() => {
+        if (target.isConnected) setAnchor(target);
+      }, event.type === 'focusin' ? 0 : 400);
+    }
+    function leave(event: PointerEvent | FocusEvent) {
+      if (button(event.target) !== button(event.relatedTarget)) hide();
+    }
+    function key(event: KeyboardEvent) {
+      if (event.key === 'Escape') hide();
+    }
+    document.addEventListener('pointerover', enter, true);
+    document.addEventListener('pointerout', leave, true);
+    document.addEventListener('focusin', enter, true);
+    document.addEventListener('focusout', leave, true);
+    document.addEventListener('pointerdown', hide, true);
+    document.addEventListener('keydown', key, true);
+    window.addEventListener('blur', hide);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('pointerover', enter, true);
+      document.removeEventListener('pointerout', leave, true);
+      document.removeEventListener('focusin', enter, true);
+      document.removeEventListener('focusout', leave, true);
+      document.removeEventListener('pointerdown', hide, true);
+      document.removeEventListener('keydown', key, true);
+      window.removeEventListener('blur', hide);
+    };
+  }, []);
+
+  if (!anchor) return null;
+  const content = anchor.dataset.tooltip || anchor.getAttribute('aria-label');
+  return content ? <TooltipSurface anchor={anchor} compact content={content} /> : null;
+}

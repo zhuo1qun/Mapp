@@ -1,17 +1,17 @@
 import { useMessages } from '../../utils/i18n';
 import type React from 'react';
 import { Copy, Download, Edit2, RefreshCw, Trash2, Upload } from 'lucide-react';
-import type { Project } from '../../types';
+import type { ProjectSummary } from '../../utils/persistence/storage';
 import { ChromeMenuItem } from '../ui/ChromeMenuItem';
 import { ChromeMenuShell } from '../ui/ChromeMenuShell';
 
 type Props = {
-  project: Project;
+  project: ProjectSummary;
   onRename: (projectId: string) => void;
-  onDuplicate: (project: Project) => void;
-  onImportPoints: (project: Project) => void;
-  onExportFullProject: (project: Project) => void;
-  onUpdateBuiltinExample?: (project: Project) => void;
+  onDuplicate: (project: ProjectSummary) => void;
+  onImportPoints: (project: ProjectSummary) => void;
+  onExportFullProject: (project: ProjectSummary) => void;
+  onUpdateBuiltinExample?: (project: ProjectSummary) => void;
   onDelete: (id: string) => void;
   onClose: () => void;
   surfaceStyle: React.CSSProperties;

@@ -183,7 +183,7 @@ export function CameraCaptureDialog({
         disabled={!isReady || isCapturing || !!errorMessage}
         className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 disabled:cursor-not-allowed disabled:opacity-40"
         aria-label={msg("切换摄像头")}
-        title={msg("切换摄像头")}
+        data-tooltip={msg("切换摄像头")}
       >
         <SwitchCamera size={20} />
       </button>

@@ -9,6 +9,7 @@
     "test:reduced-motion": "node scripts/test-reduced-motion.mjs",
     "test:camera": "node scripts/test-camera.mjs",
     "test:project-storage": "node scripts/test-project-storage.mjs",
+    "test:room": "node scripts/test-room.mjs",
     "test:image-editing": "node scripts/test-image-editing.mjs",
     "test:cutout": "node scripts/test-cutout.mjs",
     "test:resource-interactions": "node scripts/test-resource-interactions.mjs",

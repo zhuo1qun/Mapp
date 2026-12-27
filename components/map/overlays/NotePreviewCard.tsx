@@ -286,7 +286,7 @@ export const NotePreviewCard: React.FC<NotePreviewCardProps> = ({
               <button
                 type="button"
                 aria-label={msg("打开媒体详情")}
-                title={msg("打开媒体详情")}
+                data-tooltip={msg("打开媒体详情")}
                 onClick={(event) => {
                   event.stopPropagation();
                   if (onOpenMediaEditor) onOpenMediaEditor(note.id, currentImageIndex);

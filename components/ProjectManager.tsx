@@ -6,27 +6,13 @@ import {subscribeRooms,readRooms} from '../utils/roomRows';
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Project } from '../types';
-import { Plus, MoreHorizontal, Trash2, Map as MapIcon, Download, LayoutGrid, X, Home, Cloud, Edit2, Check, Upload, Settings, Sparkles, ZoomIn, PackageCheck } from 'lucide-react';
-import { generateId, formatDate } from '../utils';
-import { estimateProjectStorageUsage, loadProject, saveUserProject, loadAllProjects } from '../utils/persistence/storage';
-import { getLastSyncTime, type SyncStatus } from '../utils/persistence/sync';
-import { isSupabaseEnabled } from '../utils/supabaseEnv';
-import {
-  buildFullProjectExportPayload,
-  restoreFullProjectMedia
-} from '../utils/export/fullProjectBundle';
-import {
-  formatImportErrorMessage,
-  formatJsonParseFailure,
-  formatUnexpectedImportError,
-  validateFullProjectImportPayload
-} from '../utils/import/importErrorFormat';
-import {
-  createImportedProjectShell,
-  mergeImportedProject,
-  regenerateImportedProjectContent
-} from '../utils/import/fullProjectImport';
-import { AnimatePresence } from 'framer-motion';
+import { Plus, MoreHorizontal, Map as MapIcon, Globe, Download, X, Home, Check, Upload, Settings, Sparkles, PackageCheck } from 'lucide-react';
+import { formatDate } from '../utils';
+import { estimateProjectStorageUsage, loadProject, saveUserProject, type ProjectSummary } from '../utils/persistence/storage';
+import { buildFullProjectExportPayload } from '../utils/export/fullProjectBundle';
+import { formatUnexpectedImportError, formatImportErrorMessage } from '../utils/import/importErrorFormat';
+import { prepareProjectImport } from '../utils/import/prepareProjectImport';
+import { useFileDropZone } from './hooks/useFileDropZone';
 import {
   DEFAULT_THEME_COLOR,
   PROJECT_OPEN_SLIDE_DURATION_S,
@@ -58,8 +44,6 @@ import {
   isHomeHeroPinCharacter
 } from '../utils/home/homeHeroTitle';
 import {
-  isFileDragLeavingViewport,
-  isFileDragTypes,
   pickJsonFile
 } from '../utils/ui/fileDrag';
 
@@ -130,12 +114,13 @@ function computeProjectMoreMenuFixedStyle(
 }
 
 interface ProjectManagerProps {
-  projects: Project[];
+  projects: ProjectSummary[];
   currentProjectId: string | null;
-  onCreateProject: (project: Project) => void;
+  onCreateProject: (request: { name: string } | { savedId: string }) => void;
   onSelectProject: (id: string) => void;
   onDeleteProject: (id: string) => void;
-  onUpdateProject?: (project: Project) => void;
+  onUpdateProject: (project: Project) => Promise<void>;
+  onRenameProject: (id: string, name: string) => Promise<void>;
   onDuplicateProject?: (project: Project) => void;
   isSidebar?: boolean;
   /** 侧栏向右展成全宽过渡为「主页」布局：列表同主页（居中、项项带框） */
@@ -146,9 +131,7 @@ interface ProjectManagerProps {
   plazaId?: string;
   onOpenRooms?: (id?: string) => void;
   onOpenPlayground?: () => void;
-  viewMode?: 'map' | 'board' | 'table';
   activeProject?: Project | null;
-  syncStatus?: SyncStatus;
   themeColor?: string;
   onThemeColorChange?: (color: string) => void;
   mapUiChromeOpacity?: number;
@@ -191,8 +174,8 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
   onSelectProject,
   onDeleteProject,
   onUpdateProject,
+  onRenameProject,
   onDuplicateProject,
-  syncStatus,
   isSidebar = false,
   expandToHomeLayout = false,
   onCloseSidebar,
@@ -200,7 +183,6 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
   plazaId,
   onOpenRooms,
   onOpenPlayground,
-  viewMode = 'map',
   activeProject,
   themeColor = DEFAULT_THEME_COLOR,
   onThemeColorChange,
@@ -329,8 +311,6 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
   const [importErrorMessage, setImportErrorMessage] = useState<string | null>(null);
   const pointImportFileInputRef = React.useRef<HTMLInputElement>(null);
   const newProjectFileInputRef = React.useRef<HTMLInputElement>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const [isCreateFileDragging, setIsCreateFileDragging] = useState(false);
   const reducedMotion = useReducedMotion();
   const [showHomeSettings, setShowHomeSettings] = useState(false);
   const [showResourcePermissions, setShowResourcePermissions] = useState(false);
@@ -339,24 +319,12 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
     row: DOMRectReadOnly;
     button: DOMRectReadOnly;
   } | null>(null);
-  const [pendingBuiltinExampleUpdate, setPendingBuiltinExampleUpdate] = useState<Project | null>(null);
+  const [pendingBuiltinExampleUpdate, setPendingBuiltinExampleUpdate] = useState<ProjectSummary | null>(null);
   const [isUpdatingBuiltinExample, setIsUpdatingBuiltinExample] = useState(false);
 
-  const pointImportTarget = pointImportProject ?? ({} as Project);
-  const { handleDataImport: handlePointJsonImport } = useDataImport({
-    project: pointImportTarget,
-    onUpdateProject: async (project) => {
-      if (onUpdateProject && activeProject?.id === project.id) await onUpdateProject(project);
-      else await saveUserProject(project);
-    }
-  });
-  const { handleCsvImport: handlePointCsvImport } = useCsvImport({
-    project: pointImportTarget,
-    onUpdateProject: async (project) => {
-      if (onUpdateProject && activeProject?.id === project.id) await onUpdateProject(project);
-      else await saveUserProject(project);
-    }
-  });
+  const pointImport = { project: pointImportProject, onUpdateProject };
+  const { handleDataImport: handlePointJsonImport } = useDataImport(pointImport);
+  const { handleCsvImport: handlePointCsvImport } = useCsvImport(pointImport);
 
   useEffect(() => {
     if (!pointImportProject || !pendingPointImportFile) return;
@@ -371,7 +339,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
     })();
   }, [handlePointCsvImport, handlePointJsonImport, pendingPointImportFile, pointImportProject]);
 
-  const handleOpenPointImport = (project: Project) => {
+  const handleOpenPointImport = (project: ProjectSummary) => {
     pointImportProjectIdRef.current = project.id;
     pointImportFileInputRef.current?.click();
   };
@@ -511,12 +479,12 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
     };
   }, [rosterSelectionProjectId, rosterProjectIdsKey]);
 
-  const canUpdateBuiltinExample = (project: Project) =>
+  const canUpdateBuiltinExample = (project: ProjectSummary) =>
     project.id !== plazaId && builtinExampleIds.has(project.id) && project.name === LEGACY_BUILTIN_EXAMPLE_NAME;
 
   const handleConfirmBuiltinExampleUpdate = async () => {
     const target = pendingBuiltinExampleUpdate;
-    if (!target || !onUpdateProject) return;
+    if (!target) return;
 
     setIsUpdatingBuiltinExample(true);
     try {
@@ -551,19 +519,9 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
       return;
     }
 
-    const newProject: Project = {
-      id: generateId(),
-      name: newProjectName,
-      type: 'map',
-      projectKind: 'mapping',
-      createdAt: Date.now(),
-      notes: []
-    };
-
-    onCreateProject(newProject);
+    onCreateProject({ name: newProjectName });
     setIsCreating(false);
     setNewProjectName('');
-    setIsCreateFileDragging(false);
 
     // If in sidebar mode, close sidebar after creation
     if (isSidebar && onCloseSidebar) {
@@ -580,54 +538,22 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
     }
   };
 
+  const renaming = useRef(false);
   const handleSaveRename = async () => {
-    if (!editingProjectId || !onUpdateProject) return;
-
-    const trimmedName = editingProjectName.trim();
-    if (!trimmedName) {
-      // 如果名称为空，取消重命名
+    if (renaming.current || !editingProjectId) return;
+    const name = editingProjectName.trim();
+    const row = projects.find(p => p.id === editingProjectId);
+    if (!name || !row || row.name === name) return handleCancelRename();
+    renaming.current = true;
+    try {
+      await onRenameProject(row.id, name);
       handleCancelRename();
-      return;
+    } catch (error) {
+      console.error('Failed to rename project:', error);
+      alert(msg('保存失败，请重试'));
+    } finally {
+      renaming.current = false;
     }
-
-    const currentProject = projects.find(p => p.id === editingProjectId);
-    if (!currentProject) {
-      handleCancelRename();
-      return;
-    }
-
-    // 如果名称没有变化，不需要保存
-    if (trimmedName === currentProject.name) {
-      handleCancelRename();
-      return;
-    }
-
-    // 加载完整的项目数据（如果当前项目不是活动项目）
-    let fullProject = currentProject;
-    if (activeProject && activeProject.id === editingProjectId) {
-      // 如果是当前活动项目，使用完整的活动项目数据
-      fullProject = activeProject;
-    } else {
-      // 否则，尝试从存储中加载完整项目数据
-      try {
-        // 这里我们需要导入loadProject函数
-        const { loadProject } = await import('../utils/persistence/storage');
-        const loadedProject = await loadProject(editingProjectId, true);
-        if (loadedProject) {
-          fullProject = loadedProject;
-        }
-      } catch (error) {
-        console.error('Failed to load full project data for rename:', error);
-        // 如果加载失败，使用当前可用的数据
-      }
-    }
-
-    onUpdateProject({
-      ...fullProject,
-      name: trimmedName
-    });
-    setEditingProjectId(null);
-    setEditingProjectName('');
   };
 
   const handleCancelRename = () => {
@@ -635,7 +561,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
     setEditingProjectName('');
   };
 
-  const handleDuplicateProject = async (project: Project) => {
+  const handleDuplicateProject = async (project: ProjectSummary) => {
     if (!onDuplicateProject) return;
 
     try {
@@ -656,7 +582,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
   };
 
   // Export full project data for cross-device sharing
-  const handleExportFullProject = async (project: Project) => {
+  const handleExportFullProject = async (project: ProjectSummary) => {
     try {
       const exportData = await buildFullProjectExportPayload(project.id);
       
@@ -682,240 +608,63 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
   };
 
   // Import a complete project JSON, either as a new project or merged into the active one.
-  const reportImportError = (message: string) => {
-    setImportErrorMessage(message);
-  };
-
   const handleImportProject = async (file: File, options?: { merge?: boolean }) => {
-    const mergeIntoCurrent = !!(options?.merge && activeProject);
     try {
-      const text = await file.text();
-      let data: unknown;
-      try {
-        data = JSON.parse(text);
-      } catch (parseErr) {
-        reportImportError(
-          formatImportErrorMessage(formatJsonParseFailure(text, parseErr), file.name)
-        );
+      const result = await prepareProjectImport(file, options?.merge ? activeProject : null);
+      if (result.kind === 'error') {
+        setImportErrorMessage(result.message);
         return;
       }
-
-      const structureErr = validateFullProjectImportPayload(data);
-      if (structureErr) {
-        reportImportError(formatImportErrorMessage(structureErr, file.name));
-        return;
-      }
-
-      const rawImportedProject = (data as { project: Project }).project;
-      if ((rawImportedProject as { projectKind?: unknown }).projectKind === 'graph') {
-        reportImportError('Graph 项目已迁出 Mapping，请在 Mapp Graph 中导入该文件。');
-        return;
-      }
-      const importedProject = await restoreFullProjectMedia(data);
-      
-      const newProject = createImportedProjectShell(importedProject);
-
-      // If importing into existing project (merge mode)
-      if (mergeIntoCurrent && activeProject) {
-        const mergedImport = mergeImportedProject(activeProject, newProject);
-        const { noteCounts } = mergedImport;
-        console.log('Merging notes into existing project:', {
-          totalNotes: noteCounts.total,
-          standard: noteCounts.standard,
-          image: noteCounts.image,
-          frames: (newProject.frames || []).length
-        });
-
-        // Save project using new storage system (this will handle image separation)
-        await saveUserProject(mergedImport.project);
-
-        // Reload the project to get the version with image IDs (not Base64)
-        const savedProject = await loadProject(mergedImport.project.id, false);
-        if (savedProject && onUpdateProject) {
-          onUpdateProject(savedProject);
-        } else if (onUpdateProject) {
-          // Fallback: use original project if reload fails
-          onUpdateProject(mergedImport.project);
-        }
-
-        const importedNoteCount = noteCounts.total - mergedImport.duplicateCount;
-        if (mergedImport.duplicateCount > 0) {
-          alert(`Successfully merged ${importedNoteCount} new notes. ${mergedImport.duplicateCount} duplicate(s) were skipped.`);
-        } else {
-          alert(`Successfully merged ${importedNoteCount} new note(s).`);
-        }
+      if (result.kind === 'merge') {
+        await onUpdateProject(result.project);
+        const count = result.noteCounts.total - result.duplicateCount;
+        alert(result.duplicateCount
+          ? `Successfully merged ${count} new notes. ${result.duplicateCount} duplicate(s) were skipped.`
+          : `Successfully merged ${count} new note(s).`);
       } else {
-        // Create as new project - regenerate note / frame IDs
-        const regeneratedContent = regenerateImportedProjectContent(newProject);
-        const { noteCounts } = regeneratedContent;
-        
-        const projectToCreate = {
-          ...newProject,
-          notes: regeneratedContent.notes,
-          frames: regeneratedContent.frames
-        };
-        
-        // Save project using new storage system (this will handle image separation)
-        // This will convert Base64 images to image IDs
+        let saved: Project;
         try {
-          await saveUserProject(projectToCreate);
-          console.log('Project saved successfully');
+          saved = await saveUserProject(result.project);
         } catch (error) {
-          console.error('Error saving project:', error);
-          reportImportError(
-            formatImportErrorMessage(
-              {
-                title: msg("保存导入项目失败"),
-                location: 'IndexedDB / saveProject',
-                detail: error instanceof Error ? error.message : 'Unknown error'
-              },
-              file.name
-            )
-          );
+          setImportErrorMessage(formatImportErrorMessage({
+            title: msg("保存导入项目失败"),
+            location: 'IndexedDB / saveProject',
+            detail: error instanceof Error ? error.message : 'Unknown error'
+          }, file.name));
           return;
         }
-        
-        // Reload the project to get the version with image IDs (not Base64)
-        const savedProject = await loadProject(projectToCreate.id, false);
-        if (savedProject) {
-          console.log('Project reloaded successfully, adding to list');
-          // Ensure frames are included in reloaded project
-          const projectWithFrames = {
-            ...savedProject,
-            frames: savedProject.frames || projectToCreate.frames || []
-          };
-          console.log('Project with frames:', { frames: projectWithFrames.frames.length });
-          // Add to projects list with separated images
-          onCreateProject(projectWithFrames);
-          
-          const itemCounts = [];
-          if (regeneratedContent.notes.length > 0) itemCounts.push(`${regeneratedContent.notes.length} note(s)`);
-          if (regeneratedContent.frames.length > 0) itemCounts.push(`${regeneratedContent.frames.length} frame(s)`);
-          
-          const message = itemCounts.length > 0 
-            ? `Successfully created new project "${newProject.name}" with ${itemCounts.join(', ')}.`
-            : `Successfully created new project "${newProject.name}".`;
-          alert(message);
-        } else {
-          console.error('Failed to reload project after save, trying to reload project list');
-          // Try to reload all projects to see if it's there
-          const allProjects = await loadAllProjects(false);
-          const foundProject = allProjects.find(p => p.id === projectToCreate.id);
-          if (foundProject) {
-            console.log('Project found in all projects, adding to list');
-            onCreateProject(foundProject);
-            alert(`Successfully imported project "${newProject.name}".`);
-          } else {
-            console.error('Project not found after save, using fallback');
-            // Fallback: use original project if reload fails
-            onCreateProject(projectToCreate);
-            alert(`Project "${newProject.name}" imported, but there may be an issue with image storage.`);
-          }
-        }
+        onCreateProject({ savedId: saved.id });
+        const counts = [];
+        if (saved.notes.length) counts.push(`${saved.notes.length} note(s)`);
+        if (saved.frames?.length) counts.push(`${saved.frames.length} frame(s)`);
+        alert(`Successfully created new project "${saved.name}"${counts.length ? ' with ' + counts.join(', ') : ''}.`);
       }
-      
-      setIsCreating(false);
       if (newProjectFileInputRef.current) {
         newProjectFileInputRef.current.value = '';
       }
     } catch (error) {
       console.error('Failed to import project:', error);
-      reportImportError(formatUnexpectedImportError(error, file.name));
-    }
-  };
-
-  // Drag and drop handlers for JSON import（新建项目对话框打开时由窗口自己收，不叠主页遮罩）
-  const handleDragEnter = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (isCreating || !isFileDragTypes(e.dataTransfer.types)) return;
-    setIsDragging(true);
-  };
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (isCreating || !isFileDragTypes(e.dataTransfer.types)) return;
-    e.dataTransfer.dropEffect = 'copy';
-  };
-
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const { clientX: x, clientY: y } = e;
-    if (
-      isFileDragLeavingViewport(x, y) ||
-      x < rect.left ||
-      x > rect.right ||
-      y < rect.top ||
-      y > rect.bottom
-    ) {
-      setIsDragging(false);
-    }
-  };
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragging(false);
-    if (isCreating) return;
-
-    const jsonFile = pickJsonFile(e.dataTransfer.files);
-    if (jsonFile) {
-      handleImportProject(jsonFile, { merge: !!activeProject });
+      setImportErrorMessage(formatUnexpectedImportError(error, file.name));
     }
   };
 
   const closeCreateDialog = () => {
     setIsCreating(false);
     setNewProjectName('');
-    setIsCreateFileDragging(false);
   };
 
-  const handleCreateDialogDragEnter = (e: React.DragEvent) => {
-    if (!isFileDragTypes(e.dataTransfer.types)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    setIsCreateFileDragging(true);
-  };
-
-  const handleCreateDialogDragOver = (e: React.DragEvent) => {
-    if (!isFileDragTypes(e.dataTransfer.types)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    e.dataTransfer.dropEffect = 'copy';
-  };
-
-  const handleCreateDialogDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const { clientX: x, clientY: y } = e;
-    if (
-      isFileDragLeavingViewport(x, y) ||
-      x < rect.left ||
-      x > rect.right ||
-      y < rect.top ||
-      y > rect.bottom
-    ) {
-      setIsCreateFileDragging(false);
-    }
-  };
-
-  const handleCreateDialogDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsCreateFileDragging(false);
-    const jsonFile = pickJsonFile(e.dataTransfer.files);
-    if (!jsonFile) return;
+  const homeDrop = useFileDropZone(transfer => {
+    const file = pickJsonFile(transfer.files);
+    if (file) void handleImportProject(file, { merge: !!activeProject });
+  }, !isCreating);
+  const createDrop = useFileDropZone(transfer => {
+    const file = pickJsonFile(transfer.files);
+    if (!file) return;
     closeCreateDialog();
-    void handleImportProject(jsonFile, { merge: false });
-  };
-
-  useEffect(() => {
-    if (isCreating) setIsDragging(false);
-  }, [isCreating]);
+    void handleImportProject(file, { merge: false });
+  }, isCreating);
+  const isDragging = homeDrop.isDragging;
+  const isCreateFileDragging = createDrop.isDragging;
 
   /** 回主页收尾：已无当前项目但仍在 expand 动画尾部 → 用主页壳与列表布局，只在之后一帧再关 transitionListOnly */
   const finishingReturnToHomeLayout =
@@ -1148,7 +897,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                   onClick={() => void requestAppInstall()}
                   className={`${themeChromeInteractiveClass} ${MAP_CHROME_SURFACE_BORDER_CLASS} ui-home-safe-top ui-home-safe-right absolute right-4 z-[2010] flex h-10 w-10 items-center justify-center rounded-xl shadow-lg pointer-events-auto`}
                   style={mapChromeSurface}
-                  title={msg("安装 Mapp")}
+                  data-tooltip={msg("安装 Mapp")}
                   aria-label={msg("安装 Mapp")}
                 >
                   <Download size={22} strokeWidth={2} aria-hidden />
@@ -1173,7 +922,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                   onMouseEnter={() => setHoveredHomeActionId('settings')}
                   onFocus={() => setHoveredHomeActionId('settings')}
                   onBlur={() => setHoveredHomeActionId(null)}
-                  title={msg("常规设置")}
+                  data-tooltip="" aria-label={msg("常规设置")}
                   aria-expanded={showHomeSettings}
                 >
                   <Settings size={22} strokeWidth={2} aria-hidden />
@@ -1190,7 +939,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                   onMouseEnter={() => setHoveredHomeActionId('easter-egg')}
                   onFocus={() => setHoveredHomeActionId('easter-egg')}
                   onBlur={() => setHoveredHomeActionId(null)}
-                  title={msg("彩蛋")}
+                  data-tooltip="" aria-label={msg("彩蛋")}
                   aria-pressed={easterEggMode}
                 >
                   <Sparkles size={22} strokeWidth={2} aria-hidden />
@@ -1257,7 +1006,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
               onMouseEnter={() => setHoveredSidebarLeftActionId('create')}
               onFocus={() => setHoveredSidebarLeftActionId('create')}
               onBlur={() => setHoveredSidebarLeftActionId(null)}
-              title={msg("新建项目")}
+              data-tooltip={msg("新建项目")}
               aria-label={msg("新建项目")}
             >
               <Plus size={24} strokeWidth={2} aria-hidden />
@@ -1279,7 +1028,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                   onMouseEnter={() => setHoveredSidebarLeftActionId('settings')}
                   onFocus={() => setHoveredSidebarLeftActionId('settings')}
                   onBlur={() => setHoveredSidebarLeftActionId(null)}
-                  title={msg("常规设置")}
+                  data-tooltip="" aria-label={msg("常规设置")}
                   aria-expanded={showHomeSettings}
                 >
                   <Settings size={22} strokeWidth={2} aria-hidden />
@@ -1299,7 +1048,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
               onMouseEnter={() => setHoveredSidebarLeftActionId('resources')}
               onFocus={() => setHoveredSidebarLeftActionId('resources')}
               onBlur={() => setHoveredSidebarLeftActionId(null)}
-              title={msg("资源与权限")}
+              data-tooltip="" aria-label={msg("资源与权限")}
               aria-expanded={showResourcePermissions}
             >
               <PackageCheck size={22} strokeWidth={2} aria-hidden />
@@ -1311,19 +1060,6 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
             onMouseLeave={() => setHoveredSidebarRightActionId(null)}
           >
             {renderSharedActionWindow(sidebarRightSelectionRect)}
-            {isSupabaseEnabled() && activeProject && syncStatus === 'idle' && getLastSyncTime() && (
-              <div
-                ref={(element) => {
-                  if (element) sidebarRightActionRefs.current.set('sync', element);
-                  else sidebarRightActionRefs.current.delete('sync');
-                }}
-                className={`${themeChromeInteractiveClass} shared-window-hover-item project-sidebar-action project-sidebar-sync-status relative z-[1] flex items-center justify-center w-10 h-10 rounded-xl cursor-help`}
-                onMouseEnter={() => setHoveredSidebarRightActionId('sync')}
-                title={`${msg("上次同步")} · ${new Date(getLastSyncTime()!).toLocaleString(locale)}`}
-              >
-                <Cloud size={20} />
-              </div>
-            )}
             <button 
               ref={(element) => {
                 if (element) sidebarRightActionRefs.current.set('close', element);
@@ -1544,7 +1280,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                 onClick={()=>onOpenRooms()}
                 className="relative z-[1] flex w-full items-center gap-3 text-left"
               >
-                <MapIcon size={22} strokeWidth={2} aria-hidden />
+                <Globe size={22} strokeWidth={2} aria-hidden />
                 <span className="project-list-title text-base font-semibold leading-none">{msg("进入房间")}</span>
               </button>
             </MotionDiv>
@@ -1629,24 +1365,20 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                 onClick={() => !editingProjectId && (room ? onOpenRooms?.(p.id) : onSelectProject(p.id))}
               >
                 {editingProjectId === p.id ? (
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2" onMouseDown={event => {
+                    if ((event.target as Element).closest('button')) event.preventDefault();
+                  }} onBlur={event => {
+                    if (!event.currentTarget.contains(event.relatedTarget)) void handleSaveRename();
+                  }}>
                     <input
                       autoFocus
                       value={editingProjectName}
                       onChange={(e) => setEditingProjectName(e.target.value)}
                       onKeyDown={(e) => {
+                        if (e.nativeEvent.isComposing) return;
                         if (e.key === 'Enter') {
-                          handleSaveRename();
+                          void handleSaveRename();
                         } else if (e.key === 'Escape') {
-                          handleCancelRename();
-                        }
-                      }}
-                      onBlur={() => {
-                        // 当输入框失去焦点时，自动保存（如果有变化）
-                        const trimmedName = editingProjectName.trim();
-                        if (trimmedName && trimmedName !== p.name) {
-                          handleSaveRename();
-                        } else {
                           handleCancelRename();
                         }
                       }}
@@ -1735,10 +1467,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
           isSidebar && !useTransitionShell && !expandToHomeLayoutVisual ? themeColor : undefined,
         boxShadow: isDragging ? `0 0 0 4px ${themeColor}` : undefined
       }}
-      onDragEnter={handleDragEnter}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
+      {...homeDrop.rootProps}
     >
       {showProjectLoadBar ? (
         <div
@@ -1776,7 +1505,7 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
         chromeBlurPx={mapUiChromeBlurPx}
         title={msg("拖入项目 JSON 文件以合并")}
         description={msg("重复数据会自动跳过")}
-        onDismiss={() => setIsDragging(false)}
+        onDismiss={homeDrop.dismissDrag}
       />
       {mainHomeChrome}
 
@@ -1800,65 +1529,55 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
         aria-label={msg("新建项目")}
         className="home-create-window flex w-[calc(100vw-1.5rem)] max-h-[min(85dvh,85vh)] min-w-0 max-w-md flex-col sm:w-[min(32rem,calc(100vw-2rem))] sm:max-w-lg"
         style={mapChromeSurface}
-        onDragEnter={handleCreateDialogDragEnter}
-        onDragOver={handleCreateDialogDragOver}
-        onDragLeave={handleCreateDialogDragLeave}
-        onDrop={handleCreateDialogDrop}
+        {...createDrop.rootProps}
       >
         <ChromeWindowHeader
           title={msg("新建项目")}
           onClose={closeCreateDialog}
         />
         <div className="relative isolate min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pt-2 pb-3 theme-surface-scrollbar">
-          <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <span className="shrink-0 text-xs font-medium text-gray-600">{msg("项目名称")}</span>
-              <ChromeSearchField
-                ref={newProjectNameInputRef}
-                keyboardAware
-                autoFocus
-                showLeadingIcon={false}
-                themeColor={themeColor}
-                containerClassName={`min-w-0 flex-1 ${newProjectNameShake ? 'chrome-field-shake' : ''}`.trim()}
-                type="text"
-                value={newProjectName}
-                onChange={(e) => setNewProjectName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleCreate();
-                  }
-                }}
-                placeholder={msg("输入名称")}
-              />
-            </div>
-
-            <input
-              ref={newProjectFileInputRef}
-              type="file"
-              accept=".json,application/json"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                closeCreateDialog();
-                void handleImportProject(file, { merge: false });
-              }}
-            />
-          </div>
+          <ChromeSearchField
+            ref={newProjectNameInputRef}
+            keyboardAware
+            autoFocus
+            showLeadingIcon={false}
+            themeColor={themeColor}
+            containerClassName={`min-w-0 w-full ${newProjectNameShake ? 'chrome-field-shake' : ''}`.trim()}
+            type="text"
+            value={newProjectName}
+            onChange={(e) => setNewProjectName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleCreate();
+              }
+            }}
+            aria-label={msg("项目名称")}
+            placeholder={msg("输入名称")}
+          />
+          <input
+            ref={newProjectFileInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              closeCreateDialog();
+              void handleImportProject(file, { merge: false });
+            }}
+          />
 
           <div className="mt-4 flex gap-2">
-            <button
-              type="button"
+            <ChromeActionButton
+              tone={isCreateFileDragging ? 'primary' : 'field'}
+              themeColor={themeColor}
+              className="flex-1"
               onClick={() => newProjectFileInputRef.current?.click()}
-              className={`chrome-field flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
-                isCreateFileDragging ? 'text-theme-chrome-fg' : 'text-gray-700'
-              }`}
-              style={isCreateFileDragging ? { backgroundColor: themeColor } : undefined}
             >
               <Upload size={14} strokeWidth={2} aria-hidden />
               {msg("上传 JSON")}
-            </button>
+            </ChromeActionButton>
             <ChromeActionButton themeColor={themeColor} tone="primary" className="flex-1" onClick={handleCreate}>
               {msg("创建")}
             </ChromeActionButton>
