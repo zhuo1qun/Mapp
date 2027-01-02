@@ -1,7 +1,8 @@
+import { useWorkspaceSelection } from './hooks/useNoteSelection';
+import { SelectionActions } from './ui/SelectionActions';
 import { prefersReducedMotion } from '../utils/preferences/motion';
 import { useMessages } from '../utils/i18n';
 import { usePointClipboard } from './hooks/usePointClipboard';
-import { CopySelection } from './note-editor/PointShare';
 import React, { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect } from 'react';
 import { Note, Project, Frame } from '../types';
 import {
@@ -32,6 +33,7 @@ interface TableViewProps {
   onUpdateProject?: (project: Project) => void | Promise<void>;
   onUpdateNote: (note: Note) => void | Promise<void>;
   onDeleteNote?: (noteId: string) => void | Promise<void>;
+  onDeleteNotesBatch?: (ids: string[]) => Promise<void>;
   onSwitchToBoardView?: (coords?: { x: number; y: number }) => void;
   onSwitchToMapView?: (coords?: { lat: number; lng: number; zoom?: number }) => void;
   onToggleEditor?: (isOpen: boolean) => void;
@@ -70,6 +72,7 @@ export const TableView: React.FC<TableViewProps> = ({
   onUpdateProject,
   onUpdateNote,
   onDeleteNote,
+  onDeleteNotesBatch,
   onSwitchToBoardView,
   onSwitchToMapView,
   onToggleEditor,
@@ -97,8 +100,8 @@ export const TableView: React.FC<TableViewProps> = ({
   const [pendingDelete, setPendingDelete] = useState<PendingTableDelete | null>(null);
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
   const [editorNoteId, setEditorNoteId] = useState<string | null>(null);
-  const [checked, setChecked] = useState(new Set<string>());
-  useEffect(() => setChecked(new Set()), [project.id]);
+  const selection = useWorkspaceSelection();
+  const { selectedNoteIds: checked } = selection;
   usePointClipboard(project, onUpdateProject, !!editorNoteId, checked, { acceptMapLinks: true });
   const editorHost = useNoteEditorHost(!!editorNoteId, editorNoteId ?? undefined, () => setEditorNoteId(null));
   const canvasViewportRef = useRef<HTMLDivElement>(null);
@@ -592,18 +595,11 @@ export const TableView: React.FC<TableViewProps> = ({
         >
         {onUpdateProject ? (
           <div className="relative mb-6 w-full max-w-xl mx-auto">
-            {checked.size > 0 && <div className="mb-2 flex items-center gap-2 rounded-xl bg-white px-3 py-1 text-sm text-gray-700 shadow">
-              {msg("已选")} {checked.size} {msg("个点位")}
-              <CopySelection notes={textNotes.filter(n => checked.has(n.id))} className="rounded-full p-2 hover:bg-black/5" />
-              <button type="button" className="ml-auto text-xs" onClick={() => setChecked(new Set())}>{msg("取消选择")}</button>
-            </div>}
+            <SelectionActions inline selection={selection} notes={textNotes}
+              enabled={isUIVisible && !editorNoteId && !pendingDelete} themeColor={themeColor}
+              panelChromeStyle={panelChromeStyle} onDelete={onDeleteNotesBatch} />
             <ProjectNotesLayerPanel
-              renderSelection={n => <input type="checkbox" aria-label={msg('选择点位') + ' ' + n.text.slice(0, 24)} checked={checked.has(n.id)}
-                onChange={() => setChecked(prev => {
-                  const next = new Set(prev);
-                  if (next.has(n.id)) next.delete(n.id); else next.add(n.id);
-                  return next;
-                })} />}
+              selection={selection}
               embed
               themeColor={themeColor}
               panelChromeStyle={panelChromeStyle}

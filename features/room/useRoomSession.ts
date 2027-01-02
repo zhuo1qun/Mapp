@@ -25,6 +25,9 @@ export function useRoomSession(options: Options) {
 
   useLayoutEffect(() => {
     if (room) updateRoomRow(room.id, room);
+  }, [id, room?.points.length, room?.name, room?.owner]);
+
+  useLayoutEffect(() => {
     callbacks.current.onEnter(id ?? null);
     return () => {
       if (id) void api.release(id).catch(() => {});

@@ -4,7 +4,7 @@ import { MapImportMenuModal } from './overlays/MapImportMenuModal';
 import { MapPreviewTopRightToolbar } from './overlays/MapPreviewTopRightToolbar';
 import { UnplacedNotesSidebar } from './overlays/MapUnplacedNotesPanel';
 import { MapNoteSlot } from './overlays/MapNoteSlot';
-import { SelectionDeleteDialog } from '../ui/SelectionDeleteDialog';
+import { SelectionActions } from '../ui/SelectionActions';
 import { SaveBeforeCloseDialog } from '../ui/SaveBeforeCloseDialog';
 import type { MapViewOptions } from '../MapView';
 import type { MapWorkspace } from './useMapWorkspace';
@@ -28,7 +28,7 @@ export function MapWorkspaceOverlays({ options, session, imports, layers, action
     mapChromeHoverBg, compactViewport, editorMediaPreviewRequest, setEditorMediaPreviewRequest,
     unplacedMapNotesWithMedia, mapInstance, mapMarkerPaneDismissIgnoreRef, noteEditorAnimationAnchor,
     isMapToolbarEditMode, borderSearchState } = session;
-  const { selectedNoteId, selectedNoteIds, currentPreviewImageIndex, setCurrentPreviewImageIndex } =
+  const { currentPreviewImageIndex, setCurrentPreviewImageIndex } =
     session.selection;
   const { unplacedSidebarRef, isUnplacedSidebarDropTarget, unplacedSidebarDropCount, deleteUnplacedMapNotes
     } = session.transfer;
@@ -37,7 +37,7 @@ export function MapWorkspaceOverlays({ options, session, imports, layers, action
   const { fileInputRef, dataImportInputRef, handleImageImport, handleDataImport, handleCsvImport, isDragging,
     dismissDrag, photoImportNotice } = imports;
   const { mapNoteKind, selectedNote, stickySelectedNote, hoveredNote } = layers;
-  const { mapToolbarRef, mapToolbarMenuTop, handleToggleBorderPanel } = layers.toolbar;
+  const { mapToolbarRef, previewTop, toolbarPanelRef, showFrameLayerPanel, handleToggleBorderPanel } = layers.toolbar;
   const { editorAutoOpenCamera, handleImportFromCamera, handleSaveNote, handleEditNoteFromLabel,
     handleOpenMediaFromPreview, exportStandaloneMapTab } = actions;
 
@@ -95,7 +95,7 @@ export function MapWorkspaceOverlays({ options, session, imports, layers, action
 
       {isUIVisible ? (
         <MapNoteSlot
-          kind={mapNoteKind}
+          kind={compactViewport && showFrameLayerPanel && mapNoteKind === 'preview' ? null : mapNoteKind}
           onClose={closeMapNoteSlot}
           appearance={mapChromeTone}
           motionAnchor={noteEditorAnimationAnchor}
@@ -103,7 +103,8 @@ export function MapWorkspaceOverlays({ options, session, imports, layers, action
           markerPaneRef={mapMarkerPaneDismissIgnoreRef}
           compactViewport={compactViewport}
           contentSurfaceStyle={mapChromeContentSurface}
-          menuTop={mapToolbarMenuTop}
+          menuTop={previewTop}
+          toolbarPanelRef={toolbarPanelRef}
           editorControls={editorHost.editorProps}
           onSave={handleSaveNote}
           onDelete={handleDeleteNoteWithExit}
@@ -116,6 +117,7 @@ export function MapWorkspaceOverlays({ options, session, imports, layers, action
           mapUiChromeOpacity={mapUiChromeOpacity}
           mapUiChromeBlurPx={mapUiChromeBlurPx}
           selectedNote={stickySelectedNote}
+          onToggleSelection={session.selection.toggleSelection}
           currentImageIndex={currentPreviewImageIndex}
           onImageIndexChange={setCurrentPreviewImageIndex}
           canModifyNote={canModifyNote}
@@ -133,22 +135,26 @@ export function MapWorkspaceOverlays({ options, session, imports, layers, action
         panelChromeStyle={mapChromeContentSurface}
       />
 
-      <SelectionDeleteDialog
+      <SelectionActions
         key={`delete-${project?.id}`}
         notes={notes}
-        selected={selectedNoteIds}
+        selection={session.selection}
+        onClear={session.selection.clearMapSelection}
         themeColor={themeColor}
         enabled={isUIVisible && !isEditorOpen}
-        fallbackId={selectedNoteId}
         canDelete={canModifyNote}
         panelChromeStyle={mapChromeContentSurface}
-        onDelete={ids => { void Promise.all(ids.map(id => handleDeleteNoteWithExit(id))); }}
+        onDelete={async ids => {
+          if (ids.length > 1 && options.onDeleteNotesBatch) await options.onDeleteNotesBatch(ids);
+          else for (const id of ids) await handleDeleteNoteWithExit(id);
+        }}
       />
 
       {/* Tab 预览没有左上按钮组，继续使用独立 fixed 详情卡。 */}
       {!isUIVisible && (hoveredNote ?? selectedNote) && (
         <NotePreviewCard
           note={(hoveredNote ?? selectedNote)!}
+          onToggleSelection={session.selection.toggleSelection}
           currentImageIndex={currentPreviewImageIndex}
           onImageIndexChange={setCurrentPreviewImageIndex}
           chromeSurfaceStyle={mapChromeContentSurface}

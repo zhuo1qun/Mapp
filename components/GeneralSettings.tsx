@@ -1,9 +1,12 @@
+import { display } from '../utils/preferences/viewDisplay';
+import { SettingsToggleSwitch } from './ui/SettingsToggleSwitch';
 import { useSyncExternalStore } from 'react';
 import { useI18n } from '../utils/i18n';
 import { getPreferences, setLanguage, setMotion, subscribePreferences } from '../utils/preferences/store';
 import { ChromeSegmentedControl } from './ui/ChromeSegmentedControl';
 
-export function GeneralSettings() {
+export function GeneralSettings({ themeColor }: { themeColor: string }) {
+  const [retainSelection, setRetainSelection] = display.retainSelection.useValue();
   const { language, motion } = useSyncExternalStore(subscribePreferences, getPreferences);
   const { t, msg } = useI18n();
   const system = t('跟随系统', 'System');
@@ -39,6 +42,8 @@ export function GeneralSettings() {
           ]}
         />
       </div>
+      <SettingsToggleSwitch label={t('切换视图时保留选中', 'Keep selection across views')}
+        themeColor={themeColor} checked={retainSelection} onChange={setRetainSelection} />
     </section>
   );
 }

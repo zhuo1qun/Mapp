@@ -1,3 +1,4 @@
+import { isSelectionGesture } from '../../../utils/ui/selectionGesture';
 import { useMessages } from '../../../utils/i18n';
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { PointShare } from '../../note-editor/PointShare';
@@ -37,6 +38,7 @@ interface NotePreviewCardProps {
    */
   embedded?: boolean;
   /** 传入时显示右上角铅笔，打开全文编辑器 */
+  onToggleSelection?: (id: string) => void;
   onOpenEditor?: (noteId: string) => void;
   /** 从 Mapping 详情直接进入可编辑的媒体详情会话。 */
   onOpenMediaEditor?: (noteId: string, mediaIndex: number) => void;
@@ -57,6 +59,7 @@ export const NotePreviewCard: React.FC<NotePreviewCardProps> = ({
   passThrough = false,
   offsetTopPx,
   embedded = false,
+  onToggleSelection,
   onOpenEditor,
   onOpenMediaEditor,
   onDelete,
@@ -190,7 +193,12 @@ export const NotePreviewCard: React.FC<NotePreviewCardProps> = ({
       data-allow-context-menu
       className={cardClass}
       style={cardStyle}
-      onClick={(e) => e.stopPropagation()}
+      onClick={e => {
+        e.stopPropagation();
+        if (isSelectionGesture(e) && !(e.target as Element).closest('a,button,input,textarea,video,audio,[role="button"]')) {
+          onToggleSelection?.(note.id);
+        }
+      }}
       onPointerDown={(e) => e.stopPropagation()}
     >
       {/* 预览卡保持比完整编辑器更轻一档的标题与操作密度。 */}

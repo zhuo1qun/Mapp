@@ -9,6 +9,7 @@ const result = await build({
     export * from './features/room/roomProject';
     export * from './features/room/roomMedia';
     export * from './features/room/roomArchive';
+    export { copyProject } from './utils/projectCopy';
     export * from './features/room/useRoomRealtime';
     export { loadImage, loadProject, saveUserProject } from './utils/persistence/storage';
   `, resolveDir: process.cwd() },
@@ -92,7 +93,24 @@ await assert.rejects(lib.archiveRoom(api, room.id, async () => { throw Error('qu
 assert.equal(calls.at(-1).action, 'archive');
 const partial = await lib.saveRoomCopy(foreign, save, 'point', note.id);
 assert.notEqual(partial.notes[0].id, note.id);
-const member = await lib.archiveRoom(api, room.id, save, false);
+const member = await lib.archiveRoom(api, room.id, save, false, 'Member copy');
+assert.equal(member.copy.name, 'Member copy');
+const original = {
+  ...member.copy, builtinExampleId: 'starter-board',
+  notes: [{ ...member.copy.notes[0], groupId: 'frame', groupIds: ['frame'], boardX: 47 }],
+  frames: [{ id: 'frame' }],
+  graphFrameLayers: { order: ['frame'], hidden: ['frame'], weights: { frame: 0.5 } }
+};
+const duplicate = lib.copyProject(original, 'Personal');
+assert.notEqual(duplicate.id, original.id);
+assert.equal(duplicate.builtinExampleId, undefined);
+const frameId = duplicate.frames[0].id;
+assert.notEqual(frameId, 'frame');
+assert.equal(duplicate.notes[0].groupId, frameId);
+assert.deepEqual(duplicate.notes[0].groupIds, [frameId]);
+assert.equal(duplicate.notes[0].boardX, 47);
+assert.deepEqual(duplicate.graphFrameLayers, { order: [frameId], hidden: [frameId], weights: { [frameId]: 0.5 } });
+assert.equal(original.notes[0].groupId, 'frame');
 assert.equal(calls.at(-1).action, 'read');
 const conflict = await lib.archiveRoom({ ...api, close: async () => { throw Error('version'); } }, room.id, save, true);
 assert.equal(conflict.closeError, 'version');

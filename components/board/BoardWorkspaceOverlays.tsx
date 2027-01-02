@@ -1,4 +1,4 @@
-import { SelectionDeleteDialog } from '../ui/SelectionDeleteDialog';
+import { SelectionActions } from '../ui/SelectionActions';
 import { SaveBeforeCloseDialog } from '../ui/SaveBeforeCloseDialog';
 import { UnplacedNotesSidebar } from '../map/overlays/MapUnplacedNotesPanel';
 import { BoardBrowseTagFilterPanel } from './BoardBrowseTagFilterPanel';
@@ -99,12 +99,12 @@ export function BoardWorkspaceOverlays({ options, canvas, editing, gestures }: P
         onApply={applyBrowseTimeFilterFromPanel}
       />
 
-      <SelectionDeleteDialog
+      <SelectionActions
         key={`delete-${project?.id}`}
         notes={notes}
-        selected={selectedNoteIds}
+        selection={canvas.selection}
         themeColor={themeColor}
-        enabled={isUIVisible && !editingNote}
+        enabled={isUIVisible && !editingNote && !canvas.creation.inlineTitleEdit}
         editingTitle={isEditingInlineTitle}
         panelChromeStyle={panelChromeStyle}
         onDelete={deleteBoardNotesWithExit}

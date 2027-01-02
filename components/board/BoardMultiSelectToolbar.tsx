@@ -12,17 +12,16 @@ import { AnchoredTransientOverlay } from '../ui/AnchoredTransientOverlay';
 type MultiBatchPanel = 'none' | 'tag' | 'time';
 
 export type BoardMultiSelectToolbarProps = {
-  copyAction?: React.ReactNode;
   themeColor: string;
   panelChromeStyle?: CSSProperties;
   inverseCanvasScale: number;
   isEditMode: boolean;
   multiBatchPanel: MultiBatchPanel;
 
-  onExitMultiSelectToolbar: () => void;
+  onExitMultiSelectToolbar?: () => void;
   onToggleBatchTagPanel: () => void;
   onToggleBatchTimePanel: () => void;
-  onRunBatchDelete: () => void;
+  onRunBatchDelete?: () => void;
   /** 1 = 单选（与多选同一套工具栏，文案/追踪入口不同）。 */
   selectionCount: number;
   onLocateOnMap?: () => void;
@@ -171,7 +170,7 @@ export const BoardMultiSelectToolbar: React.FC<BoardMultiSelectToolbarProps> = (
         )}
         {isMulti ? (isEditMode ? (
           <>
-            <button
+            {onExitMultiSelectToolbar && <button
               type="button"
               onClick={(e) => {
                 stopToolbarEvent(e);
@@ -182,7 +181,7 @@ export const BoardMultiSelectToolbar: React.FC<BoardMultiSelectToolbarProps> = (
               data-tooltip="" aria-label={msg("退出多选")}
             >
               <Undo2 size={16} />
-            </button>
+            </button>}
             {showBatchActions ? <button
               type="button"
               onClick={(e) => {
@@ -209,7 +208,6 @@ export const BoardMultiSelectToolbar: React.FC<BoardMultiSelectToolbarProps> = (
             >
               <Clock size={16} />
             </button> : null}
-            {props.copyAction}
             {locateButtons}
             {canGroup && (
               <button type="button" onClick={(e) => { stopToolbarEvent(e); onRunGroup?.(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} data-tooltip="" aria-label={msg("成组 (⌘G)")}><Group size={16} /></button>
@@ -217,7 +215,7 @@ export const BoardMultiSelectToolbar: React.FC<BoardMultiSelectToolbarProps> = (
             {canUngroup && (
               <button type="button" onClick={(e) => { stopToolbarEvent(e); onRunUngroup?.(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} data-tooltip="" aria-label={msg("取消编组 (⌘⇧G)")}><Ungroup size={16} /></button>
             )}
-            {showDelete ? <button
+            {showDelete && onRunBatchDelete ? <button
               type="button"
               onClick={(e) => { stopToolbarEvent(e); onRunBatchDelete(); }}
               onPointerDown={stopToolbarEvent}
@@ -227,10 +225,8 @@ export const BoardMultiSelectToolbar: React.FC<BoardMultiSelectToolbarProps> = (
           </>
         ) : (
           <>
-            <button type="button" onClick={(e) => { stopToolbarEvent(e); onExitMultiSelectToolbar(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} data-tooltip="" aria-label={msg("退出多选")}><Undo2 size={16} /></button>
             <button ref={boardBrowseTagFilterButtonRef} type="button" onClick={(e) => { stopToolbarEvent(e); onOpenBrowseTagFilterPanel(); }} onPointerDown={stopToolbarEvent} className={browseTagFilterPanelOpen ? activeButtonClass : iconButtonClass} style={browseTagFilterPanelOpen ? { boxShadow: `inset 0 0 0 1px ${themeColor}` } : undefined} data-tooltip="" aria-label={msg("按标签筛选")}><TagIcon size={16} /></button>
             <button ref={boardBrowseTimeFilterButtonRef} type="button" onClick={(e) => { stopToolbarEvent(e); onOpenBrowseTimeFilterPanel(); }} onPointerDown={stopToolbarEvent} className={browseTimeFilterPanelOpen ? activeButtonClass : iconButtonClass} style={browseTimeFilterPanelOpen ? { boxShadow: `inset 0 0 0 1px ${themeColor}` } : undefined} data-tooltip="" aria-label={msg("按起止年筛选")}><Clock size={16} /></button>
-            {props.copyAction}
             {locateButtons}
             <button type="button" onClick={(e) => { stopToolbarEvent(e); onEnterEditModeFromBrowse(); }} onPointerDown={stopToolbarEvent} className={iconButtonClass} data-tooltip="" aria-label={msg("进入编辑模式")}><Pencil size={16} /></button>
           </>

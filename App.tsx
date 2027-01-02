@@ -1,9 +1,12 @@
+import { ProjectSelection } from './components/ProjectSelection';
+import { PlazaStatus } from "./components/projects/PlazaStatus";
 import { useWorkspaceLayout } from './components/hooks/useWorkspaceLayout';
 import { useAppearancePreferences } from './utils/preferences/appearance';
 import { useMessages } from './utils/i18n';
 import { useReducedMotion } from './utils/preferences/motion';
 import { loadEditorResource } from './utils/resources/featureResources';
-import {SubsetWindow} from './components/SubsetWindow';
+import { buildCopyProjectName } from './utils/projectCopyName';
+import { SubsetWindow, type ProjectNameRequest } from './components/SubsetWindow';
 import {decodePoints,pointData,isPointLink,encodePoints} from './utils/clipboard/pointCode';
 import {buildNewNotesFromProjectJsonRaws} from './utils/import/projectDataImport';
 import { WorkspaceToolbar, WorkspaceToolbarItem } from './components/ui/WorkspaceToolbar';
@@ -11,7 +14,7 @@ import { loadProject as readPlaza } from './utils/persistence/storage';
 import { ProjectStorageDialog } from './components/ui/ProjectStorageDialog';
 
 import React, { lazy, Suspense, useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { Map as MapIcon, Grid, Menu, Loader2, Table2 } from 'lucide-react';
+import { Map as MapIcon, Grid, Menu, Loader2, Table2, Plus, Copy } from 'lucide-react';
 import { AnimatePresence } from 'framer-motion';
 import { MotionDiv } from './components/ui/MotionDiv';
 import { WorkspaceChromePresence } from './components/ui/WorkspaceChromePresence';
@@ -27,8 +30,6 @@ import { useProjectState } from './components/hooks/useProjectState';
 import { useViewState } from './components/hooks/useViewState';
 import { useAppState } from './components/hooks/useAppState';
 import {
-  deleteImage,
-  deleteSketch,
   getViewPositionCache,
   clearViewPositionCache,
   saveUserProject,
@@ -55,45 +56,6 @@ import { loadBoardResource, loadMapResource, loadTableResource } from './utils/r
 import { installVisualViewportInsets } from './utils/ui/visualViewportInsets';
 import { resolveAppViewportSurface, viewportSurfaceMetaColor } from './utils/ui/viewportSurface';
 import { dispatchWorkspacePageResume } from './utils/ui/workspacePageLifecycle';
-
-type NoteMediaAssets = {
-  images: Set<string>;
-  sketches: Set<string>;
-};
-
-/** 同一资产可被多个便签复用；删除记录时必须按剩余引用决定是否回收。 */
-function collectNoteMediaAssets(notes: Note[]): NoteMediaAssets {
-  const images = new Set<string>();
-  const sketches = new Set<string>();
-  notes.forEach((note) => {
-    note.images?.forEach((assetId) => {
-      if (assetId.startsWith('img-')) images.add(assetId);
-    });
-    note.imageRefs?.forEach((ref) => {
-      if (ref.assetId.startsWith('img-')) images.add(ref.assetId);
-    });
-    note.media?.forEach((item) => {
-      if (!item.assetId.startsWith('img-')) return;
-      if (item.kind === 'sketch') sketches.add(item.assetId);
-      else images.add(item.assetId);
-    });
-    if (note.sketch?.startsWith('img-')) sketches.add(note.sketch);
-  });
-  return { images, sketches };
-}
-
-async function deleteUnreferencedNoteMedia(removedNotes: Note[], remainingNotes: Note[]): Promise<void> {
-  const removed = collectNoteMediaAssets(removedNotes);
-  const remaining = collectNoteMediaAssets(remainingNotes);
-  await Promise.all([
-    ...[...removed.images]
-      .filter((assetId) => !remaining.images.has(assetId))
-      .map((assetId) => deleteImage(assetId)),
-    ...[...removed.sketches]
-      .filter((assetId) => !remaining.sketches.has(assetId))
-      .map((assetId) => deleteSketch(assetId))
-  ]);
-}
 
 // Keep workspace chunks separate so the home screen can load first.
 const loadProjectManager = () => import('./components/ProjectManager');
@@ -351,14 +313,11 @@ export default function App() {
         ?? projects.find(p => p.name === '湘江' && Object.values(ids).includes(p.id))?.id;
     } catch { return undefined; }
   }, [projects]);
+  const inPlaza = !!activeProject && activeProject.id === plazaId;
+  const [nameRequest, setNameRequest] = useState<ProjectNameRequest | null>(null);
   const [plaza, setPlaza] = useState<Project | null>(null);
   const [plazaEdit, setPlazaEdit] = useState(false);
 
-  useEffect(()=>{
-    const refresh=()=>void projectState.loadProjects();
-    window.addEventListener('mapp:subset-saved',refresh);
-    return ()=>window.removeEventListener('mapp:subset-saved',refresh);
-  },[projectState.loadProjects]);
   const [incoming,receivePoint]=useState<Note>();
   const [linkOpening,setLinkOpening]=useState(()=>isPointLink(location.hash));
   const [receiving,setReceiving]=useState(false);
@@ -507,7 +466,7 @@ export default function App() {
         return false;
       }
       if (roomsOpen) changeRooms(false);
-      if (preview) setViewMode('map');
+      if (preview || id === plazaId) setViewMode('map');
       return true;
     });
   };
@@ -870,42 +829,20 @@ export default function App() {
     await projectState.updateNoteInProject(currentProjectId, updatedNote.id, updatedNote);
   };
 
-  const deleteNote = async (noteId: string) => {
-    if (!currentProjectId) return;
-    const removedNotes = activeProject?.notes.filter((note) => note.id === noteId) || [];
-    const remainingNotes = activeProject?.notes.filter((note) => note.id !== noteId) || [];
-
-    // 先写入项目，再回收最后一个引用消失的资产；共享图片不会被提前删掉。
-    await projectState.deleteNoteFromProject(currentProjectId, noteId);
-    try {
-      await deleteUnreferencedNoteMedia(removedNotes, remainingNotes);
-    } catch (error) {
-      console.error('Failed to clean unreferenced note media:', error);
-    }
-  };
-
-  // 批量删除便签 - 优化版本，一次性处理多个便签
   const deleteNotesBatch = async (noteIds: string[]) => {
-    if (!currentProjectId || noteIds.length === 0) return;
-
-    console.log('Batch deleting notes:', noteIds);
-
-    // 收集所有要删除的便签
-    const notesToDelete = activeProject?.notes.filter(n => noteIds.includes(n.id)) || [];
-
-    // 一次性更新项目并删除所有便签
-    const updatedProject = {
-      ...activeProject,
-      notes: activeProject.notes.filter(note => !noteIds.includes(note.id))
-    };
-
-    await projectState.updateProject(updatedProject);
-    try {
-      await deleteUnreferencedNoteMedia(notesToDelete, updatedProject.notes);
-    } catch (error) {
-      console.error('Failed to clean unreferenced note media:', error);
-    }
+    if (currentProjectId) await projectState.deleteNotesFromProject(currentProjectId, noteIds);
   };
+  const deleteNote = (noteId: string) => deleteNotesBatch([noteId]);
+
+  function saveProjectAs(source: Project, openCopy = false) {
+    setNameRequest({
+      initialName: buildCopyProjectName(source.name, projects.map(project => project.name)),
+      submit: async name => {
+        const id = await projectState.duplicateProject(source, name);
+        if (openCopy) await handleSelectProject(id, true);
+      }
+    });
+  }
 
   const handleCreateProject = async (request: { name: string } | { savedId: string }) => {
     if ('savedId' in request) {
@@ -1009,7 +946,7 @@ export default function App() {
   return (
     <ChromeAppearanceContext.Provider value={chromeAppearance}>
     {roomNotice&&<div role="status" className="fixed left-1/2 top-12 z-[9999] w-max max-w-[90vw] -translate-x-1/2 rounded-2xl bg-zinc-900/90 px-4 py-3 text-sm text-white shadow-lg">{roomNotice}</div>}
-    <SubsetWindow themeColor={themeColor} surface={panelChromeStyle}/>
+    <SubsetWindow saveNewProject={projectState.saveNewProject} themeColor={themeColor} surface={panelChromeStyle} request={nameRequest} onRequest={setNameRequest} />
     <ProjectStorageDialog themeColor={themeColor} surfaceStyle={panelChromeStyle} />
     <div
       data-vertical={vertical || undefined}
@@ -1120,7 +1057,7 @@ export default function App() {
                   onDeleteProject={projectState.deleteProject}
                   onUpdateProject={projectState.updateProject}
                   onRenameProject={projectState.renameProject}
-                  onDuplicateProject={projectState.duplicateProject}
+                  onDuplicateProject={saveProjectAs}
                   onCloseSidebar={closeProjectSidebar}
                   onBackToHome={handleBackToHome}
                   plazaId={plazaId}
@@ -1293,7 +1230,7 @@ export default function App() {
         )
         )}
         {roomsOpen ? null : activeProject ? (
-          <>
+          <ProjectSelection key={activeProject.id} project={activeProject} view={viewMode}>
         {viewMode === 'map' ? (
           isWorkspaceProjectDataStale ? (
           workspaceProjectPendingPlaceholder
@@ -1305,6 +1242,7 @@ export default function App() {
             onAddNote={addNote}
             onUpdateNote={updateNote}
             onDeleteNote={deleteNote}
+            onDeleteNotesBatch={deleteNotesBatch}
             onToggleEditor={setIsEditorOpen}
             onUpdateProject={projectState.updateProject}
             fileInputRef={mapViewFileInputRef}
@@ -1312,7 +1250,7 @@ export default function App() {
             onNavigateComplete={() => {
               clearMapNavigation();
             }}
-            onSwitchToBoardView={(coords, mapInstance) => {
+            onSwitchToBoardView={inPlaza ? undefined : (coords, mapInstance) => {
               // PRIORITY 1: Save current map position BEFORE any other operations
               if (mapInstance && currentProjectId) {
                 saveMapPosition(currentProjectId, mapInstance);
@@ -1446,6 +1384,7 @@ export default function App() {
             project={activeProject}
             onUpdateNote={updateNote}
             onDeleteNote={deleteNote}
+            onDeleteNotesBatch={deleteNotesBatch}
             onToggleEditor={setIsEditorOpen}
             onSwitchToBoardView={(coords?: { x: number; y: number }) => {
               setIsEditorOpen(false);
@@ -1480,7 +1419,7 @@ export default function App() {
           />
           )
         )}
-          </>
+          </ProjectSelection>
         ) : plazaReady && plaza ? (
           <section data-plaza-host data-preview={incoming?true:undefined} aria-label={msg("广场")} className="relative h-full w-full">
             <div className="h-full w-full" inert={!incoming}>
@@ -1515,14 +1454,29 @@ export default function App() {
       <WorkspaceToolbar
         visible={!roomsOpen && !isEditorOpen && !!activeProject && !mappingWorkspaceEditMode && isUIVisible && !isSidebarOpen}
         opacity={mapUiChromeOpacity} blur={mapUiChromeBlurPx}
-        containerRef={mobileViewSwitcherRef} expanded={isMobileViewSwitcherExpanded}
+        status={inPlaza && activeProject ? <PlazaStatus project={activeProject} /> : undefined}
+        containerRef={mobileViewSwitcherRef} showLabels={inPlaza} expanded={inPlaza ? undefined : isMobileViewSwitcherExpanded}
       >
-        <WorkspaceToolbarItem icon={MapIcon} label="Mapping" themeColor={themeColor}
-          selected={viewMode === 'map'} onClick={() => handleWorkspaceViewTabClick('map')} />
-        <WorkspaceToolbarItem icon={Grid} label="Board" themeColor={themeColor}
-          selected={viewMode === 'board'} onClick={() => handleWorkspaceViewTabClick('board')} />
-        <WorkspaceToolbarItem icon={Table2} label="Table" themeColor={themeColor}
-          selected={viewMode === 'table'} onClick={() => handleWorkspaceViewTabClick('table')} />
+        {inPlaza && activeProject ? (
+          <>
+            <WorkspaceToolbarItem icon={Plus} primary label={msg("新建项目")} themeColor={themeColor}
+              onClick={() => setNameRequest({
+                create: true, initialName: '',
+                submit: async name => { await handleSelectProject(await projectState.createProject(name), true); }
+              })} />
+            <WorkspaceToolbarItem icon={Copy} label={msg("另存为项目")} themeColor={themeColor}
+              onClick={() => saveProjectAs(activeProject, true)} />
+          </>
+        ) : (
+          <>
+            <WorkspaceToolbarItem icon={MapIcon} label="Mapping" themeColor={themeColor}
+              selected={viewMode === 'map'} onClick={() => handleWorkspaceViewTabClick('map')} />
+            <WorkspaceToolbarItem icon={Grid} label="Board" themeColor={themeColor}
+              selected={viewMode === 'board'} onClick={() => handleWorkspaceViewTabClick('board')} />
+            <WorkspaceToolbarItem icon={Table2} label="Table" themeColor={themeColor}
+              selected={viewMode === 'table'} onClick={() => handleWorkspaceViewTabClick('table')} />
+          </>
+        )}
       </WorkspaceToolbar>
             </div>
         </div>

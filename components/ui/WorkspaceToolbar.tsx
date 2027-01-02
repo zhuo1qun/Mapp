@@ -12,12 +12,13 @@ type Props = {
   opacity: number;
   blur: number;
   expanded?: boolean;
+  showLabels?: boolean;
   containerRef?: React.Ref<HTMLDivElement>;
   status?: React.ReactNode;
   children: React.ReactNode;
 };
 
-export function WorkspaceToolbar({ visible, opacity, blur, expanded, containerRef, status, children }: Props) {
+export function WorkspaceToolbar({ visible, opacity, blur, expanded, showLabels, containerRef, status, children }: Props) {
   const appearance = useChromeAppearance();
   const style = {
     ...mapChromeControlStyle(opacity, blur, appearance),
@@ -29,7 +30,7 @@ export function WorkspaceToolbar({ visible, opacity, blur, expanded, containerRe
       <div ref={containerRef}>
         <ChromeFloatingToolbar placement="none" style={style}
           className="ui-workspace-bottom-bar rounded-2xl! p-1.5! justify-center gap-1!"
-          data-allow-context-menu data-mobile-expanded={expanded} data-mapp-chrome-ui="">
+          data-allow-context-menu data-mobile-expanded={expanded} data-show-labels={showLabels || undefined} data-mapp-chrome-ui="">
           {status}
           {children}
         </ChromeFloatingToolbar>

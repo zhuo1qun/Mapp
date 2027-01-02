@@ -50,7 +50,8 @@ export const ChromePresence: React.FC<ChromePresenceProps> = ({
     return () => window.clearTimeout(timer);
   }, [exitDurationMs, kind, open, reduced]);
 
-  if (reduced ? !open : !present) return null;
+  // 打开时同步挂载供父级测量，present 只负责在关闭后保留退场动画。
+  if (!open && (reduced || !present)) return null;
   return <>{children(open ? 'entering' : 'exiting')}</>;
 };
 

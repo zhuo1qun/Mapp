@@ -1,3 +1,4 @@
+import { isSelectionGesture } from '../../utils/ui/selectionGesture';
 import { useCallback, useEffect, useRef } from 'react';
 import type { Note } from '../../types';
 import type { NoteSelection } from './useNoteSelection';
@@ -53,12 +54,14 @@ export function useBoardNoteInteraction({
       if (isZoomingRef.current) return;
 
       const latestNote = notes.find((n) => n.id === note.id) || note;
-      const commandSelect = e.metaKey || e.ctrlKey;
+      if (!workspaceEditMode && (isShiftPressed || isSelectionGesture(e))) {
+        clearDeferredClick();
+        toggleSelection(note.id);
+        return;
+      }
 
-      // Figma-style Command/Ctrl-click: always keep exactly this object selected.
-      // Clicking it again is idempotent; clicking another object replaces the
-      // current selection. Shift remains the only additive/toggle gesture.
-      if (commandSelect) {
+      // 编辑模式保留 Ctrl/Command 单独选中组内对象的手势。
+      if (e.metaKey || e.ctrlKey) {
         clearDeferredClick();
         applyEditModeSelection(note.id, false);
         return;
@@ -73,10 +76,6 @@ export function useBoardNoteInteraction({
       }
 
       if (!workspaceEditMode) {
-        if (isShiftPressed || e.shiftKey) {
-          toggleSelection(note.id);
-          return;
-        }
         onOpenNoteEditor(latestNote);
         return;
       }

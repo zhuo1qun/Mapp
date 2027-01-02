@@ -1,4 +1,4 @@
-import { useCallback, useState, type SetStateAction } from 'react';
+import { createContext, useContext, useCallback, useState, type SetStateAction } from 'react';
 
 type Selection = { selectedNoteId: string | null; selectedNoteIds: Set<string> };
 
@@ -56,3 +56,11 @@ export function useNoteSelection() {
 }
 
 export type NoteSelection = ReturnType<typeof useNoteSelection>;
+
+export const SelectionContext = createContext<NoteSelection | null>(null);
+
+export function useWorkspaceSelection() {
+  const shared = useContext(SelectionContext);
+  const standalone = useNoteSelection();
+  return shared ?? standalone;
+}

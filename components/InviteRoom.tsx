@@ -1,3 +1,4 @@
+import { ProjectNameWindow, type ProjectNameRequest } from './SubsetWindow';
 import { useMessages } from '../utils/i18n';
 import { ActionDialog } from './ui/ActionDialog';
 import { ChromeTextField } from './ui/ChromeTextField';
@@ -9,12 +10,12 @@ import { WorkspaceToolbar, WorkspaceToolbarItem } from './ui/WorkspaceToolbar';
 import {updateRoomRow} from '../utils/roomRows';
 import { mapChromeContentStyle, MAP_CHROME_SURFACE_BORDER_CLASS } from '../utils/map/mapChromeStyle';
 import { useChromeAppearance } from './ui/chromeAppearanceContext';
-import { Download, Share2, Power } from 'lucide-react';
+import { Copy, MapPin, Share2, Power, Users } from 'lucide-react';
 import React, { useState } from 'react';
 import type { Note } from '../types';
 import { login, logout, roomConfigured } from '../features/room/roomClient';
 import { projectOf, roomPermissions, type Room } from '../features/room/roomProject';
-import { saveRoomCopy, archiveRoom } from '../features/room/roomArchive';
+import { saveRoomCopy, archiveRoom, roomCopyName } from '../features/room/roomArchive';
 import { useRoomSession } from '../features/room/useRoomSession';
 import { MapView } from './MapView';
 import type { Playground } from './Playground';
@@ -23,6 +24,7 @@ export default function InviteRoom({onEnded,invitation,restoring,onRestoreFailed
   const msg = useMessages();
   const [inviteUsed,setInviteUsed]=useState(false);
   const invited=invitation && !inviteUsed;
+  const [saveRequest, setSaveRequest] = useState<ProjectNameRequest | null>(null);
   const [modal,setModal]=useState<'share'|'copy'|'end'|null>(null);
   const dismiss=()=>setModal(null);
   const linkField=React.useRef<HTMLInputElement>(null);
@@ -142,17 +144,17 @@ export default function InviteRoom({onEnded,invitation,restoring,onRestoreFailed
 
   async function copyPoint() {
     if (!room || !selected) throw Error(msg('点位已移除'));
-    const copy = await saveRoomCopy(room, onSaveAsProject, msg('点位副本'), selected.id);
+    const copy = await saveRoomCopy(room, onSaveAsProject, room.name + ' · ' + msg('点位副本'), selected.id);
     say(msg('已保存') + ' · ' + copy.name + ' · ' + msg('请返回首页打开副本编辑'));
   }
 
-  function save(close: boolean, previousRoomId?: string) {
+  function save(close: boolean, previousRoomId?: string, name?: string) {
     return run(async () => {
       const id = previousRoomId ?? room?.id;
       if (!id) return;
       if (close) closing.current = true;
       try {
-        const { copy, closeError } = await archiveRoom(api, id, onSaveAsProject, close);
+        const { copy, closeError } = await archiveRoom(api, id, onSaveAsProject, close, name);
         const receipt = msg('已保存') + ' · ' + copy.name + ' · ' + copy.notes.length + ' ' + msg('个点位');
         if (closeError !== null) {
           say(receipt + ' · ' + msg('未确认关闭，请检查房间状态。') + closeError);
@@ -169,7 +171,7 @@ export default function InviteRoom({onEnded,invitation,restoring,onRestoreFailed
       } finally {
         if (close) closing.current = false;
       }
-    });
+    }, !close);
   }
 
   const code=room.owner ? room.inviteCode || '' : '';
@@ -192,16 +194,36 @@ export default function InviteRoom({onEnded,invitation,restoring,onRestoreFailed
       {notice}
       <div className="min-w-0 px-2">
         <strong className="block max-w-[44vw] truncate">{room.name}</strong>
-        <div className="flex items-center gap-1 text-xs opacity-80"><span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" style={live?{backgroundColor:accent}:undefined}/>{live?msg("实时同步"):msg("定时刷新")} · {room.online}/{room.capacity} {msg("在线 ·")} {room.points.length} {msg("点")}</div>
+        <div className="flex items-center gap-2 whitespace-nowrap text-xs tabular-nums opacity-80">
+          <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" style={live ? { backgroundColor: accent } : undefined}>
+            <span className="sr-only">{live ? msg("实时同步") : msg("定时刷新")}</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Users size={12} aria-hidden />
+            <span className="sr-only">{msg("在线人数")}</span>
+            {room.online}/{room.capacity}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <MapPin size={12} aria-hidden />
+            {room.points.filter(point => !hidden.has(point.id)).length} / {room.points.length}
+            <span className="sr-only">{msg("个点位")}</span>
+          </span>
+        </div>
       </div>
       </div>}>
-      <WorkspaceToolbarItem icon={Download} primary themeColor={accent} disabled={busy}
-        label={busy?msg("处理中…"):msg("保存到本地")} onClick={()=>void save(false)} />
+      <WorkspaceToolbarItem icon={Copy} primary themeColor={accent} disabled={busy}
+        label={busy ? msg("处理中…") : msg("另存为项目")}
+        onClick={() => setSaveRequest({
+          initialName: roomCopyName(room.name),
+          showError: true,
+          submit: name => save(false, undefined, name)
+        })} />
       {room.owner&&<WorkspaceToolbarItem icon={Share2} themeColor={accent} disabled={busy}
         label={msg("分享房间")} onClick={()=>setModal('share')} />}
       {room.owner&&<WorkspaceToolbarItem icon={Power} themeColor={accent} disabled={busy}
         label={msg("结束共享")} onClick={()=>setModal('end')} />}
     </WorkspaceToolbar>
+    <ProjectNameWindow themeColor={accent} surface={glass} request={saveRequest} onRequest={setSaveRequest} />
     {modal==='share'&&room.owner&&<ActionDialog {...common} title={msg('分享房间')+' · '+room.name}
       confirmLabel={link?msg("复制邀请链接"):msg("知道了")} cancelLabel={link?msg("取消"):undefined} onConfirm={link?copyInvite:dismiss}>
       {link?<>

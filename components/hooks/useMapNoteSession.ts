@@ -22,7 +22,7 @@ export function useMapNoteSession({
   notes, selection, onToggleEditor, onDeleteNote, canModifyNote, denyEdit
 }: Options) {
   const {
-    selectedNoteId, selectedNoteIds, selectMapNotes, clearMapSelection, releaseMapNote, setHoveredNoteId
+    selectedNoteId, selectedNoteIds, dismissPreview, releaseMapNote, setHoveredNoteId
   } = selection;
   const [pendingPersistedEditorNoteId, setPendingPersistedEditorNoteId] = useState<string | null>(null);
   // 所有退出路径（取消草稿、删除已有点）共用这一份状态，避免重复播放离场动画。
@@ -32,9 +32,8 @@ export function useMapNoteSession({
   const [isEditorOpen, setIsEditorOpen] = useState(false);
 
   const onStageNote = useCallback((note: Note) => {
-    selectMapNotes([note.id]);
     setEditingNote(note);
-  }, [selectMapNotes]);
+  }, []);
 
   const openEditor = useCallback(() => {
     setIsEditorOpen(true);
@@ -74,8 +73,9 @@ export function useMapNoteSession({
     if (selectedNoteId) seeds.add(selectedNoteId);
     // 临时点在确认前始终保持为单个图钉，不能被周围点合并成簇后“消失”。
     if (introNote?.id) seeds.add(introNote.id);
+    if (isEditorOpen && editingNote) seeds.add(editingNote.id);
     return Array.from(seeds);
-  }, [selectedNoteIds, selectedNoteId, introNote?.id]);
+  }, [selectedNoteIds, selectedNoteId, introNote?.id, isEditorOpen, editingNote]);
 
   /**
    * 地图点位唯一的离场路径：先让图钉完成一次 exit，再移除临时点或提交持久化删除。
@@ -122,9 +122,9 @@ export function useMapNoteSession({
     setIsEditorOpen(false);
     onToggleEditor(false);
     if (introNote && reason === 'discarded') void exitMapNote(introNote.id, false);
-    clearMapSelection();
+    dismissPreview();
     setHoveredNoteId(null);
-  }, [onToggleEditor, introNote, exitMapNote, clearMapSelection, setHoveredNoteId]);
+  }, [onToggleEditor, introNote, exitMapNote, dismissPreview, setHoveredNoteId]);
 
   /** 保存关闭后：正式图钉已进项目时卸下 intro，完成无缝交接 */
   useEffect(() => {
@@ -135,7 +135,7 @@ export function useMapNoteSession({
 
   const editorHost = useNoteEditorHost(isEditorOpen, editingNote?.id, finishEditor);
   const { onRequestOutsideClose } = editorHost.editorProps;
-  const closeMapNoteSlot = isEditorOpen ? onRequestOutsideClose : clearMapSelection;
+  const closeMapNoteSlot = isEditorOpen ? onRequestOutsideClose : dismissPreview;
 
   const handleDeleteNoteWithExit = useCallback(
     async (noteId: string) => {

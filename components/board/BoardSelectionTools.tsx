@@ -1,5 +1,4 @@
 import { noteHasBoardMedia, boardPresentationOf } from '../../utils/persistence/mediaDisplay';
-import { CopySelection } from '../note-editor/PointShare';
 import React from 'react';
 import { TAG_COLORS } from '../../constants';
 import { noteRendersAsBoardSticker } from '../../utils/persistence/mediaDisplay';
@@ -21,14 +20,14 @@ type Props = {
 };
 
 export function BoardSelectionTools({ options, canvas, editing, gestures }: Props) {
-  const { notes, workspaceEditMode, onWorkspaceEditModeChange, themeColor, panelChromeStyle } = options;
+  const { workspaceEditMode, onWorkspaceEditModeChange, themeColor, panelChromeStyle } = options;
   const { msg, t, chromeAppearance } = canvas;
   const { selectedNoteIds } = canvas.selection;
   const { transform } = canvas.viewport;
   const { localResizingImageSize, selectionScalePreview } = canvas.previews;
   const { showBoardMedia, selectionOverlayElement, setSelectionOverlayElement, multiBatchPanel,
     setMultiBatchPanel, fitMedia, selectedBoardNotes, isSelectionToolbarReady, presentations,
-    applyPresentation, applyBoardLayerOrder, runBatchDelete, exitMultiSelectToolbar, onLocateOnMap } =
+    applyPresentation, applyBoardLayerOrder, onLocateOnMap } =
     editing;
   const { batchTagLabel, setBatchTagLabel, batchTagColorIndex, setBatchTagColorIndex, batchTimeStartStr,
     setBatchTimeStartStr, batchTimeEndStr, setBatchTimeEndStr } = editing.batchDraft;
@@ -85,7 +84,6 @@ export function BoardSelectionTools({ options, canvas, editing, gestures }: Prop
             onElementChange={setSelectionOverlayElement}
           >
             {isSelectionToolbarReady ? <BoardMultiSelectToolbar
-              copyAction={<CopySelection className="rounded-lg p-2 hover:bg-black/5" notes={notes.filter(n => selectedNoteIds.has(n.id))} />}
               themeColor={themeColor}
               panelChromeStyle={panelChromeStyle}
               isDark={chromeAppearance === 'dark'}
@@ -97,14 +95,12 @@ export function BoardSelectionTools({ options, canvas, editing, gestures }: Prop
               portalScope="board-selection"
               portalZIndex={9000}
               multiBatchPanel={multiBatchPanel}
-              onExitMultiSelectToolbar={exitMultiSelectToolbar}
               onToggleBatchTagPanel={() =>
                 setMultiBatchPanel((p) => (p === 'tag' ? 'none' : 'tag'))
               }
               onToggleBatchTimePanel={() =>
                 setMultiBatchPanel((p) => (p === 'time' ? 'none' : 'time'))
               }
-              onRunBatchDelete={runBatchDelete}
               selectionCount={selectedNoteIds.size}
               onLocateOnMap={onLocateOnMap}
               presentation={presentations.size === 1 ? boardPresentationOf(selectedBoardNotes[0]) : 'mixed'}

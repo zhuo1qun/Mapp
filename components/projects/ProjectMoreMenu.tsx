@@ -53,7 +53,7 @@ export function ProjectMoreMenu({
         {msg("重命名")}
       </ChromeMenuItem>
       <ChromeMenuItem icon={<Copy size={16} />} hoverBackground={hoverBackground} onClick={() => { onDuplicate(project); onClose(); }}>
-        {msg("复制项目")}
+        {msg("另存为项目")}
       </ChromeMenuItem>
       {canUpdateBuiltinExample && onUpdateBuiltinExample ? (
         <ChromeMenuItem icon={<RefreshCw size={16} />} hoverBackground={hoverBackground} onClick={() => { onUpdateBuiltinExample(project); onClose(); }}>

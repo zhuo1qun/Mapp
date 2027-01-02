@@ -1,3 +1,4 @@
+import { copyProject } from '../../utils/projectCopy';
 import type { Project } from '../../types';
 import { loadImage, loadProject } from '../../utils/persistence/storage';
 import { projectOf, type Room } from './roomProject';
@@ -5,15 +6,11 @@ import type { RoomApi } from './roomApi';
 
 type Save = (project: Project) => Promise<void>;
 
-export async function saveRoomCopy(room: Room, save: Save, suffix: string, pointId?: string) {
+export async function saveRoomCopy(room: Room, save: Save, name: string, pointId?: string) {
   const source = projectOf(room);
   const notes = pointId === undefined ? source.notes : source.notes.filter(n => n.id === pointId);
   if (pointId !== undefined && !notes.length) throw Error('点位已移除');
-  const copy: Project = {
-    ...source, id: 'project_' + crypto.randomUUID(), createdAt: Date.now(),
-    name: source.name + ' · ' + suffix,
-    notes: notes.map(note => ({ ...note, id: 'note_' + crypto.randomUUID(), revision: 1 }))
-  };
+  const copy = copyProject({ ...source, notes }, name);
   // Hydrated room images already use persistent local asset IDs. Never save a remote path.
   const assets = new Set(copy.notes.flatMap(note => note.images));
   for (const key of assets) {
@@ -34,10 +31,13 @@ export async function saveRoomCopy(room: Room, save: Save, suffix: string, point
   return saved;
 }
 
-export async function archiveRoom(api: RoomApi, id: string, save: Save, close: boolean) {
+export function roomCopyName(name: string) {
+  return name + ' · ' + new Date().toLocaleString('sv-SE', { hour12: false });
+}
+
+export async function archiveRoom(api: RoomApi, id: string, save: Save, close: boolean, name?: string) {
   const snapshot = close ? await api.archive(id) : await api.read(id);
-  const stamp = new Date().toLocaleString('sv-SE', { hour12: false });
-  const copy = await saveRoomCopy(snapshot, save, stamp);
+  const copy = await saveRoomCopy(snapshot, save, name?.trim() || roomCopyName(snapshot.name));
   // A failed version check leaves the room open and the verified copy intact.
   if (close) {
     try {

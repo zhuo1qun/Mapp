@@ -24,9 +24,10 @@ type Props = {
   onStateChange: (next: GraphLayerState) => void;
   notes: Note[];
   onUpdateNote: (note: Note) => void;
-  onActivateNote?: (note: Note) => void;
+  onActivateNote?: (note: Note, event: React.MouseEvent) => void;
   /** 当前连出到右侧窗口的记录。 */
   linkedNoteId?: string | null;
+  renderSelection?: (note: Note) => React.ReactNode;
   tagColorsByKey: Map<string, string[]>;
   onOpenTagColor: (tagKey: string, fromColor: string, anchor: HTMLElement) => void;
   /** 表格视图只用于浏览/编辑分组，不提供显隐筛选。 */
@@ -48,6 +49,7 @@ export const TagLayerHierarchyList: React.FC<Props> = ({
   onUpdateNote,
   onActivateNote,
   linkedNoteId = null,
+  renderSelection,
   tagColorsByKey,
   onOpenTagColor,
   onRenameTag,
@@ -184,12 +186,12 @@ export const TagLayerHierarchyList: React.FC<Props> = ({
                   linkedNoteId === note.id ? 'map-layer-note-row--linked' : ''
                 }`}
               >
-                <div className="shrink-0 w-3.5" aria-hidden />
+                {renderSelection?.(note) ?? <div className="shrink-0 w-3.5" aria-hidden />}
                 <button
                   type="button"
                   className="min-w-0 flex-1 truncate text-left text-xs text-gray-500 hover:text-gray-700"
                   data-tooltip={note.text || ''}
-                  onClick={() => onActivateNote?.(note)}
+                  onClick={e => onActivateNote?.(note, e)}
                 >
                   {truncateRawTextLabel(note.text || '')}
                 </button>

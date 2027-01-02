@@ -1,6 +1,8 @@
+import type { NoteSelection } from '../hooks/useNoteSelection';
+import { isSelectionGesture } from '../../utils/ui/selectionGesture';
 import { useI18n } from '../../utils/i18n';
-import {isNoteVisibleInUnifiedLayer as included} from '../../utils/layer/unifiedNoteLayer';
-import {copyPoints} from '../../utils/clipboard/copyPoints';
+import { visibleLayerPoints } from '../../utils/layer/unifiedNoteLayer';
+
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -86,7 +88,8 @@ export interface ProjectNotesLayerPanelProps {
   /** flow=false 时用于计算菜单 top 的锚点（通常为图层按钮容器） */
   menuAnchorRef?: React.RefObject<HTMLElement | null>;
   /** Table：点位记录不显示显隐，展示所有 tag + 时间；双击组名重命名在各视图均可用 */
-  renderSelection?: (note: Note) => React.ReactNode;
+  selection: Pick<NoteSelection, 'selectedNoteIds' | 'toggleSelection'>;
+  canSelect?: (note: Note) => boolean;
   tableMode?: boolean;
   /** 重命名 frame（更新 project.frames.title）；缺省时可用 onUpdateFrame */
   onUpdateFrameTitle?: (frameId: string, nextTitle: string) => void;
@@ -118,7 +121,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
   hosted = false,
   dockAlign = 'start',
   menuAnchorRef,
-  renderSelection,
+  selection, canSelect = () => true,
   tableMode = false,
   onUpdateFrameTitle,
   onUpdateFrame,
@@ -591,38 +594,37 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
       } rounded-xl border border-gray-100/80 shadow-xl`;
   const appearanceCls = hosted ? '' : `map-chrome-content-${chromeAppearance}`;
 
-  const [copied,setCopied]=React.useState('');
-  const toastTimer=React.useRef<number | undefined>(undefined);
-  React.useEffect(()=>()=>window.clearTimeout(toastTimer.current),[]);
-  async function copyVisible(){
-    setCopied('');
-    if(!await copyPoints(visiblePoints))return;
-    window.clearTimeout(toastTimer.current);
-    setCopied(visiblePoints.length===1?msg('点位网址已复制'):msg('点位代码已复制')+' · '+visiblePoints.length);
-    toastTimer.current=window.setTimeout(()=>setCopied(''),2000);
-  }
-  const visiblePoints=Array.from(new Map(notes.filter(n=>pointsOnly?!n.layerItemHidden:included(n,merged,layerGroupStandard)).map(n=>[n.id,n])).values());
-  function saveVisible(){
-    window.dispatchEvent(new CustomEvent('mapp:save-subset',{detail:visiblePoints}));
-  }
-  const pointActions=(
-        <footer className="relative shrink-0 px-2 pb-2 pt-1">
-          <div className="mb-2 flex justify-between text-xs text-gray-500"><span>{msg("可见")} {visiblePoints.length} / {notes.length}</span></div>
-          <div className="flex gap-2">
-            <button type="button" disabled={!visiblePoints.length} className="chrome-field flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-700 transition-colors flex-1 disabled:opacity-50" onClick={copyVisible}>{visiblePoints.length===1?msg("复制网址"):msg("复制点位代码")}</button>
-            <button type="button" disabled={!visiblePoints.length} className="chrome-field flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-gray-700 transition-colors flex-1 disabled:opacity-50" onClick={saveVisible}>{msg("另存为项目")}</button>
-          </div>
-          {copied&&<div role="status" className="pointer-events-none absolute bottom-full left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-xl bg-zinc-900/90 px-3 py-2 text-xs text-white shadow-lg">{copied}</div>}
-        </footer>
+  const renderSelection = (note: Note) => (
+    <input type="checkbox" className="mx-1 size-4 shrink-0 cursor-pointer disabled:cursor-default disabled:opacity-40"
+      style={{ accentColor: themeColor }}
+      aria-label={msg('选择点位') + ' ' + (note.text || msg('未命名点位')).slice(0, 24)}
+      checked={selection.selectedNoteIds.has(note.id)}
+      disabled={!canSelect(note)}
+      onChange={() => selection.toggleSelection(note.id)} />
   );
-  if(pointsOnly){
-    const hidden=new Set(notes.filter(n=>n.layerItemHidden).map(n=>n.id));
-    const allVisible=visiblePoints.length===notes.length;
-    function toggle(id:string){
-      const next=new Set(hidden);
-      if(next.has(id))next.delete(id);else next.add(id);
-      onRoomVisibility?.(next);
+  function activate(note: Note, event: React.MouseEvent) {
+    if (isSelectionGesture(event)) {
+      event.preventDefault();
+      if (canSelect(note)) selection.toggleSelection(note.id);
+      return;
     }
+    if (pointsOnly && note.layerItemHidden) toggleRoomPoint(note.id);
+    onActivateNote?.(note);
+  }
+  const visibleCount = tableMode ? 0 : visibleLayerPoints(notes, merged, layerGroupStandard, pointsOnly).length;
+  const visibilityFooter = (
+    <footer className="shrink-0 px-3 py-2 text-xs text-gray-500">
+      {msg("可见")} {visibleCount} / {notes.length}
+    </footer>
+  );
+  function toggleRoomPoint(id: string) {
+    const next = new Set(notes.filter(n => n.layerItemHidden).map(n => n.id));
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    onRoomVisibility?.(next);
+  }
+  if (pointsOnly) {
+    const allVisible = visibleCount === notes.length;
     return <div className="room-point-list flex min-h-0 max-h-[70dvh] flex-col py-2">
       <div className="flex shrink-0 items-center justify-between px-3 text-xs font-medium text-gray-500">
         <h2>{msg("全部点位")}</h2>
@@ -631,17 +633,18 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
       <div className="min-h-0 overflow-y-auto px-2 theme-surface-scrollbar">
         {!notes.length&&<p className="p-2 text-xs opacity-60">{msg("暂无点位")}</p>}
         {notes.slice().reverse().map((note,index)=>{
-          const off=hidden.has(note.id);
+          const off=note.layerItemHidden;
           const label=note.text||msg('未命名点位');
           return <div key={note.id} className="flex items-center rounded-lg hover:bg-gray-500/10">
-            <button type="button" style={{animationDelay:Math.min(index,10)*32+'ms'}} className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-left text-xs" onClick={()=>{if(off)toggle(note.id);onActivateNote?.(note)}}>
+            {renderSelection(note)}
+            <button type="button" style={{animationDelay:Math.min(index,10)*32+'ms'}} className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-left text-xs" onClick={e => activate(note, e)}>
               <span>{note.emoji}</span><span className={'truncate text-gray-500'+(off?' opacity-50':'')}>{label}</span>
             </button>
-            <button type="button" aria-label={(off?msg('显示节点'):msg('隐藏节点'))+' '+label} className="rounded-lg p-2 text-gray-500 hover:bg-gray-500/10" onClick={()=>toggle(note.id)}>{off?<EyeOff size={16}/>:<Eye size={16}/>}</button>
+            <button type="button" aria-label={(off?msg('显示节点'):msg('隐藏节点'))+' '+label} className="rounded-lg p-2 text-gray-500 hover:bg-gray-500/10" onClick={()=>toggleRoomPoint(note.id)}>{off?<EyeOff size={16}/>:<Eye size={16}/>}</button>
           </div>
         })}
       </div>
-      {pointActions}
+      {visibilityFooter}
     </div>;
   }
   const panelBody = (
@@ -713,12 +716,13 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
         <div className={`${tableMode ? 'overflow-visible' : hosted ? 'overflow-y-auto overscroll-contain theme-surface-scrollbar' : 'max-h-[min(22rem,68vh)] overflow-y-auto overscroll-contain theme-surface-scrollbar'} min-h-0 flex-1 px-1.5 py-0.5`}>
           {layerGroupStandard === 'tag' ? (
             <TagLayerHierarchyList
+              renderSelection={renderSelection}
               themeColor={themeColor}
               merged={merged}
               onStateChange={onStateChange}
               notes={notes}
               onUpdateNote={onUpdateNote}
-              onActivateNote={onActivateNote}
+              onActivateNote={activate}
               linkedNoteId={linkedNoteId}
               tagColorsByKey={tagColorsByKey}
               onOpenTagColor={openTagColorBatchEditor}
@@ -989,7 +993,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
                               } ${isNOver && !isNDrag ? 'map-layer-note-row--drop-target' : ''}`}
                               data-workspace-link-source={note.id}
                             >
-                              {renderSelection?.(note)}
+                              {renderSelection(note)}
                               <div
                                 draggable
                                 onDragStart={(e) => {
@@ -1009,7 +1013,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
                               {tableMode ? (
                                 <div
                                   className="flex-1 min-w-0 flex items-center gap-2 cursor-pointer"
-                                  onClick={() => onActivateNote?.(note)}
+                                  onClick={e => activate(note, e)}
                                 >
                                   <div
                                     className="min-w-0 flex-1 truncate text-left text-xs text-gray-500"
@@ -1063,7 +1067,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
                                     draggable={false}
                                     className="min-w-0 flex-1 truncate text-left text-xs text-gray-500 hover:text-gray-700"
                                     data-tooltip={note.text || ''}
-                                    onClick={() => onActivateNote?.(note)}
+                                    onClick={e => activate(note, e)}
                                   >
                                     {truncateRawTextLabel(note.text || '')}
                                   </button>
@@ -1104,7 +1108,7 @@ export const ProjectNotesLayerPanel: React.FC<ProjectNotesLayerPanelProps> = ({
           })
           )}
         </div>
-        {!tableMode && pointActions}
+        {!tableMode && visibilityFooter}
       </div>
 
       {tagColorBatchEditor && (

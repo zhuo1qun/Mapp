@@ -15,7 +15,7 @@ import { useBoardViewport } from './useBoardViewport';
 import { useBoardCanvasTools } from './useBoardCanvasTools';
 import { useBoardGesturePreviews } from './useBoardGesturePreviews';
 import { useBoardNoteCreation } from './useBoardNoteCreation';
-import { useNoteSelection } from '../hooks/useNoteSelection';
+import { useWorkspaceSelection } from '../hooks/useNoteSelection';
 import type { BoardViewOptions } from '../BoardView';
 
 export function useBoardCanvas(
@@ -58,7 +58,7 @@ export function useBoardCanvas(
   const resizingFrame = interactionState.kind === 'resizing-frame' ? interactionState : null;
   const resizingImage = interactionState.kind === 'resizing-image' ? interactionState : null;
 
-  const selection = useNoteSelection();
+  const selection = useWorkspaceSelection();
   const { selectedNoteIds, clearSelection, filterSelection } = selection;
   const motion = useBoardNoteMotion({
     notes,

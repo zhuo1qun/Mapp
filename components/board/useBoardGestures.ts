@@ -169,17 +169,19 @@ export function useBoardGestures(
     setSelectedNoteIds
   });
 
+  const previousEditMode = useRef(workspaceEditMode);
   useEffect(() => {
-    // 退出编辑模式时清除选中和长按状态
-    if (!workspaceEditMode) {
+    const exited = previousEditMode.current && !workspaceEditMode;
+    previousEditMode.current = workspaceEditMode;
+    if (exited) {
       setSelectedFrameId(null); // 清除frame选中状态
-      setSelectedNoteIds(new Set()); // Clear multi-select
+      selection.clearSelection();
       setIsShiftPressed(false);
       cancelBrowseLongPress();
       clearNotePressTracking();
       clearDeferredClick();
     }
-  }, [workspaceEditMode, cancelBrowseLongPress, clearNotePressTracking, clearDeferredClick]);
+  }, [workspaceEditMode, selection.clearSelection, cancelBrowseLongPress, clearNotePressTracking, clearDeferredClick]);
 
   // 更新所有 Note 的分组信息（一便签只属于一个 frame：重叠时取第一个）
   const updateNoteGroups = () => {

@@ -9,7 +9,6 @@ import { boardNoteDimensions } from '../../utils/board/boardPlacement';
 import { reorderBoardNoteLayers, type BoardLayerOrderCommand } from '../../utils/board/boardLayerOrder';
 import { useBoardUnplacedNotes } from './useBoardUnplacedNotes';
 import { useBoardBatchActions, useBoardBatchDraft } from './useBoardBatchActions';
-import { useBoardSelectionToolbarActions } from './useBoardSelectionToolbarActions';
 import { useChromeMenuTop } from '../../utils/ui/chromeMenuPosition';
 import { isNoteBoardPlaced } from '../../utils/note/notePlacement';
 import { useBoardBrowseFilters } from './useBoardBrowseFilters';
@@ -26,7 +25,7 @@ export function useBoardEditing(
   const { notes, onUpdateNote, workspaceEditMode, frames, onUpdateFrames, project, onUpdateProject,
     onSwitchToMapView, isUIVisible } = options;
   const { displayNotes, containerRef } = canvas;
-  const { selectedNoteIds, setSelectedNoteId, setSelectedNoteIds, replaceSelection, filterSelection } =
+  const { selectedNoteIds, setSelectedNoteId, setSelectedNoteIds, replaceSelection } =
     canvas.selection;
   const { editingNote, isIntroPending, markBoardNotesEntering, deleteBoardNotesWithExit } = canvas.motion;
   const { transform } = canvas.viewport;
@@ -46,14 +45,6 @@ export function useBoardEditing(
     if (!editingNote || isIntroPending) return;
     setToolbar(current => current === 'settings' ? null : current);
   }, [editingNote, isIntroPending]);
-
-  useEffect(() => {
-    if (showBoardMedia) return;
-    const visibleIds = new Set(
-      notes.filter((note) => !noteRendersAsBoardSticker(note)).map((note) => note.id)
-    );
-    filterSelection(id => visibleIds.has(id));
-  }, [notes, showBoardMedia, filterSelection]);
 
   usePointClipboard(project, onUpdateProject, !!editingNote, selectedNoteIds, { anchor: () => ({
     x: ((containerRef.current?.clientWidth ?? innerWidth) / 2 - transform.x) / transform.scale,
@@ -228,21 +219,12 @@ export function useBoardEditing(
     notes, selectedNoteIds, replaceSelection, filterFrameIds
   });
   const { setBrowseTagFilterPanelOpen, setBrowseTimeFilterPanelOpen } = filters;
-  const { runBatchDelete, exitMultiSelectToolbar, onLocateOnMap } =
-    useBoardSelectionToolbarActions({
-      selectedNoteIds,
-      selectedNotes: selectedBoardNotes,
-      deleteBoardNotesWithExit,
-      setSelectedNoteId,
-      setSelectedNoteIds,
-      setMultiBatchPanel,
-      setBatchTagLabel,
-      setBatchTimeStartStr,
-      setBatchTimeEndStr,
-      setBrowseTagFilterPanelOpen,
-      setBrowseTimeFilterPanelOpen,
-      onSwitchToMapView
-    });
+  const onLocateOnMap = useMemo(() => {
+    if (selectedBoardNotes.length !== 1 || !onSwitchToMapView) return undefined;
+    const { coords } = selectedBoardNotes[0];
+    if (!coords || (coords.lat === 0 && coords.lng === 0)) return undefined;
+    return () => onSwitchToMapView(coords);
+  }, [onSwitchToMapView, selectedBoardNotes]);
 
   return {
     showBoardMedia, boardToolbarKind, setToolbar, showSettingsPanel, showLayerPanel, settingsButtonRef,
@@ -251,7 +233,7 @@ export function useBoardEditing(
     handleBoardUpdateFrame, previewImage, setPreviewImage, selectionOverlayElement,
     setSelectionOverlayElement, multiBatchPanel, setMultiBatchPanel, recordAspect, fitMedia,
     selectedBoardNotes, isSelectionToolbarReady, presentations, applyPresentation, applyBoardLayerOrder,
-    runBatchDelete, exitMultiSelectToolbar, onLocateOnMap, filters, batchDraft, batchActions, unplaced
+    onLocateOnMap, filters, batchDraft, batchActions, unplaced
   };
 }
 

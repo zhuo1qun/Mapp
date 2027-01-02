@@ -1,3 +1,4 @@
+import { isSelectionGesture } from '../../utils/ui/selectionGesture';
 import { getLabelText, chromeLabelShellStyle } from '../../utils/map/boardMapLabel';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Marker, Pane, useMap, useMapEvents } from 'react-leaflet';
@@ -32,6 +33,7 @@ interface TextLabelsLayerProps {
   selectedNoteIds?: ReadonlySet<string> | null;
   preSelectedNotes?: Note[] | null;
   isPreviewMode?: boolean;
+  onToggleSelection?: (id: string) => void;
   onSelectNote?: (noteId: string) => void;
   onClearSelection?: () => void;
   /** hover 未聚合 pin 时显示该 pin 的 label（层级高于选中项） */
@@ -180,6 +182,7 @@ export const TextLabelsLayer: React.FC<TextLabelsLayerProps> = ({
   selectedNoteIds = null,
   preSelectedNotes,
   isPreviewMode = false,
+  onToggleSelection,
   onSelectNote,
   onClearSelection,
   hoveredNoteId,
@@ -353,7 +356,9 @@ export const TextLabelsLayer: React.FC<TextLabelsLayerProps> = ({
                       target.getAttribute('data-note-id') ||
                       target.closest('.pre-selected-label-item')?.getAttribute('data-note-id');
 
-                    if (noteId && onSelectNote) {
+                    if (noteId && isSelectionGesture(e.originalEvent)) {
+                      onToggleSelection?.(noteId);
+                    } else if (noteId && onSelectNote) {
                       onSelectNote(noteId);
                     } else if (onClearSelection) {
                       onClearSelection();
@@ -471,7 +476,8 @@ export const TextLabelsLayer: React.FC<TextLabelsLayerProps> = ({
                       e.originalEvent?.stopPropagation();
                       e.originalEvent?.stopImmediatePropagation();
                       // 标签属于同一可操作对象，重复点击行为与图钉保持一致。
-                      if (isSelected && onSelectedLabelClick) onSelectedLabelClick(note.id);
+                      if (isSelectionGesture(e.originalEvent)) onToggleSelection?.(note.id);
+                      else if (isSelected && onSelectedLabelClick) onSelectedLabelClick(note.id);
                     },
                     dblclick: (e) => {
                       e.originalEvent?.stopPropagation();

@@ -6,7 +6,7 @@ import {subscribeRooms,readRooms} from '../utils/roomRows';
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Project } from '../types';
-import { Plus, MoreHorizontal, Map as MapIcon, Globe, Download, X, Home, Check, Upload, Settings, Sparkles, PackageCheck } from 'lucide-react';
+import { Plus, MoreHorizontal, Map as MapIcon, MapPin, Globe, Download, X, Home, Check, Upload, Settings, Sparkles, PackageCheck } from 'lucide-react';
 import { formatDate } from '../utils';
 import { estimateProjectStorageUsage, loadProject, saveUserProject, type ProjectSummary } from '../utils/persistence/storage';
 import { buildFullProjectExportPayload } from '../utils/export/fullProjectBundle';
@@ -565,16 +565,13 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
     if (!onDuplicateProject) return;
 
     try {
-      // Load the full project with images
-      const fullProject = await loadProject(project.id, true);
+      const fullProject = await loadProject(project.id, false);
       if (!fullProject) {
         alert(msg("无法加载项目数据"));
         return;
       }
 
-      // The project state layer owns duplication, including IDs and project settings.
-      await onDuplicateProject(fullProject);
-      alert(t(`项目「${project.name}」已复制`, `Copied “${project.name}”`));
+      onDuplicateProject(fullProject);
     } catch (error) {
       console.error('Duplicate project failed:', error);
       alert(msg("复制项目失败，请重试"));
@@ -1419,9 +1416,16 @@ export const ProjectManager: React.FC<ProjectManagerProps> = ({
                         </span>
                       ) : null}
                     </div>
-                    <div className="project-list-meta mt-1 flex items-center gap-1 text-xs">
+                    <div className="project-list-meta mt-1 flex flex-wrap items-center gap-1 text-xs">
                       <MapIcon size={12} />
                       <span>{room && !p.createdAt ? msg("协作房间") : formatDate(p.createdAt ?? 0,locale)}</span>
+                      {typeof p.notesCount === 'number' && (
+                        <span className="ml-1 inline-flex items-center gap-1 whitespace-nowrap">
+                          <MapPin size={12} aria-hidden />
+                          <span aria-hidden>{p.notesCount}</span>
+                          <span className="sr-only">{t(`${p.notesCount} 个点位`, `${p.notesCount} ${p.notesCount === 1 ? 'point' : 'points'}`)}</span>
+                        </span>
+                      )}
                       {projectStorageLabels[p.id] ? (
                         <span className="ml-1">· {projectStorageLabels[p.id]}</span>
                       ) : null}

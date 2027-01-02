@@ -1,4 +1,3 @@
-import { CopySelection } from './note-editor/PointShare';
 import React from 'react';
 import { MapContainer } from 'react-leaflet';
 import L from 'leaflet';
@@ -48,6 +47,7 @@ interface MapViewProps {
   onAddNote: (note: Note) => void | Promise<void>;
   onUpdateNote: (note: Note) => void | Promise<void>;
   onDeleteNote?: (noteId: string) => void | Promise<void>;
+  onDeleteNotesBatch?: (ids: string[]) => Promise<void>;
   onToggleEditor: (isOpen: boolean) => void;
   onUpdateProject?: (project: Project) => void;
   navigateToCoords?: { lat: number; lng: number; zoom?: number } | null;
@@ -129,12 +129,12 @@ export const MapView: React.FC<MapViewProps> = (props) => {
   const actions = useMapActions(options, session, imports, layers);
   const { project, navigateToCoords, onNavigateComplete, themeColor, isUIVisible,
     isWorkspaceSidebarOpen, mapUiChromeOpacity, mapUiChromeBlurPx, isOwnPin, canEditNote } = options;
-  const { msg, isTouchFirstInput, mapChromeTone, notes, mapChromeControlSurface, mapInstance,
+  const { msg, isTouchFirstInput, mapChromeTone, mapChromeControlSurface, mapInstance,
     mapRefCallback, mapShellRef, isMapToolbarEditMode, defaultCenter, initialMapPosition,
     handleMapPositionChange } = session;
   const { showTextLabels, showMapMedia, showMapScale, pinSize, imageSize, labelSize } = session.display;
   const { selectedNoteId, selectedNoteIds, preSelectedNotes, hoveredNoteId, setHoveredNoteId,
-    clearMapSelection, selectOnly, handleMapBoxSelectCommit } = session.selection;
+    setPreSelectedNotes, selectMapNotes, previewedId, handleMapBoxSelectCommit } = session.selection;
   const { unplacedMapNotes, noteCoordOverrides, placeUnlocatedNotes } = session.transfer;
   const { isEditorOpen, noteMotionById, deletingNoteIds, handleLongPress, handleLongPressRelease,
     handleLongPressCancel } = session.noteSession;
@@ -153,12 +153,6 @@ export const MapView: React.FC<MapViewProps> = (props) => {
       className="relative w-full h-full z-0 bg-gray-100"
       {...imports.rootProps}
     >
-      {isUIVisible && !isEditorOpen && selectedNoteIds.size > 1 && (
-        <div className="absolute left-1/2 top-16 z-[1100] flex -translate-x-1/2 items-center gap-2 rounded-full bg-white px-3 py-1 text-sm text-gray-700 shadow-lg">
-          {msg("已选")} {selectedNoteIds.size} {msg("个点位")}
-          <CopySelection className="rounded-full p-2 hover:bg-black/5" notes={notes.filter(n => selectedNoteIds.has(n.id))} />
-        </div>
-      )}
       <MapContainer
         key={project.id}
         center={initialMapPosition?.center || defaultCenter}
@@ -259,24 +253,19 @@ export const MapView: React.FC<MapViewProps> = (props) => {
           onLabelDoubleClickEdit={
             isUIVisible && isMapToolbarEditMode ? handleEditNoteFromLabel : undefined
           }
-          onSelectedLabelClick={
-            isUIVisible && !isMapToolbarEditMode ? handleEditNoteFromLabel : undefined
-          }
+          onSelectedLabelClick={isUIVisible && !isMapToolbarEditMode
+            ? id => previewedId === id || selectedNoteIds.size > 1 ? handleEditNoteFromLabel(id) : selectMapNotes([id])
+            : undefined}
+          onToggleSelection={session.selection.toggleSelection}
           onSelectNote={(noteId) => {
-            if (
-              !isMapToolbarEditMode &&
-              selectedNoteId === noteId &&
-              selectedNoteIds.size === 1 &&
-              selectedNoteIds.has(noteId) &&
-              preSelectedNotes == null
-            ) {
+            if (!isMapToolbarEditMode && previewedId === noteId) {
               handleEditNoteFromLabel(noteId);
               return;
             }
             closePanelsForPreview();
-            selectOnly(noteId);
+            selectMapNotes([noteId]);
           }}
-          onClearSelection={clearMapSelection}
+          onClearSelection={() => setPreSelectedNotes(null)}
         />
 
         <MapLocationLayers options={options} session={session} />

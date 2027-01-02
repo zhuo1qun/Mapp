@@ -15,6 +15,7 @@ type MapNoteSlotProps = {
   onClose: () => void;
   appearance: MapChromeAppearance;
   motionAnchor: { x: number; y: number } | null;
+  toolbarPanelRef: RefObject<HTMLElement | null>;
   toolbarRef: RefObject<HTMLElement | null>;
   markerPaneRef: RefObject<HTMLElement | null>;
   compactViewport: boolean;
@@ -31,6 +32,7 @@ type MapNoteSlotProps = {
   themeColor?: string;
   mapUiChromeOpacity?: number;
   mapUiChromeBlurPx?: number;
+  onToggleSelection: (id: string) => void;
   selectedNote: Note | null;
   currentImageIndex: number;
   onImageIndexChange: (index: number) => void;
@@ -49,6 +51,7 @@ export function MapNoteSlot({
   appearance,
   motionAnchor,
   toolbarRef,
+  toolbarPanelRef,
   markerPaneRef,
   compactViewport,
   contentSurfaceStyle,
@@ -64,6 +67,7 @@ export function MapNoteSlot({
   themeColor,
   mapUiChromeOpacity,
   mapUiChromeBlurPx,
+  onToggleSelection,
   selectedNote,
   currentImageIndex,
   onImageIndexChange,
@@ -81,7 +85,7 @@ export function MapNoteSlot({
       onClose={onClose}
       appearance={appearance}
       motionAnchor={motionAnchor}
-      dismissIgnoreRefs={kind === 'preview' ? [toolbarRef, markerPaneRef] : [toolbarRef]}
+      dismissIgnoreRefs={kind === 'preview' ? [toolbarRef, toolbarPanelRef, markerPaneRef] : [toolbarRef]}
       resolve={(slotKind) => {
         const pagePad = compactViewport ? '0.5rem' : '1rem';
         const previewLeft = `calc(var(--workspace-ui-left-inset, 0px) + ${pagePad})`;
@@ -96,7 +100,7 @@ export function MapNoteSlot({
             autoOpenCamera,
             initialMediaPreviewRequest: editorMediaPreviewRequest,
             onInitialMediaPreviewConsumed: onEditorMediaPreviewConsumed,
-            onSwitchToBoardView: coords => onSwitchToBoardView?.(coords, mapInstance ?? undefined),
+            onSwitchToBoardView: onSwitchToBoardView ? coords => onSwitchToBoardView(coords, mapInstance ?? undefined) : undefined,
             themeColor,
             mapUiChromeOpacity,
             mapUiChromeBlurPx,
@@ -128,6 +132,7 @@ export function MapNoteSlot({
             <NotePreviewCard
               hosted
               note={selectedNote}
+              onToggleSelection={onToggleSelection}
               currentImageIndex={currentImageIndex}
               onImageIndexChange={onImageIndexChange}
               chromeSurfaceStyle={contentSurfaceStyle}

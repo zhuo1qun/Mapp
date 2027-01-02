@@ -36,7 +36,7 @@
 
 ## 协作房间
 
-[房间](../../components/InviteRoom.tsx) 分享、复制确认和结束共享使用 ActionDialog，分享字段使用只读 ChromeTextField。全部点位与普通筛选复用 ProjectNotesLayerPanel 的底栏。显隐仅影响当前房间视图，点击隐藏项名称会显示并定位。底栏另存取可见点位，工具栏保存和结束共享取完整快照。
+[房间](../../components/InviteRoom.tsx) 分享、复制确认和结束共享使用 ActionDialog，分享字段使用只读 ChromeTextField。全部点位与普通筛选复用 ProjectNotesLayerPanel 的底栏。显隐仅影响当前房间视图，点击隐藏项名称会显示并定位。底栏统计可见数和总数，工具栏保存和结束共享取完整快照。
 
 ### 房间模块职责
 
@@ -83,7 +83,10 @@ ChromeTextField 和 ChromeSearchField 传 keyboardAware 时，在聚焦期间监
 
 ### 工作区交互与媒体预览
 
-- Mapping 和 Board 使用 [SelectionDeleteDialog](../../components/ui/SelectionDeleteDialog.tsx) 处理键盘删除。视图提供选区、编辑状态和删除权限，确认时重新核对目标及权限。输入框和编辑器内的删除键留给文本编辑。
+- Mapping、Board 和 Table 共用 [ProjectSelection](../../components/ProjectSelection.tsx) 和 [SelectionActions](../../components/ui/SelectionActions.tsx)。复制、另存为项目、删除和取消选择针对选区，筛选窗口与底窗只统计可见点位和总数。同一视图中，眼睛按钮只改变可见性，勾选框只改变选中状态。Ctrl、⌘ 或 Shift 点击列表记录、地图图钉、预览正文或 Board 浏览态便签可切换该条记录的选中状态。删除确认时重新检查目标和权限，输入框和编辑器保留自己的删除键行为。
+- 打开或关闭窗口不改变选区。地图预览、聚合列表和编辑器独立管理展示状态。关闭预览后再次点击同一图钉可重新预览。
+- Mapping 宽屏筛选与预览同时打开时，通过 ChromeToolbarSlot 的 panelRef 测量实际高度，预览排在筛选下方并留 8px 间距。窄屏同时只展示一个底部抽屉。ChromePresence 在打开时同步挂载窗口，关闭时保留退场动画。
+- 选区按项目隔离，默认切换视图时清空。开启保留后只传递目标视图可展示的记录，排除暂存点位。暂存框、房间和主页预览独立维护选区。
 - Mapping、Board 和 Table 通过 [useProjectLayers](../../components/layer/useProjectLayers.ts) 合并图层设置并回传完整项目。Board 的图层面板与设置面板共用互斥状态。
 - [useMediaHandler](../../components/hooks/useMediaHandler.ts) 管理媒体列表、显示来源和保存。[useEditorMediaPreview](../../components/hooks/useImageEditing.ts) 按媒体 ID 跟踪预览，排序后保持选择，删除后优先选择下一项。Table 自动展示首项时不移动画布。
 
@@ -101,3 +104,9 @@ ChromeTextField 和 ChromeSearchField 传 keyboardAware 时，在聚焦期间监
 
 - [ExpandableLabel](../../components/ui/ExpandableLabel.tsx) 统一工具栏、页签和编辑器胶囊的展开文字。优先使用 ChromeIconButton、WorkspaceToolbarItem 和 NoteIconButton。已展开按钮名时不重复弹出提示。
 - [PortalTooltip](../../components/ui/PortalTooltip.tsx) 提供浮动提示和长按帮助。普通按钮设置 `aria-label` 和 `data-tooltip=""` 即可沿用按钮名称，额外说明写入 `data-tooltip`。由应用入口的 ButtonTooltips 统一处理悬停与键盘聚焦，避免同时设置原生 title。
+
+### 默认项目与另存为项目
+
+- 默认项目全屏使用 WorkspaceToolbar 显示「新建项目」和「另存为项目」，两项常显文字。预览时隐藏操作，普通本地项目继续提供 Mapping、Board、Table。
+- [ProjectNameWindow](../../components/SubsetWindow.tsx) 共用名称输入、提交、取消与失败重试。列表中的复制操作、默认项目和协作房间统一叫「另存为项目」。默认项目底部提交后打开新项目，列表与房间提交后保留当前上下文。
+- 完整副本通过 [copyProject](../../utils/projectCopy.ts) 生成独立项目并同步更新簇引用。选区操作栏只保存已选点位，包括选中后隐藏的记录。房间在确认时获取最新快照，保存后校验本地图片。管理员「保存并结束共享」单独确认，校验通过后再尝试关闭。

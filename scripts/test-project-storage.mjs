@@ -136,5 +136,36 @@ await assert.rejects(state.renameProject('missing', 'never saved'), /Project not
 assert.equal(await api.loadProject('missing'), null);
 await act(async () => { await state.renameProject(project.id, 'active'); });
 assert.equal(state.activeProject.name, 'active');
-act(() => tree.unmount());
 console.log('PASS project rename keeps notes and selection, missing project is not recreated');
+
+const { get, set } = await import('idb-keyval');
+const asset = 'img-shared';
+const key = 'mapp-image-' + asset;
+await set(key, 'data:image/png;base64,YQ==');
+await act(async () => {
+  await state.updateProject({
+    ...state.activeProject,
+    notes: ['a', 'b', 'c'].map(id => ({ ...other.notes[0], id, images: [asset] }))
+  });
+});
+let copyId;
+await act(async () => { copyId = await state.duplicateProject(state.activeProject, 'Copy'); });
+const before = state.activeProject;
+await act(async () => {
+  await state.deleteNotesFromProject(copyId, ['a']);
+  await state.deleteNotesFromProject(project.id, ['missing']);
+});
+assert.equal(state.activeProject, before);
+await act(async () => { await state.deleteNotesFromProject(project.id, ['a', 'b', 'b']); });
+assert.deepEqual(state.activeProject.notes.map(note => note.id), ['c']);
+assert.ok(await get(key));
+await act(async () => { await state.deleteNotesFromProject(project.id, ['c']); });
+assert.equal((await api.loadProject(project.id)).notes.length, 0);
+assert.ok(await get(key), 'copy still uses the image');
+await act(async () => { await state.selectProject(copyId); });
+await act(async () => {
+  await state.deleteNotesFromProject(copyId, state.activeProject.notes.map(note => note.id));
+});
+assert.equal(await get(key), undefined, 'last reference released');
+act(() => tree.unmount());
+console.log('PASS batch deletion and shared project media');

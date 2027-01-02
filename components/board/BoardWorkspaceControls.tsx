@@ -1,3 +1,4 @@
+import { isNoteBoardPlaced } from '../../utils/note/notePlacement';
 import { ProjectNotesLayerPanel } from '../layer/ProjectNotesLayerPanel';
 import { Settings } from 'lucide-react';
 import { DEFAULT_THEME_COLOR } from '../../constants';
@@ -123,7 +124,7 @@ export function BoardWorkspaceControls({ options, canvas, editing, gestures }: P
                     'aria-label': msg("筛选"),
                     children: project ? (
                       <div className="pointer-events-auto flex min-h-0 min-w-0 flex-1 flex-col">
-                        <ProjectNotesLayerPanel
+                        <ProjectNotesLayerPanel selection={canvas.selection} canSelect={isNoteBoardPlaced}
                           themeColor={themeColor ?? DEFAULT_THEME_COLOR}
                           variant="dock"
                           flow

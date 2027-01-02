@@ -507,6 +507,7 @@ html[data-app-surface='home'] {
   }
 
   .ui-chrome-icon-button-expands:is(:hover, :focus-visible) .ui-chrome-icon-button-label,
+  .ui-workspace-bottom-bar[data-show-labels] .ui-workspace-view-tab-label,
   .ui-workspace-bottom-bar > button:is(:hover, :focus-visible) .ui-workspace-view-tab-label {
     max-width: 12rem;
     margin-left: 0.5rem;

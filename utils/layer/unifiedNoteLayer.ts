@@ -183,3 +183,16 @@ export function sortNotesForLayerPanelDesc(noteList: Note[]): Note[] {
     return a.id.localeCompare(b.id);
   });
 }
+
+/** The filter footer and project status count the same unique visible points. */
+export function visibleLayerPoints(
+  notes: Note[], layers: GraphLayerState, standard: NoteLayerGroupStandard, pointsOnly = false
+): Note[] {
+  const visible = new Map<string, Note>();
+  for (const note of notes) {
+    if (pointsOnly ? !note.layerItemHidden : isNoteVisibleInUnifiedLayer(note, layers, standard)) {
+      visible.set(note.id, note);
+    }
+  }
+  return Array.from(visible.values());
+}

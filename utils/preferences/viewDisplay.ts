@@ -43,6 +43,7 @@ function displayPreference<T extends boolean | number>(name: string, fallback: T
 }
 
 export const display = {
+  retainSelection: displayPreference<boolean>('retainSelection', false),
   labels: displayPreference<boolean>('map.labels', false),
   mapMedia: displayPreference<boolean>('map.media', true),
   scale: displayPreference<boolean>('map.scale', true),

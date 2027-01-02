@@ -1,14 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Note } from '../../types';
-import { useNoteSelection } from './useNoteSelection';
+import { useWorkspaceSelection } from './useNoteSelection';
 
 export function useMapNoteSelection(notes: Note[], isUIVisible: boolean, showTextLabels: boolean) {
-  const selection = useNoteSelection();
+  const selection = useWorkspaceSelection();
+  const previouslyVisible = useRef(isUIVisible);
   const {
     selectedNoteId, selectedNoteIds, filterSelection, replaceSelection, clearSelection,
     setSelectedNoteId, setSelectedNoteIds
   } = selection;
+  // 仅收起当前选区的预览。再次点选会产生新的集合，可以重新打开。
+  const [dismissedSelection, setDismissedSelection] = useState<Set<string> | null>(null);
+  const previewDismissed = dismissedSelection === selectedNoteIds;
+  const dismissPreview = useCallback(() => setDismissedSelection(selectedNoteIds), [selectedNoteIds]);
   const [preSelectedNotes, setPreSelectedNotes] = useState<Note[] | null>(null);
+  const previewedId = !previewDismissed && !preSelectedNotes && selectedNoteIds.size === 1 &&
+    selectedNoteId && selectedNoteIds.has(selectedNoteId) ? selectedNoteId : null;
   const [hoveredNoteId, setHoveredNoteId] = useState<string | null>(null);
   const [currentPreviewImageIndex, setCurrentPreviewImageIndex] = useState(0);
   const selectionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -67,11 +74,13 @@ export function useMapNoteSelection(notes: Note[], isUIVisible: boolean, showTex
   useEffect(() => clearSelectionTimer, [clearSelectionTimer]);
 
   useEffect(() => {
-    if (!isUIVisible) return;
-    clearMapSelection();
+    const becameVisible = !previouslyVisible.current && isUIVisible;
+    previouslyVisible.current = isUIVisible;
+    if (!becameVisible) return;
+    setPreSelectedNotes(null);
     setCurrentPreviewImageIndex(0);
     setHoveredNoteId(null);
-  }, [isUIVisible, clearMapSelection]);
+  }, [isUIVisible]);
 
   useEffect(() => {
     if (!isUIVisible) return;
@@ -85,7 +94,7 @@ export function useMapNoteSelection(notes: Note[], isUIVisible: boolean, showTex
   }, [showTextLabels, isUIVisible, clearSelectionTimer]);
 
   return {
-    ...selection, preSelectedNotes, setPreSelectedNotes, selectedNoteRaw, hoveredNoteRaw,
+    ...selection, dismissPreview, previewedId, preSelectedNotes, setPreSelectedNotes, selectedNoteRaw, hoveredNoteRaw,
     hoveredNoteId, setHoveredNoteId, currentPreviewImageIndex, setCurrentPreviewImageIndex,
     selectionTimerRef, clearSelectionTimer, clearMapSelection, selectMapNotes, selectForDrag, releaseMapNote, handleMapBoxSelectCommit
   };

@@ -1,3 +1,4 @@
+import { isSelectionGesture } from '../../utils/ui/selectionGesture';
 import { mapMotionOptions } from '../../utils/map/mapMotion';
 import { useCallback, useEffect, type MutableRefObject } from 'react';
 import type { useMapNoteSelection } from './useMapNoteSelection';
@@ -25,8 +26,8 @@ export function useMapMarkerSelection({
   mapInstance,
   isUIVisible,
   selection: {
-    selectedNoteId, selectedNoteIds, setSelectedNoteId, selectOnly, toggleSelection, clearSelection,
-    preSelectedNotes, setPreSelectedNotes, selectionTimerRef, clearSelectionTimer
+    selectedNoteId, setSelectedNoteId, selectOnly, toggleSelection, previewedId, dismissPreview,
+    setPreSelectedNotes, selectionTimerRef, clearSelectionTimer
   },
   ignoreNextMarkerClickRef,
   isMarkerDraggingRef,
@@ -47,6 +48,12 @@ export function useMapMarkerSelection({
       if (ignoreNextMarkerClickRef.current || isMarkerDraggingRef.current) return;
       stopMarkerEvent(event);
 
+      if (isSelectionGesture(event?.originalEvent)) {
+        clearSelectionTimer();
+        setPreSelectedNotes(null);
+        toggleSelection(note.id);
+        return;
+      }
       if (!isUIVisible) {
         clearSelectionTimer();
         setPreSelectedNotes(null);
@@ -64,21 +71,11 @@ export function useMapMarkerSelection({
         return;
       }
 
-      const additive = !!event?.originalEvent?.shiftKey;
-      if (
-        !additive &&
-        selectedNoteId === note.id &&
-        selectedNoteIds.size === 1 &&
-        selectedNoteIds.has(note.id) &&
-        preSelectedNotes == null
-      ) {
-        return;
-      }
+      if (previewedId === note.id) return;
 
-      if (!additive) closePanelsForPreview();
+      closePanelsForPreview();
       setPreSelectedNotes(null);
-      if (additive) toggleSelection(note.id);
-      else selectOnly(note.id);
+      selectOnly(note.id);
     },
     [
       clearSelectionTimer,
@@ -86,9 +83,8 @@ export function useMapMarkerSelection({
       ignoreNextMarkerClickRef,
       isMarkerDraggingRef,
       isUIVisible,
-      preSelectedNotes,
+      previewedId,
       selectedNoteId,
-      selectedNoteIds,
       selectionTimerRef,
       setPreSelectedNotes,
       setSelectedNoteId,
@@ -125,7 +121,7 @@ export function useMapMarkerSelection({
       // 已到最大缩放仍重叠：只展示成员列表，不把聚合本身变成选中对象。
       const sortedClusterNotes = sortNotes(clusterNotes);
       if (!isUIVisible) clearSelectionTimer();
-      clearSelection();
+      dismissPreview();
       setPreSelectedNotes(sortedClusterNotes);
     },
     [
@@ -133,7 +129,7 @@ export function useMapMarkerSelection({
       isUIVisible,
       mapInstance,
       setPreSelectedNotes,
-      clearSelection,
+      dismissPreview,
       sortNotes
     ]
   );

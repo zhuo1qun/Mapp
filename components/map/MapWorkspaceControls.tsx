@@ -148,6 +148,7 @@ export function MapWorkspaceControls({ options, session, imports, layers, action
               onClose={() => closeMapChrome()}
               appearance={mapChromeTone}
               top={mapToolbarMenuTop}
+              panelRef={layers.toolbar.toolbarPanelRef}
               dismissIgnoreRefs={[mapToolbarRef]}
               resolve={(kind) => {
                 const menuStyle = mapChromeContentSurface;
@@ -192,11 +193,14 @@ export function MapWorkspaceControls({ options, session, imports, layers, action
                     surface: 'window' as const,
                     backdropLabel: roomPointList?msg("关闭全部点位"):msg("关闭筛选"),
                     className: CHROME_TOOLBAR_WINDOW_CLASS,
-                    style: menuStyle,
+                    style: layers.toolbar.stackPreview
+                      ? { ...menuStyle, maxHeight: '50dvh' }
+                      : menuStyle,
                     role: 'dialog',
                     'aria-label': roomPointList?msg("全部点位"):msg("筛选"),
                     children: roomPointList || onUpdateProject ? (
-                      <ProjectNotesLayerPanel pointsOnly={roomPointList} onRoomVisibility={onRoomVisibility}
+                      <ProjectNotesLayerPanel selection={session.selection} canSelect={noteHasRenderableMapPosition}
+                        pointsOnly={roomPointList} onRoomVisibility={onRoomVisibility}
                         themeColor={themeColor}
                         panelChromeStyle={mapChromeContentSurface}
                         chromeAppearance={mapChromeTone}

@@ -26,6 +26,7 @@ type ChromeToolbarSlotProps<K extends string> = {
   kind: K | null;
   onClose: () => void;
   appearance?: MapChromeAppearance;
+  panelRef?: RefObject<HTMLDivElement | null>;
   top?: number | null;
   dismissIgnoreRefs?: ReadonlyArray<RefObject<HTMLElement | null>>;
   resolve: (kind: K) => ChromeToolbarSlotSpec;
@@ -40,6 +41,7 @@ export function ChromeToolbarSlot<K extends string>({
   onClose,
   appearance,
   top,
+  panelRef,
   dismissIgnoreRefs,
   resolve
 }: ChromeToolbarSlotProps<K>) {
@@ -52,6 +54,7 @@ export function ChromeToolbarSlot<K extends string>({
       onClose={onClose}
       appearance={appearance}
       top={top}
+      panelRef={panelRef}
       align={spec.align}
       surface={spec.surface}
       className={spec.className}

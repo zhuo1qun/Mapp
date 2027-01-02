@@ -1,3 +1,4 @@
+import { isSelectionGesture } from '../../utils/ui/selectionGesture';
 import { useCallback } from 'react';
 import L from 'leaflet';
 import { Note } from '../../types';
@@ -22,7 +23,7 @@ export function useMapActions(
     editorMediaPreviewRequestKeyRef, ignoreNextMapClickRef, mapInstance, mapInstanceRef, mapViewMountedRef,
     isMapToolbarEditMode } = session;
   const { showTextLabels, pinSize, imageSize, labelSize, clusterThreshold } = session.display;
-  const { selectedNoteId, selectedNoteIds, preSelectedNotes, setHoveredNoteId, clearSelectionTimer,
+  const { previewedId, setHoveredNoteId, clearSelectionTimer,
     clearMapSelection } = session.selection;
   const { isEditorOpen, openStoredNote, acceptSavedNote, createMapNote } = session.noteSession;
   const { currentLocation, setLocationError, requestLocation } = session.location;
@@ -100,13 +101,10 @@ export function useMapActions(
   const handleMapMarkerClick = useCallback(
     (note: Note, event?: L.LeafletMouseEvent) => {
       const repeatedSingleSelection =
-        !event?.originalEvent?.shiftKey &&
+        !isSelectionGesture(event?.originalEvent) &&
         !isMapToolbarEditMode &&
         isUIVisible &&
-        selectedNoteId === note.id &&
-        selectedNoteIds.size === 1 &&
-        selectedNoteIds.has(note.id) &&
-        preSelectedNotes == null;
+        previewedId === note.id;
 
       if (repeatedSingleSelection) {
         event?.originalEvent?.stopPropagation();
@@ -121,9 +119,7 @@ export function useMapActions(
       handleMarkerClick,
       isMapToolbarEditMode,
       isUIVisible,
-      preSelectedNotes,
-      selectedNoteId,
-      selectedNoteIds
+      previewedId
     ]
   );
 
@@ -136,6 +132,7 @@ export function useMapActions(
     const target = e.originalEvent?.target as HTMLElement;
     if (
       // 详情卡现在与地图按钮共用 MapContainer 内的布局壳；卡片及其按钮点击不是地图空白点击。
+      target?.closest?.('[data-mapp-chrome-ui], [role="dialog"], [data-chrome-window-nested]') ||
       target?.closest?.('.mapping-preview-selectable') ||
       target?.closest?.('.pre-selected-labels-container') ||
       target?.closest?.('.pre-selected-label-item') ||
@@ -151,7 +148,7 @@ export function useMapActions(
       return;
     }
     // 与 Board 一致：按住 Shift 点空白地图不取消多选（仍处理 pending / onMapClick）
-    if (isUIVisible && e.originalEvent?.shiftKey) {
+    if (isUIVisible && isSelectionGesture(e.originalEvent)) {
       if (pendingPlaceNote) {
         setPendingPlaceNote(null);
       }

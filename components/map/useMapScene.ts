@@ -47,11 +47,11 @@ export function useMapScene(
 
   const mapNoteKind: 'preview' | 'editor' | null = isEditorOpen
     ? 'editor'
-    : isUIVisible && selectedNoteId && selectedNoteRaw
+    : isUIVisible && session.selection.previewedId && selectedNoteRaw
       ? 'preview'
       : null;
   const toolbar = useMapToolbar({
-    compactViewport, noteSlotOpen: mapNoteKind != null, showBorderPanel, setShowBorderPanel, setShowImportMenu
+    compactViewport, noteSlotOpen: mapNoteKind != null, previewOpen: mapNoteKind === 'preview', showBorderPanel, setShowBorderPanel, setShowImportMenu
   });
   const { closeMapChrome, closePanelsForPreview } = toolbar;
 

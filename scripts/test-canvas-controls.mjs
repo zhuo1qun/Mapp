@@ -12,6 +12,8 @@ const result = await build({
     export * from './components/hooks/useBoardInteractionMachine';
     export * from './components/hooks/useBoardPointerCapture';
     export * from './components/hooks/useNoteSelection';
+    export * from './components/ProjectSelection';
+    export { display } from './utils/preferences/viewDisplay';
     export * from './components/board/useBoardGesturePreviews';
     export * from './components/board/useBoardViewport';
     export * from './components/board/useBoardCanvasTools';
@@ -34,7 +36,7 @@ const result = await build({
     export * from './utils/ui/workspaceTransientDismiss';
     export * from './utils/ui/workspacePageLifecycle';
   `, resolveDir: process.cwd() },
-  bundle: true, platform: 'node', format: 'cjs', write: false, packages: 'external'
+  jsx: 'automatic', bundle: true, platform: 'node', format: 'cjs', write: false, packages: 'external'
 });
 const mod = { exports: {} };
 new Function('module', 'require', result.outputFiles[0].text)(mod, createRequire(import.meta.url));
@@ -509,5 +511,45 @@ console.log('PASS Mapping orientation, warm GPS, deferred fly-to, permission ret
   });
   act(() => filters.applyBrowseTimeFilterFromPanel());
   assert.deepEqual(applied, ['a']);
+  act(() => mounted.unmount());
+}
+
+// Remount the view as the workspace does, keeping only eligible project selections.
+{
+  let picked, preference, mounted;
+  function Consumer() {
+    picked = api.useWorkspaceSelection();
+    preference = api.display.retainSelection.useValue();
+    return null;
+  }
+  const note = { id: 'a', variant: 'standard', coords: { lat: 1, lng: 2 }, boardX: 1, boardY: 1, text: 'A', tags: [], emoji: '' };
+  const notes = [note, { ...note, id: 'b', isInitialPosition: true },
+    { ...note, id: 'c', coords: { lat: 0, lng: 0 } }, { ...note, id: 'hidden', layerItemHidden: true },
+    { ...note, id: 'img', variant: 'image' }];
+  function show(view, key = 'one') {
+    const el = React.createElement(api.ProjectSelection, { key, project: { id: key, notes }, view },
+      React.createElement(Consumer, { key: view }));
+    act(() => { if (mounted) mounted.update(el); else mounted = create(el); });
+  }
+  show('table');
+  assert.equal(preference[0], false);
+  act(() => picked.selectOnly('a'));
+  show('board');
+  assert.equal(picked.selectedNoteIds.size, 0);
+  act(() => preference[1](true));
+  show('table');
+  act(() => picked.replaceSelection(new Set(['a', 'b', 'c', 'hidden'])));
+  show('board');
+  assert.deepEqual([...picked.selectedNoteIds], ['a', 'c']);
+  show('map');
+  assert.deepEqual([...picked.selectedNoteIds], ['a']);
+  act(() => picked.toggleSelection('hidden'));
+  assert.deepEqual([...picked.selectedNoteIds], ['a', 'hidden']);
+  act(() => picked.toggleSelection('hidden'));
+  act(() => picked.toggleSelection('img'));
+  show('table');
+  assert.deepEqual([...picked.selectedNoteIds], ['a']);
+  show('map', 'two');
+  assert.equal(picked.selectedNoteIds.size, 0);
   act(() => mounted.unmount());
 }

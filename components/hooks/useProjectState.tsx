@@ -1,3 +1,4 @@
+import { reclaimDeletedNoteMedia } from '../../utils/persistence/noteDeletion';
 import { startProjectStorage } from '../../utils/persistence/storageMaintenance';
 import { useState, useEffect, useCallback } from 'react';
 import { Note, Project } from '../../types';
@@ -12,7 +13,7 @@ import {
   ProjectSummary
 } from '../../utils/persistence/storage';
 import { syncNoteImageRefs } from '../../utils/persistence/imageAssetStore';
-import { buildCopyProjectName } from '../../utils/projectCopyName';
+import { copyProject } from '../../utils/projectCopy';
 
 interface UseProjectStateReturn {
   // Project state
@@ -26,16 +27,17 @@ interface UseProjectStateReturn {
 
   // Actions
   loadProjects: () => Promise<boolean>;
+  saveNewProject: (project: Project) => Promise<string>;
   createProject: (name: string) => Promise<string>;
   selectProject: (projectId: string, signal?: AbortSignal) => Promise<Project | null>;
 
   updateProject: (project: Project) => Promise<void>;
   renameProject: (id: string, name: string) => Promise<void>;
   deleteProject: (projectId: string) => Promise<void>;
-  duplicateProject: (project: Project) => Promise<void>;
+  duplicateProject: (project: Project, name: string) => Promise<string>;
   addNoteToProject: (projectId: string, note: Note) => Promise<void>;
   updateNoteInProject: (projectId: string, noteId: string, updates: Partial<Note>) => Promise<void>;
-  deleteNoteFromProject: (projectId: string, noteId: string) => Promise<void>;
+  deleteNotesFromProject: (projectId: string, noteIds: readonly string[]) => Promise<void>;
   setCurrentProjectId: (id: string | null) => void;
   setActiveProject: (project: Project | null) => void;
 }
@@ -106,6 +108,13 @@ export const useProjectState = (): UseProjectStateReturn => {
     }
   }, []);
 
+  const saveNewProject = useCallback(async (project: Project) => {
+    const saved = await saveUserProject(project);
+    const summary = buildProjectSummary(saved);
+    setProjectSummaries(prev => [...prev, summary]);
+    return saved.id;
+  }, []);
+
   // Create new project
   const createProject = useCallback(async (name: string) => {
     const newProject: Project = {
@@ -120,10 +129,8 @@ export const useProjectState = (): UseProjectStateReturn => {
       storageVersion: 3
     };
 
-    const summary = buildProjectSummary(await saveUserProject(newProject));
-    setProjectSummaries(prev => [...prev, summary]);
-    return newProject.id;
-  }, []);
+    return saveNewProject(newProject);
+  }, [saveNewProject]);
 
   const selectProject = useCallback(
     async (projectId: string, signal?: AbortSignal): Promise<Project | null> => {
@@ -180,41 +187,8 @@ export const useProjectState = (): UseProjectStateReturn => {
   }, [currentProjectId]);
 
   // Duplicate project
-  const duplicateProject = useCallback(async (project: Project) => {
-    // Generate new IDs for all entities
-    const newProjectId = `project_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-
-    const duplicatedProject: Project = {
-      id: newProjectId,
-      name: buildCopyProjectName(project.name, projectSummaries.map((item) => item.name)),
-      type: 'map',
-      projectKind: project.projectKind,
-      createdAt: Date.now(),
-      notes: project.notes.map(note => ({
-        ...note,
-        id: `note_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-        createdAt: Date.now()
-      })),
-      frames: project.frames?.map(frame => ({
-        ...frame,
-        id: `frame_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
-      })),
-      backgroundOpacity: project.backgroundOpacity,
-      ...(project.mapStyleId ? { mapStyleId: project.mapStyleId } : {}),
-      themeColor: project.themeColor,
-      graphLayers: project.graphLayers,
-      graphLayerStandard: project.graphLayerStandard,
-      graphClusterBasis: project.graphClusterBasis,
-      graphFrameLayers: project.graphFrameLayers,
-      graphEmojiLayers: project.graphEmojiLayers,
-      graphNodeSize: project.graphNodeSize,
-      graphLabelFontPx: project.graphLabelFontPx,
-      graphDefaultLayoutMode: project.graphDefaultLayoutMode
-    };
-
-    const summary = buildProjectSummary(await saveUserProject(duplicatedProject));
-    setProjectSummaries(prev => [...prev, summary]);
-  }, [projectSummaries]);
+  const duplicateProject = useCallback((project: Project, name: string) =>
+    saveNewProject(copyProject(project, name)), [saveNewProject]);
 
   // Add note to project
   const addNoteToProject = useCallback(async (projectId: string, note: Note) => {
@@ -242,16 +216,22 @@ export const useProjectState = (): UseProjectStateReturn => {
     await updateProject(updatedProject);
   }, [activeProject, updateProject]);
 
-  // Delete note from project
-  const deleteNoteFromProject = useCallback(async (projectId: string, noteId: string) => {
-    if (!activeProject || activeProject.id !== projectId) return;
+  const deleteNotesFromProject = useCallback(async (projectId: string, noteIds: readonly string[]) => {
+    if (!activeProject || activeProject.id !== projectId || !noteIds.length) return;
+    const ids = new Set(noteIds);
+    const removed: Note[] = [];
+    const remaining: Note[] = [];
+    for (const note of activeProject.notes) {
+      (ids.has(note.id) ? removed : remaining).push(note);
+    }
+    if (!removed.length) return;
 
-    const updatedProject = {
-      ...activeProject,
-      notes: activeProject.notes.filter((note) => note.id !== noteId)
-    };
-
-    await updateProject(updatedProject);
+    await updateProject({ ...activeProject, notes: remaining });
+    try {
+      await reclaimDeletedNoteMedia(removed, remaining);
+    } catch (error) {
+      console.error('Failed to clean unreferenced note media:', error);
+    }
   }, [activeProject, updateProject]);
 
   // Load projects on mount
@@ -266,6 +246,7 @@ export const useProjectState = (): UseProjectStateReturn => {
     loadingProgress,
     isDeletingProject,
     loadProjects,
+    saveNewProject,
     createProject,
     selectProject,
     updateProject,
@@ -274,7 +255,7 @@ export const useProjectState = (): UseProjectStateReturn => {
     duplicateProject,
     addNoteToProject,
     updateNoteInProject,
-    deleteNoteFromProject,
+    deleteNotesFromProject,
     setCurrentProjectId,
     setActiveProject
   };

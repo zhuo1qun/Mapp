@@ -42,7 +42,7 @@ export function GeneralSettingsWindow({ open, onClose, resourcesOnly, onThemeCol
       <div key={current} className="relative isolate min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pt-2 pb-3 theme-surface-scrollbar">
         {current === 'resources' ? <ResourcePermissionsPanel themeColor={appearance.themeColor} />
           : current === 'about' ? <UpdateSettings /> : <>
-            <GeneralSettings />
+            <GeneralSettings themeColor={appearance.themeColor} />
             <AppearanceSettingsBlock {...appearance} onRequestThemeEdit={() => setPicker(true)} />
             <div className="settings-detail-heading mt-3">{msg('应用')}</div>
             {(['resources', 'about'] as const).map(id => (
